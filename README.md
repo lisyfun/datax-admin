@@ -20,7 +20,7 @@ DataX Admin 是一个基于 Go 和 Vue.js 构建的现代化数据同步任务�
 
 ### 技术特性
 - 🎨 **现代化 UI** - 基于 Arco Design Vue 的现代化界面
-- 🔒 **安全加密** - 支持数据传输加密和安全认证
+- 🔒 **安全认证** - 基于 Cookie 的会话认证与 RBAC 权限；传输机密性请依赖 HTTPS（前端内置加密仅为混淆，不提供机密性）
 - 🚀 **热重载开发** - 开发环境支持前后端热重载
 - 📱 **响应式设计** - 适配各种屏幕尺寸
 - 🔧 **环境变量配置** - 支持 Docker 环境变量配置
@@ -79,7 +79,7 @@ docker run -d \
   -e DB_USERNAME=root \
   -e DB_PASSWORD=your_password \
   -e DB_NAME=datax_admin \
-  -e JWT_SECRET=your-jwt-secret-key \
+  -e AUTH_SECRET="$(openssl rand -base64 48)" \
   lisongyu/datax-admin:latest
 ```
 
@@ -97,7 +97,7 @@ docker run -d \
   -e DB_NAME=datax_admin \
   -e DB_SSL_MODE=disable \
   -e DB_TIME_ZONE=Asia/Shanghai \
-  -e JWT_SECRET=your-jwt-secret-key \
+  -e AUTH_SECRET="$(openssl rand -base64 48)" \
   lisongyu/datax-admin:latest
 ```
 
@@ -110,9 +110,9 @@ docker run -d \
 - `DB_NAME`: 数据库名称（默认：datax_admin）
 - `DB_SSL_MODE`: PostgreSQL SSL模式（默认：disable）
 - `DB_TIME_ZONE`: 数据库时区（默认：Asia/Shanghai）
-- `JWT_SECRET`: JWT密钥（建议设置复杂密钥）
+- `AUTH_SECRET`: Session 签名密钥（>=32 字节随机字符串，建议用 `openssl rand -base64 48` 生成；未设置时每次启动随机生成，重启后所有会话失效）
 - `INIT_FORCE_RESET`: 初始化强制重置（默认：false） // 刷新数据库，初始化数据
-- `INIT_DEFAULT_PASSWORD`: 默认管理员用户密码（首次初始化或 force_reset=true 时生效；留空则随机生成并打印到日志）
+- `INIT_DEFAULT_PASSWORD`: 默认管理员用户密码（首次初始化或 force_reset=true 时生效；留空则随机生成并写入 `data/initial_admin_password.txt`，不会打印到日志）
 
 **注意：** 请确保数据库已创建并可访问，系统会自动创建所需的表结构。
 
@@ -181,7 +181,7 @@ docker run -d \
   -e DB_USERNAME=root \
   -e DB_PASSWORD=your_password \
   -e DB_NAME=datax_admin \
-  -e JWT_SECRET=your-jwt-secret-key \
+  -e AUTH_SECRET="$(openssl rand -base64 48)" \
   datax-admin:$(VERSION)-arm64
 ```
 
@@ -228,11 +228,12 @@ make run
 | `DB_NAME` | 数据库名称 | datax_admin |
 | `DB_SSL_MODE` | PostgreSQL SSL模式 | disable |
 | `DB_TIME_ZONE` | 数据库时区 | Asia/Shanghai |
-| `AUTH_SECRET` | Session 签名密钥（建议 >=32 字节随机字符串） | 空（每次启动随机生成） |
+| `AUTH_SECRET` | Session 签名密钥（>=32 字节，建议 `openssl rand -base64 48`；不足 32 字节拒绝启动） | 空（每次启动随机生成，重启后会话失效） |
 | `AUTH_ALLOW_REGISTER` | 是否开放公开注册 | false |
 | `SECURITY_ENCRYPTION_KEY` | 凭据加密密钥（SSH/Kafka/Redis） | 空（自动生成 `data/encryption.key`） |
-| `INIT_DEFAULT_PASSWORD` | 首次初始化时 admin 的密码 | 空（随机生成并打印到日志） |
+| `INIT_DEFAULT_PASSWORD` | 首次初始化时 admin 的密码 | 空（随机生成并写入 `data/initial_admin_password.txt`，权限 0600） |
 | `SERVER_PORT` | 服务端口 | 28080 |
+| `SERVER_LISTEN_ADDR` | 实际监听地址（生产环境建议 `127.0.0.1:28080`） | 空（使用 SERVER_PORT） |
 | `DATAX_HOME` | DataX-Admin 可执行文件路径 | /app |
 | `DATAX_BIN` | DataX 可执行文件路径 | /app/bin/datax |
 | `DATAX_PYTHON` | Python 解释器路径 | python |
@@ -246,7 +247,15 @@ server:
   port: ":28080"
   mode: release
   base_path: "/"
-  max_file_size: 500  # 500MB
+  listen_addr: ""     # 为空使用 port；生产环境建议 "127.0.0.1:28080"，仅由 nginx 反向代理访问
+  max_file_size: 100  # 单个上传文件上限（MB），同时限制整个 multipart 请求体
+  max_json_body_mb: 16
+  read_header_timeout: 10   # 秒
+  read_timeout: 1800        # 秒；与 nginx 上传超时一致，0=不限制
+  write_timeout: 1800       # 秒；0=不限制（大文件下载）
+  idle_timeout: 120         # 秒
+  allowed_origins: []       # 默认不放开跨域；确有需要时填写具体来源
+  cors_allow_credentials: false
   # 可信反向代理 IP/CIDR；经 nginx 等代理部署时填入代理地址，留空则不信任任何代理
   trusted_proxies:
     - "127.0.0.1"
@@ -273,10 +282,19 @@ datax:
 
 # 认证配置
 auth:
-  secret: ""                        # 建议通过 AUTH_SECRET 注入；为空时每次启动随机生成
+  # >=32 字节随机密钥，建议 `openssl rand -base64 48`；不足 32 字节将拒绝启动。
+  # 为空时每次启动随机生成，重启后所有会话失效（会导致全员掉线）。
+  secret: ""
   expiration: 86400                 # 过期时间(秒)，86400=1天
   allow_register: false             # 是否允许公开注册（生产环境保持 false）
   cookie_secure: true               # 生产环境必须为 true；本地 http://localhost 开发可设为 false
+  # 登录失败锁定，默认关闭（避免账号锁定 DoS）；进程内计数，多实例部署无效
+  login_limit:
+    enabled: false
+    max_attempts: 5
+    max_attempts_per_user: 20
+    max_attempts_per_ip: 50
+    window_seconds: 900
 
 # 敏感数据加密（SSH/Kafka/Redis 凭据）
 # 为空时自动生成 data/encryption.key，请持久化该文件；丢失后已有凭据无法解密
@@ -285,8 +303,10 @@ security:
 
 # SSH 主机密钥校验
 ssh:
-  known_hosts_path: ""              # 为空使用 ~/.ssh/known_hosts
-  insecure_ignore_host_key: false   # 仅测试环境可设为 true
+  known_hosts_path: "data/known_hosts"  # 请持久化 data 目录（容器挂载 /app/data）
+  insecure_ignore_host_key: false       # 仅测试环境可设为 true
+  strict_host_key_checking: true        # 默认严格：拒绝未知主机
+  trust_on_first_use: false             # 显式开启后首次连接记录主机密钥（TOFU）
 
 # Kafka 客户端 TLS 校验（SASL_SSL 连接）
 kafka:
@@ -303,12 +323,40 @@ logger:
 # 初始化配置
 init:
   force_reset: false        # 是否强制重新初始化数据（会清空现有数据）
-  default_password: ""      # 为空时随机生成并打印到日志
+  default_password: ""      # 为空时随机生成并写入 password_file（不会打印到日志）
+  password_file: "data/initial_admin_password.txt"  # 权限 0600，登录后请删除
 ```
+
+> 会话吊销：修改密码、重置密码或登出后，服务端会递增用户的会话版本号，
+> 此前签发的会话 Cookie 立即失效（包括被窃取的 Cookie）。升级到本版本后，
+> 旧版本签发的会话不包含版本号，需要重新登录一次。
+
+> 前端应用层加密（`VITE_ENABLE_ENCRYPTION`）默认关闭。它把对称密钥打包进前端 JS，
+> 任何访问者都能取到，不提供机密性；传输安全请依赖 HTTPS。
+
+> 外部页面嵌入：`/external-iframe` 只允许 `VITE_IFRAME_ALLOWED_ORIGINS` 白名单内的来源，
+> 默认全部拒绝。若通过 Docker/nginx 部署，还需要在 `docker/nginx.conf` 的 CSP 中把
+> `frame-src` 配置为对应来源（当前 CSP 为 `default-src 'self'`，会阻止所有外部 iframe）。
+
+### 安全模型与租户隔离
+
+本系统当前按**单租户、共享工作区**设计：权限是功能级 RBAC（如「能否管理 Redis」），
+不包含对象级归属校验。拥有某类功能权限的用户可以查看/操作该类的全部对象
+（任务、终端、Kafka 集群、Redis 连接等）。详细风险与多租户改造方案见
+[`docs/security-model.md`](docs/security-model.md)。
+
+> 非 root 运行：镜像内应用与 nginx 均以 uid/gid 10001 运行。绑定挂载 `./logs`、`./data`
+> 等目录时，请先执行 `chown -R 10001:10001 logs data`，否则会因权限不足无法写入。
+> 建议同时挂载 `./data` 以持久化 `encryption.key`、`known_hosts` 与初始口令文件。
 
 > 升级提示：旧版本把 SSH/Kafka/Redis 凭据以明文写入数据库。升级后这些历史数据仍可正常读取，
 > 首次保存时会自动转为加密存储。请务必持久化 `data/encryption.key`（或固定
 > `SECURITY_ENCRYPTION_KEY`），否则重建容器后无法解密已有凭据。
+
+> SSH 主机密钥升级提示：默认改为严格模式并拒绝未知主机，known_hosts 默认路径也从
+> `~/.ssh/known_hosts` 改为 `data/known_hosts`。升级后首次连接已有主机会失败，
+> 可先导入原有 known_hosts 到新路径，或在确认安全的前提下临时设置
+> `ssh.trust_on_first_use=true` 记录一次主机密钥。请持久化 `data` 目录，否则容器重建后需重新信任。
 
 ## 项目结构
 

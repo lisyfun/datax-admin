@@ -35,9 +35,10 @@ func (s *UserService) Register(req *types.RegisterRequest) error {
 	// 开启事务
 	return models.DB.Transaction(func(tx *gorm.DB) error {
 		user := &models.User{
-			Username: safeUsername,
-			Nickname: safeNickname,
-			Email:    safeEmail,
+			Username:       safeUsername,
+			Nickname:       safeNickname,
+			Email:          safeEmail,
+			SessionVersion: 1,
 		}
 		if err := user.SetPassword(req.Password); err != nil {
 			return err
@@ -111,15 +112,21 @@ func (s *UserService) Login(req *types.LoginRequest) (*types.LoginResponse, erro
 	// 更新用户在线状态
 	UpdateUserOnlineStatus(user.ID)
 
+	sessionVersion := user.SessionVersion
+	if sessionVersion == 0 {
+		sessionVersion = 1
+	}
+
 	return &types.LoginResponse{
 		// Token: token, // 不再返回token
 		User: types.UserInfo{
-			ID:       user.ID,
-			Username: user.Username,
-			Nickname: user.Nickname,
-			Avatar:   user.Avatar,
-			Email:    user.Email,
-			Status:   user.Status,
+			ID:             user.ID,
+			Username:       user.Username,
+			Nickname:       user.Nickname,
+			Avatar:         user.Avatar,
+			Email:          user.Email,
+			Status:         user.Status,
+			SessionVersion: sessionVersion,
 		},
 	}, nil
 }
@@ -128,7 +135,18 @@ func (s *UserService) Login(req *types.LoginRequest) (*types.LoginResponse, erro
 func (s *UserService) Logout(userID uint) error {
 	// 移除用户在线状态
 	RemoveUserOnlineStatus(userID)
-	return nil
+	// 递增会话版本，使已签发（包括可能被窃取）的 Cookie 立即失效。
+	return bumpSessionVersion(userID)
+}
+
+// bumpSessionVersion 递增用户会话版本号，吊销此前签发的所有会话。
+// 使用 CASE 将历史数据中可能为 0 的版本先归一化为 1，再递增到 2，
+// 确保旧会话一定失效。
+func bumpSessionVersion(userID uint) error {
+	return models.DB.Model(&models.User{}).
+		Where("id = ?", userID).
+		UpdateColumn("session_version", gorm.Expr("CASE WHEN session_version < 1 THEN 2 ELSE session_version + 1 END")).
+		Error
 }
 
 // GetUserInfo 获取用户信息
@@ -163,7 +181,12 @@ func (s *UserService) UpdatePassword(userID uint, req *types.UpdatePasswordReque
 		return err
 	}
 
-	return models.DB.Save(&user).Error
+	if err := models.DB.Save(&user).Error; err != nil {
+		return err
+	}
+
+	// 修改密码后吊销所有旧会话（含被窃取的 Cookie）。
+	return bumpSessionVersion(userID)
 }
 
 // UpdateProfile 更新个人信息
@@ -224,7 +247,7 @@ func (s *UserService) GetUserList(req *types.UserListRequest) (*types.UserListRe
 		Select(selectSQL).
 		Joins("LEFT JOIN user_roles ON users.id = user_roles.user_id AND user_roles.deleted_at IS NULL").
 		Joins("LEFT JOIN roles ON user_roles.role_id = roles.id AND roles.deleted_at IS NULL AND roles.status = 1").
-		Group("users.id, users.username, users.password, users.nickname, users.email, users.avatar, users.status, users.created_at, users.updated_at, users.deleted_at")
+		Group("users.id, users.username, users.password, users.nickname, users.email, users.avatar, users.status, users.session_version, users.created_at, users.updated_at, users.deleted_at")
 
 	if req.Username != "" {
 		query = query.Where("users.username LIKE ?", "%"+req.Username+"%")
@@ -295,10 +318,11 @@ func (s *UserService) CreateUser(req *types.CreateUserRequest) error {
 
 	return models.DB.Transaction(func(tx *gorm.DB) error {
 		user := &models.User{
-			Username: strings.TrimSpace(req.Username),
-			Nickname: strings.TrimSpace(req.Nickname),
-			Email:    strings.TrimSpace(req.Email),
-			Status:   1,
+			Username:       strings.TrimSpace(req.Username),
+			Nickname:       strings.TrimSpace(req.Nickname),
+			Email:          strings.TrimSpace(req.Email),
+			Status:         1,
+			SessionVersion: 1,
 		}
 		if req.Status != nil {
 			user.Status = *req.Status
@@ -409,6 +433,11 @@ func (s *UserService) ResetPassword(userID uint, req *types.ResetPasswordRequest
 	}
 
 	if err := models.DB.Save(&user).Error; err != nil {
+		return err
+	}
+
+	// 重置密码后吊销该用户所有旧会话。
+	if err := bumpSessionVersion(userID); err != nil {
 		return err
 	}
 

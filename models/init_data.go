@@ -7,6 +7,8 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 
 	"gorm.io/gorm"
@@ -387,11 +389,45 @@ func createDefaultAdmin(tx *gorm.DB) error {
 	}
 
 	if generated {
-		logger.Info("默认管理员已创建 - 用户名: admin, 初始密码: %s （请登录后立即修改）", defaultPassword)
+		// 随机初始口令绝不能进入 stdout / logs/app.log：
+		// 写入仅当前用户可读（0600）的文件，由运维在首次登录后删除。
+		passwordFile := config.GlobalConfig.Init.EffectivePasswordFile()
+		if err := writeInitialPasswordFile(passwordFile, defaultPassword); err != nil {
+			return fmt.Errorf("写入初始管理员口令文件失败: %w", err)
+		}
+		logger.Info("默认管理员已创建 - 用户名: admin，初始密码已写入 %s（权限 0600，请登录后立即修改并删除该文件）", passwordFile)
 	} else {
 		logger.Info("默认管理员用户创建完成 - 用户名: admin, 密码来自 init.default_password 配置")
 	}
 	return nil
+}
+
+// writeInitialPasswordFile 将初始管理员口令写入仅属主可读的文件（0600）。
+func writeInitialPasswordFile(path, password string) error {
+	dir := filepath.Dir(path)
+	if dir != "" && dir != "." {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			return err
+		}
+	}
+	content := fmt.Sprintf(`# datax-admin 初始管理员口令
+# 用户名: admin
+# 密码: %s
+# 请在首次登录后立即修改密码，并删除本文件。
+`, password)
+	// O_TRUNC 覆盖旧文件；显式 chmod，避免受 umask 或旧文件权限影响。
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.WriteString(content); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0600)
 }
 
 // clearExistingData 清空现有数据

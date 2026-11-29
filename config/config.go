@@ -24,14 +24,84 @@ type Config struct {
 }
 
 type ServerConfig struct {
-	Port           string   `mapstructure:"port"`
-	Mode           string   `mapstructure:"mode"`
-	BasePath       string   `mapstructure:"base_path"`
-	MaxFileSize    int64    `mapstructure:"max_file_size"`
+	Port string `mapstructure:"port"`
+	// ListenAddr 实际监听地址（例如 "127.0.0.1:28080"）。
+	// 为空时回退到 Port。生产环境建议仅监听 127.0.0.1，由同机 nginx 反向代理，
+	// 避免管理端口直接暴露到公网。
+	ListenAddr string `mapstructure:"listen_addr"`
+	Mode       string `mapstructure:"mode"`
+	BasePath   string `mapstructure:"base_path"`
+	// MaxFileSize 单个上传文件的大小上限（MB），同时作为整个 multipart 请求体的上限。
+	MaxFileSize int64 `mapstructure:"max_file_size"`
+	// MaxJSONBodyMB JSON 请求体大小上限（MB）。
+	MaxJSONBodyMB int64 `mapstructure:"max_json_body_mb"`
+	// ReadHeaderTimeoutSeconds 读取请求头的超时（秒），防御慢速请求头攻击。
+	ReadHeaderTimeoutSeconds int `mapstructure:"read_header_timeout"`
+	// ReadTimeoutSeconds 读取整个请求（含请求体）的超时（秒）。
+	ReadTimeoutSeconds int `mapstructure:"read_timeout"`
+	// WriteTimeoutSeconds 写响应的超时（秒）。0 表示不限制（大文件下载等）。
+	WriteTimeoutSeconds int `mapstructure:"write_timeout"`
+	// IdleTimeoutSeconds keep-alive 空闲连接超时（秒）。
+	IdleTimeoutSeconds int `mapstructure:"idle_timeout"`
+	// AllowedOrigins CORS 允许的来源。为空表示不放开任何跨域请求（仅同源可用）。
 	AllowedOrigins []string `mapstructure:"allowed_origins"`
+	// CORSAllowCredentials 是否允许跨域请求携带 Cookie。
+	// 默认 false；只有显式配置为 true 且 AllowedOrigins 非空时才生效。
+	CORSAllowCredentials bool `mapstructure:"cors_allow_credentials"`
 	// TrustedProxies 可信反向代理的 IP/CIDR 列表。
 	// 为空时不信任任何代理的 X-Forwarded-For，避免客户端伪造来源 IP。
 	TrustedProxies []string `mapstructure:"trusted_proxies"`
+}
+
+// EffectiveListenAddr 返回实际监听地址。
+func (c ServerConfig) EffectiveListenAddr() string {
+	if c.ListenAddr != "" {
+		return c.ListenAddr
+	}
+	return c.Port
+}
+
+// EffectiveReadHeaderTimeout 返回读取请求头超时。
+func (c ServerConfig) EffectiveReadHeaderTimeout() time.Duration {
+	if c.ReadHeaderTimeoutSeconds <= 0 {
+		return 10 * time.Second
+	}
+	return time.Duration(c.ReadHeaderTimeoutSeconds) * time.Second
+}
+
+// EffectiveReadTimeout 返回读取请求超时，0 表示不限制。
+func (c ServerConfig) EffectiveReadTimeout() time.Duration {
+	return time.Duration(c.ReadTimeoutSeconds) * time.Second
+}
+
+// EffectiveWriteTimeout 返回写响应超时，0 表示不限制。
+func (c ServerConfig) EffectiveWriteTimeout() time.Duration {
+	return time.Duration(c.WriteTimeoutSeconds) * time.Second
+}
+
+// EffectiveIdleTimeout 返回空闲连接超时。
+func (c ServerConfig) EffectiveIdleTimeout() time.Duration {
+	if c.IdleTimeoutSeconds <= 0 {
+		return 120 * time.Second
+	}
+	return time.Duration(c.IdleTimeoutSeconds) * time.Second
+}
+
+// EffectiveMaxJSONBodyBytes 返回 JSON 请求体上限，默认 16MB。
+func (c ServerConfig) EffectiveMaxJSONBodyBytes() int64 {
+	if c.MaxJSONBodyMB <= 0 {
+		return 16 << 20
+	}
+	return c.MaxJSONBodyMB << 20
+}
+
+// EffectiveMaxUploadBytes 返回 multipart 请求体总大小上限。
+func (c ServerConfig) EffectiveMaxUploadBytes() int64 {
+	size := c.MaxFileSize
+	if size <= 0 {
+		size = 100
+	}
+	return size << 20
 }
 
 type DatabaseConfig struct {
@@ -70,6 +140,35 @@ type AuthConfig struct {
 	Expiration    int    `mapstructure:"expiration"`     // Session 过期时间(秒)
 	AllowRegister bool   `mapstructure:"allow_register"` // 是否允许公开注册（默认 false）
 	CookieSecure  bool   `mapstructure:"cookie_secure"`  // 是否只通过 HTTPS 发送会话 Cookie
+	// LoginLimit 登录失败锁定策略。
+	LoginLimit LoginLimitConfig `mapstructure:"login_limit"`
+}
+
+// LoginLimitConfig 登录失败锁定（进程内实现）。
+//
+// 注意：限流状态保存在当前进程内存中，多实例部署时各实例独立计数，
+// 攻击者可以通过打到不同实例来放大尝试次数。多实例场景应改为在网关或
+// Redis 等共享存储中限流。默认关闭，避免攻击者用错误密码把所有账号锁死
+// （账户锁定 DoS）。
+type LoginLimitConfig struct {
+	// Enabled 是否启用登录失败锁定，默认 false。
+	Enabled bool `mapstructure:"enabled"`
+	// MaxAttempts 同一 IP + 用户名在窗口内的最大失败次数。
+	MaxAttempts int `mapstructure:"max_attempts"`
+	// MaxAttemptsPerUser 同一用户名（不限 IP）在窗口内的最大失败次数。
+	MaxAttemptsPerUser int `mapstructure:"max_attempts_per_user"`
+	// MaxAttemptsPerIP 同一 IP（不限用户名）在窗口内的最大失败次数，用于限制撞库扫描。
+	MaxAttemptsPerIP int `mapstructure:"max_attempts_per_ip"`
+	// WindowSeconds 统计窗口（秒），默认 900。
+	WindowSeconds int `mapstructure:"window_seconds"`
+}
+
+// EffectiveWindow 返回统计窗口。
+func (c LoginLimitConfig) EffectiveWindow() time.Duration {
+	if c.WindowSeconds <= 0 {
+		return 15 * time.Minute
+	}
+	return time.Duration(c.WindowSeconds) * time.Second
 }
 
 // SecurityConfig 敏感数据加密配置
@@ -133,8 +232,23 @@ type HTTPJobConfig struct {
 
 // SSHConfig SSH 连接安全配置
 type SSHConfig struct {
-	KnownHostsPath        string `mapstructure:"known_hosts_path"`         // known_hosts 路径，为空使用 ~/.ssh/known_hosts
-	InsecureIgnoreHostKey bool   `mapstructure:"insecure_ignore_host_key"` // 危险：跳过主机密钥校验，仅建议测试环境使用
+	KnownHostsPath string `mapstructure:"known_hosts_path"` // known_hosts 路径，为空使用 data/known_hosts
+	// InsecureIgnoreHostKey 完全跳过主机密钥校验。危险：仅建议测试环境使用。
+	InsecureIgnoreHostKey bool `mapstructure:"insecure_ignore_host_key"`
+	// StrictHostKeyChecking 严格模式（默认 true）：拒绝 known_hosts 中不存在的主机。
+	// 使用指针以区分「未配置」（默认 true）与显式 false。
+	StrictHostKeyChecking *bool `mapstructure:"strict_host_key_checking"`
+	// TrustOnFirstUse 首次连接未知主机时，将其主机密钥写入 known_hosts 并放行（TOFU）。
+	// 默认 false。仅在确实需要自动化纳管新主机时显式开启。
+	TrustOnFirstUse bool `mapstructure:"trust_on_first_use"`
+}
+
+// IsStrictHostKeyChecking 返回是否启用严格主机密钥校验（默认 true）。
+func (c SSHConfig) IsStrictHostKeyChecking() bool {
+	if c.StrictHostKeyChecking == nil {
+		return true
+	}
+	return *c.StrictHostKeyChecking
 }
 
 // JobLogConfig 任务日志配置
@@ -146,6 +260,17 @@ type JobLogConfig struct {
 type InitDataConfig struct {
 	ForceReset      bool   `mapstructure:"force_reset"`      // 是否强制重新初始化数据
 	DefaultPassword string `mapstructure:"default_password"` // 默认管理员密码
+	// PasswordFile 随机生成的初始管理员口令写入位置（权限 0600）。
+	// 口令不会写入 stdout 或 logs/app.log。默认为 data/initial_admin_password.txt。
+	PasswordFile string `mapstructure:"password_file"`
+}
+
+// EffectivePasswordFile 返回初始管理员口令文件的路径。
+func (c InitDataConfig) EffectivePasswordFile() string {
+	if c.PasswordFile != "" {
+		return c.PasswordFile
+	}
+	return "data/initial_admin_password.txt"
 }
 
 var GlobalConfig Config
@@ -211,6 +336,12 @@ func InitConfigWithFile(configFile string) {
 	if GlobalConfig.SSH.KnownHostsPath == "" {
 		GlobalConfig.SSH.KnownHostsPath = viper.GetString("ssh.known_hosts_path")
 	}
+	if GlobalConfig.Server.ListenAddr == "" {
+		GlobalConfig.Server.ListenAddr = viper.GetString("server.listen_addr")
+	}
+	if GlobalConfig.Init.PasswordFile == "" {
+		GlobalConfig.Init.PasswordFile = viper.GetString("init.password_file")
+	}
 
 	// 布尔项：环境变量优先级高于配置文件
 	if v := viper.GetString("auth.allow_register"); v != "" {
@@ -221,6 +352,19 @@ func InitConfigWithFile(configFile string) {
 	}
 	if v := viper.GetString("ssh.insecure_ignore_host_key"); v != "" {
 		GlobalConfig.SSH.InsecureIgnoreHostKey = parseBool(v, GlobalConfig.SSH.InsecureIgnoreHostKey)
+	}
+	if v := viper.GetString("ssh.trust_on_first_use"); v != "" {
+		GlobalConfig.SSH.TrustOnFirstUse = parseBool(v, GlobalConfig.SSH.TrustOnFirstUse)
+	}
+	if v := viper.GetString("ssh.strict_host_key_checking"); v != "" {
+		strict := parseBool(v, GlobalConfig.SSH.IsStrictHostKeyChecking())
+		GlobalConfig.SSH.StrictHostKeyChecking = &strict
+	}
+	if v := viper.GetString("server.cors_allow_credentials"); v != "" {
+		GlobalConfig.Server.CORSAllowCredentials = parseBool(v, GlobalConfig.Server.CORSAllowCredentials)
+	}
+	if v := viper.GetString("auth.login_limit.enabled"); v != "" {
+		GlobalConfig.Auth.LoginLimit.Enabled = parseBool(v, GlobalConfig.Auth.LoginLimit.Enabled)
 	}
 	if v := viper.GetString("job.shell.enabled"); v != "" {
 		GlobalConfig.Job.Shell.Enabled = parseBool(v, GlobalConfig.Job.Shell.Enabled)

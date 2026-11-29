@@ -9,6 +9,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// permissionSafeMessages 权限服务返回的、允许展示给用户的业务提示。
+var permissionSafeMessages = []string{
+	"权限编码已存在",
+	"请先删除子权限",
+}
+
 // PermissionController 权限控制器
 type PermissionController struct {
 	permissionService *services.PermissionService
@@ -25,7 +31,7 @@ func NewPermissionController() *PermissionController {
 func (c *PermissionController) CreatePermission(ctx *gin.Context) {
 	var req types.CreatePermissionRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
@@ -47,7 +53,7 @@ func (c *PermissionController) CreatePermission(ctx *gin.Context) {
 			0,
 			err.Error(),
 		)
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "权限操作失败", permissionSafeMessages...)
 		return
 	}
 
@@ -72,7 +78,7 @@ func (c *PermissionController) CreatePermission(ctx *gin.Context) {
 func (c *PermissionController) UpdatePermission(ctx *gin.Context) {
 	var req types.UpdatePermissionRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
@@ -100,7 +106,7 @@ func (c *PermissionController) UpdatePermission(ctx *gin.Context) {
 			0,
 			err.Error(),
 		)
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "权限操作失败", permissionSafeMessages...)
 		return
 	}
 
@@ -147,7 +153,7 @@ func (c *PermissionController) DeletePermission(ctx *gin.Context) {
 			0,
 			err.Error(),
 		)
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "权限操作失败", permissionSafeMessages...)
 		return
 	}
 
@@ -172,13 +178,13 @@ func (c *PermissionController) DeletePermission(ctx *gin.Context) {
 func (c *PermissionController) GetPermissionTree(ctx *gin.Context) {
 	var req types.PermissionListRequest
 	if err := ctx.ShouldBindQuery(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
 	resp, err := c.permissionService.GetPermissionTree(&req)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "获取权限信息失败", err)
 		return
 	}
 
@@ -190,7 +196,7 @@ func (c *PermissionController) GetUserPermissions(ctx *gin.Context) {
 	userID := ctx.GetUint("userID")
 	permissions, err := c.permissionService.GetUserPermissions(userID)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "获取权限信息失败", err)
 		return
 	}
 
@@ -208,7 +214,7 @@ func (c *PermissionController) GetUserMenus(ctx *gin.Context) {
 
 	menus, err := c.permissionService.GetUserMenus(userID)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "获取权限信息失败", err)
 		return
 	}
 

@@ -8,6 +8,8 @@ import (
 	"datax-admin/services"
 	"datax-admin/utils/logger"
 	"datax-admin/utils/secret"
+	"errors"
+	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -85,15 +87,31 @@ func main() {
 	// r.Use(middleware.GinLogger())
 	r.Use(gin.Recovery())
 
-	// 设置文件上传大小限制为 500MB
-	r.MaxMultipartMemory = config.GlobalConfig.Server.MaxFileSize << 20
+	// 限制文件上传解析时占用的内存：超过该阈值的部分写入临时文件。
+	// 单个文件大小上限仍由 server.max_file_size 控制。
+	maxMemory := config.GlobalConfig.Server.MaxFileSize
+	if maxMemory <= 0 || maxMemory > 32 {
+		maxMemory = 32
+	}
+	r.MaxMultipartMemory = maxMemory << 20
 
 	// 注册路由
 	routes.SetupRoutes(r)
 
-	// 启动服务器
-	logger.Info("服务启动成功，监听端口%s", config.GlobalConfig.Server.Port)
-	if err := r.Run(config.GlobalConfig.Server.Port); err != nil {
+	// 启动 HTTP 服务器，显式设置超时，避免慢速连接长期占用资源。
+	// 监听地址可通过 server.listen_addr 配置；生产环境建议仅监听 127.0.0.1，
+	// 由同机 nginx 反向代理并终止 TLS，避免管理端口直接暴露到公网。
+	addr := config.GlobalConfig.Server.EffectiveListenAddr()
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           r,
+		ReadHeaderTimeout: config.GlobalConfig.Server.EffectiveReadHeaderTimeout(),
+		ReadTimeout:       config.GlobalConfig.Server.EffectiveReadTimeout(),
+		WriteTimeout:      config.GlobalConfig.Server.EffectiveWriteTimeout(),
+		IdleTimeout:       config.GlobalConfig.Server.EffectiveIdleTimeout(),
+	}
+	logger.Info("服务启动成功，监听地址 %s（生产环境建议仅监听 127.0.0.1 并由 nginx 反向代理）", addr)
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		logger.Fatal("服务启动失败: %v", err)
 	}
 }

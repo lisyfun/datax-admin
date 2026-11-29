@@ -2,6 +2,7 @@ package logger
 
 import (
 	"datax-admin/config"
+	"datax-admin/utils/redact"
 	"fmt"
 	"io"
 	"log"
@@ -75,6 +76,9 @@ func formatLog(level, msg string) string {
 	} else {
 		file = filepath.Base(file)
 	}
+
+	// 统一脱敏：即使调用方误将口令/Token 写入日志，也不会以明文落盘或输出到 stdout。
+	msg = redact.Redact(msg)
 
 	// 格式化日志消息，保持与 Gin 日志格式一致
 	return fmt.Sprintf("%s | %+5s | %s:%d | %s",

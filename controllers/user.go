@@ -9,18 +9,94 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
 )
 
-// 同一 IP + 用户名在 15 分钟内最多失败 5 次；
-// 同时限制单个用户名的失败总数，避免通过伪造 X-Forwarded-For 绕过。
+// 登录失败锁定：按配置（auth.login_limit）惰性初始化。
+// 默认关闭，避免攻击者通过错误密码锁定账号（DoS）。
+// 限流状态在进程内，多实例部署时各实例独立计数，详见配置注释。
 var (
-	loginLimiter     = loginlimit.New(5, 15*time.Minute)
-	loginUserLimiter = loginlimit.New(20, 15*time.Minute)
+	loginLimitersOnce sync.Once
+	loginLimiters     *loginLimiterSet
 )
+
+type loginLimiterSet struct {
+	ipUser *loginlimit.Limiter
+	user   *loginlimit.Limiter
+	ip     *loginlimit.Limiter
+}
+
+func getLoginLimiters() *loginLimiterSet {
+	loginLimitersOnce.Do(func() {
+		cfg := config.GlobalConfig.Auth.LoginLimit
+		if !cfg.Enabled {
+			loginLimiters = &loginLimiterSet{}
+			return
+		}
+		window := cfg.EffectiveWindow()
+		maxAttempts := cfg.MaxAttempts
+		if maxAttempts <= 0 {
+			maxAttempts = 5
+		}
+		maxPerUser := cfg.MaxAttemptsPerUser
+		if maxPerUser <= 0 {
+			maxPerUser = 20
+		}
+		maxPerIP := cfg.MaxAttemptsPerIP
+		if maxPerIP <= 0 {
+			maxPerIP = 50
+		}
+		loginLimiters = &loginLimiterSet{
+			ipUser: loginlimit.New(maxAttempts, window),
+			user:   loginlimit.New(maxPerUser, window),
+			ip:     loginlimit.New(maxPerIP, window),
+		}
+	})
+	return loginLimiters
+}
+
+func (l *loginLimiterSet) allowed(ipUserKey, userKey, ipKey string) bool {
+	return l.ipUser.Allowed(ipUserKey) && l.user.Allowed(userKey) && l.ip.Allowed(ipKey)
+}
+
+func (l *loginLimiterSet) fail(ipUserKey, userKey, ipKey string) {
+	l.ipUser.Fail(ipUserKey)
+	l.user.Fail(userKey)
+	l.ip.Fail(ipKey)
+}
+
+func (l *loginLimiterSet) reset(ipUserKey, userKey, ipKey string) {
+	l.ipUser.Reset(ipUserKey)
+	l.user.Reset(userKey)
+	l.ip.Reset(ipKey)
+}
+
+func (l *loginLimiterSet) remaining(ipUserKey, userKey, ipKey string) time.Duration {
+	r := l.ipUser.Remaining(ipUserKey)
+	if v := l.user.Remaining(userKey); v > r {
+		r = v
+	}
+	if v := l.ip.Remaining(ipKey); v > r {
+		r = v
+	}
+	return r
+}
+
+// 登录/注册等场景允许返回给客户端的业务提示（服务层显式构造的固定文案）。
+var loginSafeMessages = []string{
+	"用户名或密码错误",
+	"用户已被禁用",
+	"用户名包含非法字符",
+}
+
+var registerSafeMessages = []string{
+	"用户名已存在",
+	"系统未配置可用的普通用户角色，注册已关闭，请联系管理员",
+}
 
 // UserController 用户控制器
 type UserController struct {
@@ -45,12 +121,12 @@ func (c *UserController) Register(ctx *gin.Context) {
 
 	var req types.RegisterRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
 	if err := c.userService.Register(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "注册失败，请稍后重试", registerSafeMessages...)
 		return
 	}
 
@@ -61,7 +137,7 @@ func (c *UserController) Register(ctx *gin.Context) {
 func (c *UserController) Login(ctx *gin.Context) {
 	var req types.LoginRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
@@ -71,12 +147,9 @@ func (c *UserController) Login(ctx *gin.Context) {
 
 	usernameKey := strings.ToLower(strings.TrimSpace(req.Username))
 	limiterKey := req.IP + "|" + usernameKey
-	if !loginLimiter.Allowed(limiterKey) || !loginUserLimiter.Allowed(usernameKey) {
-		// 两个限流器可能各自触发，取剩余时间较长的那个展示
-		remaining := loginLimiter.Remaining(limiterKey)
-		if userRemaining := loginUserLimiter.Remaining(usernameKey); userRemaining > remaining {
-			remaining = userRemaining
-		}
+	limiters := getLoginLimiters()
+	if !limiters.allowed(limiterKey, usernameKey, req.IP) {
+		remaining := limiters.remaining(limiterKey, usernameKey, req.IP)
 		minutes := int(remaining.Minutes()) + 1
 		ctx.JSON(http.StatusTooManyRequests, gin.H{
 			"error": fmt.Sprintf("登录失败次数过多，请 %d 分钟后再试", minutes),
@@ -86,14 +159,12 @@ func (c *UserController) Login(ctx *gin.Context) {
 
 	resp, err := c.userService.Login(&req)
 	if err != nil {
-		loginLimiter.Fail(limiterKey)
-		loginUserLimiter.Fail(usernameKey)
+		limiters.fail(limiterKey, usernameKey, req.IP)
 		// 使用 400 而非 401：401 会被前端全局拦截为「登录已过期」并跳转
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "登录失败，请检查用户名和密码", loginSafeMessages...)
 		return
 	}
-	loginLimiter.Reset(limiterKey)
-	loginUserLimiter.Reset(usernameKey)
+	limiters.reset(limiterKey, usernameKey, req.IP)
 
 	// 设置Session
 	session := sessions.Default(ctx)
@@ -112,6 +183,8 @@ func (c *UserController) Login(ctx *gin.Context) {
 
 	session.Set("userID", resp.User.ID)
 	session.Set("username", resp.User.Username)
+	// 会话版本号：修改密码/登出后服务端递增版本，旧 Cookie 随即失效。
+	session.Set("sessionVersion", resp.User.SessionVersion)
 	// 为当前会话设置更安全的 Cookie 选项。
 	// Secure 由配置 auth.cookie_secure 或实际 HTTPS 请求决定：
 	// 生产环境应配置为 true；本地 http://localhost 开发可置为 false。
@@ -140,7 +213,7 @@ func (c *UserController) GetUserInfo(ctx *gin.Context) {
 
 	resp, err := c.userService.GetUserInfo(userID.(uint))
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "获取用户信息失败", err)
 		return
 	}
 
@@ -151,30 +224,43 @@ func (c *UserController) GetUserInfo(ctx *gin.Context) {
 func (c *UserController) UpdatePassword(ctx *gin.Context) {
 	var req types.UpdatePasswordRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
 	userID := ctx.GetUint("userID")
 	if err := c.userService.UpdatePassword(userID, &req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "密码修改失败", "原密码错误")
 		return
 	}
 
-	ctx.JSON(http.StatusOK, gin.H{"message": "密码修改成功"})
+	// 密码修改后服务端已递增会话版本，当前 Cookie 立即失效；同时主动清除，避免浏览器继续携带。
+	if session := sessions.Default(ctx); session != nil {
+		session.Clear()
+		session.Options(sessions.Options{
+			Path:     "/",
+			MaxAge:   -1,
+			HttpOnly: true,
+			Secure:   cookieSecure(ctx),
+			SameSite: http.SameSiteLaxMode,
+		})
+		_ = session.Save()
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{"message": "密码修改成功，请重新登录"})
 }
 
 // UpdateProfile 更新个人信息
 func (c *UserController) UpdateProfile(ctx *gin.Context) {
 	var req types.UpdateProfileRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
 	userID := ctx.GetUint("userID")
 	if err := c.userService.UpdateProfile(userID, &req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusBadRequest, "个人信息更新失败", err)
 		return
 	}
 
@@ -185,7 +271,7 @@ func (c *UserController) UpdateProfile(ctx *gin.Context) {
 func (c *UserController) UpdateUserStatus(ctx *gin.Context) {
 	var req types.UpdateUserStatusRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
@@ -224,7 +310,7 @@ func (c *UserController) UpdateUserStatus(ctx *gin.Context) {
 			0,
 			err.Error(),
 		)
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "更新用户状态失败", "用户不存在", "无效的状态值")
 		return
 	}
 
@@ -249,13 +335,13 @@ func (c *UserController) UpdateUserStatus(ctx *gin.Context) {
 func (c *UserController) GetUserList(ctx *gin.Context) {
 	var req types.UserListRequest
 	if err := ctx.ShouldBindQuery(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
 	resp, err := c.userService.GetUserList(&req)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "获取用户列表失败", err)
 		return
 	}
 
@@ -266,7 +352,7 @@ func (c *UserController) GetUserList(ctx *gin.Context) {
 func (c *UserController) CreateUser(ctx *gin.Context) {
 	var req types.CreateUserRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
@@ -277,7 +363,7 @@ func (c *UserController) CreateUser(ctx *gin.Context) {
 			ctx.ClientIP(), ctx.GetHeader("User-Agent"),
 			map[string]interface{}{"username": req.Username}, 0, err.Error(),
 		)
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "创建用户失败", "用户名已存在")
 		return
 	}
 
@@ -300,7 +386,7 @@ func (c *UserController) UpdateUser(ctx *gin.Context) {
 
 	var req types.UpdateUserRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
@@ -317,7 +403,7 @@ func (c *UserController) UpdateUser(ctx *gin.Context) {
 	}
 
 	if err := c.userService.UpdateUser(uint(userID), &req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "更新用户失败", "用户不存在")
 		return
 	}
 
@@ -342,7 +428,7 @@ func (c *UserController) ResetPassword(ctx *gin.Context) {
 	// 绑定请求参数
 	var req types.ResetPasswordRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
@@ -365,7 +451,7 @@ func (c *UserController) ResetPassword(ctx *gin.Context) {
 			0,
 			err.Error(),
 		)
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusInternalServerError, err, "密码重置失败", "用户不存在")
 		return
 	}
 
@@ -423,7 +509,7 @@ func (c *UserController) DeleteUser(ctx *gin.Context) {
 			0,
 			err.Error(),
 		)
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusInternalServerError, err, "删除用户失败", "用户不存在")
 		return
 	}
 
@@ -450,7 +536,7 @@ func (c *UserController) Logout(ctx *gin.Context) {
 	username := ctx.GetString("username")
 
 	if err := c.userService.Logout(userID); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "登出失败", err)
 		return
 	}
 

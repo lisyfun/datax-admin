@@ -42,12 +42,14 @@ COPY docker/start.sh /app/start.sh
 # 设置工作目录
 WORKDIR /app
 
-# 设置可执行权限并交给非 root 用户
+# 设置可执行权限并交给非 root 用户。
+# 静态资源、日志、数据目录均归属 app（uid/gid 10001），
+# 挂载卷时请保持相同属主（例如在宿主机执行 chown -R 10001:10001 logs data）。
 RUN chmod +x /app/${BINARY_NAME} /app/bin/datax /app/start.sh && \
-    chown -R app:app /app && \
+    chown -R app:app /app /usr/share/nginx/html && \
     chmod 750 /app/logs && chmod 700 /app/data
 
-# 以非 root 用户运行
+# 以非 root 用户运行（应用与 nginx 均为 uid 10001）
 USER app
 
 # 暴露端口

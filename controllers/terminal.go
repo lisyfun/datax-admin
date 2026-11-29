@@ -38,12 +38,12 @@ func NewTerminalController() *TerminalController {
 func (c *TerminalController) CreateTerminal(ctx *gin.Context) {
 	var req types.CreateTerminalRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
 	if err := c.terminalService.CreateTerminal(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusBadRequest, "创建终端失败", err)
 		return
 	}
 
@@ -54,7 +54,7 @@ func (c *TerminalController) CreateTerminal(ctx *gin.Context) {
 func (c *TerminalController) UpdateTerminal(ctx *gin.Context) {
 	var req types.UpdateTerminalRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
@@ -65,7 +65,7 @@ func (c *TerminalController) UpdateTerminal(ctx *gin.Context) {
 	}
 
 	if err := c.terminalService.UpdateTerminal(uint(id), &req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusBadRequest, "更新终端失败", err)
 		return
 	}
 
@@ -81,7 +81,7 @@ func (c *TerminalController) DeleteTerminal(ctx *gin.Context) {
 	}
 
 	if err := c.terminalService.DeleteTerminal(uint(id)); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusBadRequest, "删除终端失败", err)
 		return
 	}
 
@@ -92,13 +92,13 @@ func (c *TerminalController) DeleteTerminal(ctx *gin.Context) {
 func (c *TerminalController) GetTerminalList(ctx *gin.Context) {
 	var req types.TerminalListRequest
 	if err := ctx.ShouldBindQuery(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
 	resp, err := c.terminalService.GetTerminalList(&req)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "获取终端列表失败", err)
 		return
 	}
 
@@ -117,12 +117,12 @@ func (c *TerminalController) UpdateTerminalStatus(ctx *gin.Context) {
 		Status string `json:"status" binding:"required,oneof=online offline"`
 	}
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
 	if err := c.terminalService.UpdateTerminalStatus(uint(id), req.Status); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusBadRequest, "状态更新失败", err)
 		return
 	}
 
@@ -139,7 +139,7 @@ func (c *TerminalController) GetTerminalByID(ctx *gin.Context) {
 
 	terminal, err := c.terminalService.GetTerminalByID(uint(id))
 	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusBadRequest, "终端不存在", err)
 		return
 	}
 
@@ -160,7 +160,7 @@ func (c *TerminalController) ConnectTerminal(ctx *gin.Context) {
 	terminal, err := c.terminalService.GetTerminalByID(uint(id))
 	if err != nil {
 		logger.Error("获取终端信息失败: %v", err)
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusBadRequest, "终端不存在", err)
 		return
 	}
 
@@ -204,8 +204,9 @@ func (c *TerminalController) ConnectTerminal(ctx *gin.Context) {
 	logger.Info("正在创建SSH连接, Host: %s, Port: %d", terminal.Host, terminal.Port)
 	sshClient, err := services.NewSSHClientWithAuth(terminal.Host, terminal.Port, terminal.Username, terminal.AuthType, terminal.Password, terminal.KeyFile, terminal.KeyPassphrase)
 	if err != nil {
+		// SSH 连接错误可能包含主机、端口等内部信息，只记录到服务端日志
 		logger.Error("SSH连接失败: %v", err)
-		_ = writeJSON(map[string]any{"type": "error", "data": err.Error()})
+		_ = writeJSON(map[string]any{"type": "error", "data": "SSH 连接失败，请检查主机、端口与凭据"})
 		return
 	}
 	defer sshClient.Close()
@@ -378,7 +379,7 @@ func (c *TerminalController) UploadFiles(ctx *gin.Context) {
 	// 获取终端信息
 	terminal, err := c.terminalService.GetTerminalByID(uint(terminalID))
 	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusBadRequest, "终端不存在", err)
 		return
 	}
 
@@ -437,7 +438,7 @@ func (c *TerminalController) UploadFiles(ctx *gin.Context) {
 		// 保存上传的文件到本地
 		saveStart := time.Now()
 		if err := ctx.SaveUploadedFile(file, localTmpFile); err != nil {
-			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "保存本地临时文件失败: " + err.Error()})
+			respondError(ctx, http.StatusInternalServerError, "保存临时文件失败", err)
 			return
 		}
 		logger.Info("文件 [%s] (大小: %d) 保存到本地服务器耗时: %v", file.Filename, file.Size, time.Since(saveStart))
@@ -451,7 +452,7 @@ func (c *TerminalController) UploadFiles(ctx *gin.Context) {
 		_ = os.Remove(localTmpFile)
 
 		if err != nil {
-			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "文件上传失败: " + err.Error()})
+			respondError(ctx, http.StatusInternalServerError, "文件上传失败", err)
 			return
 		}
 		logger.Info("文件 [%s] 总处理耗时: %v", file.Filename, time.Since(fileStart))
@@ -513,7 +514,7 @@ func (c *TerminalController) DownloadFile(ctx *gin.Context) {
 	// 先下载到本地临时文件
 	localPath, size, err := sshClient.DownloadFileToLocal(filePath)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "文件下载失败", err)
 		return
 	}
 	defer os.Remove(localPath)
@@ -556,7 +557,7 @@ func (c *TerminalController) GetFileList(ctx *gin.Context) {
 	// 获取终端信息
 	terminal, err := c.terminalService.GetTerminalByID(uint(terminalID))
 	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusBadRequest, "终端不存在", err)
 		return
 	}
 

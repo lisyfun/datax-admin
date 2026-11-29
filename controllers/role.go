@@ -10,6 +10,22 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// roleSafeMessages 角色服务返回的、允许展示给用户的业务提示。
+var roleSafeMessages = []string{
+	"角色编码 admin/user 为系统保留，禁止创建",
+	"角色编码已存在",
+	"内置管理员角色不允许修改",
+	"系统保留角色不允许删除",
+	"内置管理员角色权限不允许修改",
+	"不能修改自己所属角色的权限",
+	"不能修改自己的角色",
+	"存在无效或已禁用的角色",
+	"仅管理员可以分配管理员角色",
+	"无权分配超出自身权限范围的角色",
+	"角色不存在",
+	"用户不存在",
+}
+
 // RoleController 角色控制器
 type RoleController struct {
 	roleService *services.RoleService
@@ -26,7 +42,7 @@ func NewRoleController() *RoleController {
 func (c *RoleController) CreateRole(ctx *gin.Context) {
 	var req types.CreateRoleRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
@@ -48,7 +64,7 @@ func (c *RoleController) CreateRole(ctx *gin.Context) {
 			0,
 			err.Error(),
 		)
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "创建角色失败", roleSafeMessages...)
 		return
 	}
 
@@ -73,7 +89,7 @@ func (c *RoleController) CreateRole(ctx *gin.Context) {
 func (c *RoleController) UpdateRole(ctx *gin.Context) {
 	var req types.UpdateRoleRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
@@ -101,7 +117,7 @@ func (c *RoleController) UpdateRole(ctx *gin.Context) {
 			0,
 			err.Error(),
 		)
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "更新角色失败", roleSafeMessages...)
 		return
 	}
 
@@ -148,7 +164,7 @@ func (c *RoleController) DeleteRole(ctx *gin.Context) {
 			0,
 			err.Error(),
 		)
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "删除角色失败", roleSafeMessages...)
 		return
 	}
 
@@ -173,13 +189,13 @@ func (c *RoleController) DeleteRole(ctx *gin.Context) {
 func (c *RoleController) GetRoleList(ctx *gin.Context) {
 	var req types.RoleListRequest
 	if err := ctx.ShouldBindQuery(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
 	resp, err := c.roleService.GetRoleList(&req)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "获取角色列表失败", err)
 		return
 	}
 
@@ -190,7 +206,7 @@ func (c *RoleController) GetRoleList(ctx *gin.Context) {
 func (c *RoleController) UpdateRolePermissions(ctx *gin.Context) {
 	var req types.UpdateRolePermissionsRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
@@ -218,7 +234,7 @@ func (c *RoleController) UpdateRolePermissions(ctx *gin.Context) {
 			0,
 			err.Error(),
 		)
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "更新角色权限失败", roleSafeMessages...)
 		return
 	}
 
@@ -249,7 +265,7 @@ func (c *RoleController) GetRolePermissions(ctx *gin.Context) {
 
 	permissions, err := c.roleService.GetRolePermissions(uint(id))
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "获取角色权限失败", err)
 		return
 	}
 
@@ -260,7 +276,7 @@ func (c *RoleController) GetRolePermissions(ctx *gin.Context) {
 func (c *RoleController) UpdateUserRoles(ctx *gin.Context) {
 	var req types.UpdateUserRolesRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
@@ -294,7 +310,7 @@ func (c *RoleController) UpdateUserRoles(ctx *gin.Context) {
 			0,
 			err.Error(),
 		)
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "更新用户角色失败", roleSafeMessages...)
 		return
 	}
 
@@ -325,7 +341,7 @@ func (c *RoleController) GetUserRoles(ctx *gin.Context) {
 
 	roles, err := c.roleService.GetUserRoles(uint(id))
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "获取用户角色失败", err)
 		return
 	}
 

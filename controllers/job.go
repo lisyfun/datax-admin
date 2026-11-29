@@ -12,6 +12,25 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// jobSafeMessages 任务服务返回的、允许直接展示给用户的业务提示。
+// 其余错误（数据库/SQL/路径等）只写服务端日志。
+var jobSafeMessages = []string{
+	"无效的Cron表达式",
+	"任务正在运行，无法更新",
+	"任务名称不能为空",
+	"任务正在运行，无法删除",
+	"任务已在运行",
+	"任务已禁用",
+	"任务未在运行",
+	"Shell 任务未启用（job.shell.enabled=false）",
+	"shell命令不能为空",
+	"Shell 命令不在允许的白名单中",
+	"HTTP URL不能为空",
+	"DataX任务配置不能为空",
+	"不支持的任务类型",
+	"任务不存在",
+}
+
 // JobController 任务控制器
 type JobController struct {
 	jobService *services.JobService
@@ -53,7 +72,7 @@ func (c *JobController) requireShellPermissionIfNeeded(ctx *gin.Context, jobType
 func (c *JobController) CreateJob(ctx *gin.Context) {
 	var req types.CreateJobRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
@@ -63,7 +82,7 @@ func (c *JobController) CreateJob(ctx *gin.Context) {
 
 	userID := ctx.GetUint("userID")
 	if err := c.jobService.CreateJob(&req, userID); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "任务创建失败", jobSafeMessages...)
 		return
 	}
 
@@ -91,13 +110,13 @@ func (c *JobController) UpdateJob(ctx *gin.Context) {
 
 	var req types.UpdateJobRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
 	userID := ctx.GetUint("userID")
 	if err := c.jobService.UpdateJob(uint(jobID), &req, userID); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "任务更新失败", jobSafeMessages...)
 		return
 	}
 
@@ -113,7 +132,7 @@ func (c *JobController) DeleteJob(ctx *gin.Context) {
 	}
 
 	if err := c.jobService.DeleteJob(uint(jobID)); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "任务删除失败", jobSafeMessages...)
 		return
 	}
 
@@ -138,7 +157,7 @@ func (c *JobController) StartJob(ctx *gin.Context) {
 	}
 
 	if err := c.jobService.StartJob(uint(jobID)); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "任务启动失败", jobSafeMessages...)
 		return
 	}
 
@@ -154,7 +173,7 @@ func (c *JobController) StopJob(ctx *gin.Context) {
 	}
 
 	if err := c.jobService.StopJob(uint(jobID)); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "任务停止失败", jobSafeMessages...)
 		return
 	}
 
@@ -165,7 +184,7 @@ func (c *JobController) StopJob(ctx *gin.Context) {
 func (c *JobController) GetJobList(ctx *gin.Context) {
 	var req types.JobListRequest
 	if err := ctx.ShouldBindQuery(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
@@ -178,7 +197,7 @@ func (c *JobController) GetJobList(ctx *gin.Context) {
 
 	resp, err := c.jobService.GetJobList(&req, includeParams)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "获取任务列表失败", err)
 		return
 	}
 
@@ -201,7 +220,7 @@ func (c *JobController) GetJobDetail(ctx *gin.Context) {
 
 	job, err := c.jobService.GetJobDetail(uint(jobID), includeParams)
 	if err != nil {
-		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusNotFound, err, "任务不存在", "任务不存在")
 		return
 	}
 
@@ -212,13 +231,13 @@ func (c *JobController) GetJobDetail(ctx *gin.Context) {
 func (c *JobController) GetJobHistoryList(ctx *gin.Context) {
 	var req types.JobHistoryListRequest
 	if err := ctx.ShouldBindQuery(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
 	resp, err := c.jobService.GetJobHistoryList(&req)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "获取执行历史失败", err)
 		return
 	}
 
@@ -235,7 +254,7 @@ func (c *JobController) GetJobHistoryDetail(ctx *gin.Context) {
 
 	resp, err := c.jobService.GetJobHistoryDetail(uint(historyID))
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "获取执行历史详情失败", err)
 		return
 	}
 
@@ -260,7 +279,7 @@ func (c *JobController) ExecuteJob(ctx *gin.Context) {
 	}
 
 	if err := c.jobService.ExecuteJob(uint(jobID)); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "任务执行失败", jobSafeMessages...)
 		return
 	}
 
@@ -273,7 +292,7 @@ func (c *JobController) CleanJobHistory(ctx *gin.Context) {
 		Days int `json:"days" binding:"required,min=-1"`
 	}
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
@@ -286,7 +305,7 @@ func (c *JobController) CleanJobHistory(ctx *gin.Context) {
 	}
 
 	if err := c.jobService.CleanJobHistory(beforeTime); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "清理任务历史失败", err)
 		return
 	}
 
@@ -299,7 +318,7 @@ func (c *JobController) ExecuteJobs(ctx *gin.Context) {
 		IDs []uint `json:"ids" binding:"required,min=1"`
 	}
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
@@ -321,7 +340,7 @@ func (c *JobController) ExecuteJobs(ctx *gin.Context) {
 
 	for _, jobID := range req.IDs {
 		if err := c.jobService.ExecuteJob(jobID); err != nil {
-			ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			respondClientError(ctx, http.StatusBadRequest, err, "任务执行失败", jobSafeMessages...)
 			return
 		}
 	}

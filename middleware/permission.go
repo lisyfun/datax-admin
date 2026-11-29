@@ -12,6 +12,10 @@ import (
 //
 // 管理员角色（code=admin）直接放行，避免新增权限码后需要同步修正内置角色。
 // 必须在 SessionAuth 之后使用。
+//
+// 注意（安全模型）：本系统当前为单租户共享工作区，权限仅做功能级校验，
+// 不校验对象归属。拥有某类功能权限的用户可以操作该类的全部对象。
+// 详见 docs/security-model.md（L13）。
 func RequirePermission(codes ...string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		userID := c.GetUint("userID")

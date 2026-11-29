@@ -164,7 +164,16 @@ class CryptoManager {
   }
 }
 
-// 创建全局加密管理器实例
+// 应用层请求/响应加密（默认关闭，且不提供真正的机密性）。
+//
+// 安全说明（重要）：
+//   1. 前端没有安全的密钥保管能力。VITE_CRYPTO_SECRET_KEY 会被打包进 JS，
+//      任何能访问页面的人都能从构建产物中取出该密钥并解密流量。
+//   2. 因此本功能只能视为「避免明文直接出现在简单抓包/日志中的混淆手段」，
+//      不构成机密性保障。机密性必须依赖 HTTPS（TLS）。
+//   3. 不要把数据库口令、API Token 等真实凭据的安全寄托于此功能。
+//   4. 默认关闭；仅当 VITE_ENABLE_ENCRYPTION=true 且提供 32 字节密钥时启用。
+//      未配置密钥时不会使用任何硬编码兜底密钥。
 const cryptoKey = import.meta.env.VITE_CRYPTO_SECRET_KEY || '';
 const cryptoManager = new CryptoManager({
   secretKey: cryptoKey,
@@ -179,14 +188,20 @@ export type { EncryptedRequest, EncryptedResponse };
 
 // 便捷方法
 export const encryptData = (data: any): EncryptedRequest => {
+  if (!isEncryptionEnabled()) {
+    throw new Error('应用层加密未启用');
+  }
   return cryptoManager.encryptRequest(data);
 };
 
 export const decryptData = (encryptedResponse: EncryptedResponse): any => {
+  if (!isEncryptionEnabled()) {
+    throw new Error('应用层加密未启用');
+  }
   return cryptoManager.decryptResponse(encryptedResponse);
 };
 
-// 检查是否启用加密（必须显式开启且提供 32 位密钥）
+// 检查是否启用加密（必须显式开启且提供 32 位密钥；默认关闭）
 export const isEncryptionEnabled = (): boolean => {
   return import.meta.env.VITE_ENABLE_ENCRYPTION === 'true' && cryptoKey.length === 32;
 };

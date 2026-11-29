@@ -35,9 +35,10 @@ func (c *KafkaController) ListClusters(ctx *gin.Context) {
 
 	clusters, err := c.kafkaService.ListKafkaClusters(page, pageSize, search)
 	if err != nil {
+		logRequestError(ctx, err)
 		ctx.JSON(http.StatusOK, gin.H{
 			"code":    1,
-			"message": err.Error(),
+			"message": "操作失败",
 		})
 		return
 	}
@@ -65,9 +66,10 @@ func (c *KafkaController) GetCluster(ctx *gin.Context) {
 
 	cluster, err := c.kafkaService.GetKafkaCluster(uint(id))
 	if err != nil {
+		logRequestError(ctx, err)
 		ctx.JSON(http.StatusOK, gin.H{
 			"code":    1,
-			"message": err.Error(),
+			"message": "操作失败",
 		})
 		return
 	}
@@ -85,7 +87,7 @@ func (c *KafkaController) CreateCluster(ctx *gin.Context) {
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		ctx.JSON(http.StatusOK, gin.H{
 			"code":    1,
-			"message": "参数错误：" + err.Error(),
+			"message": "参数错误",
 		})
 		return
 	}
@@ -106,9 +108,10 @@ func (c *KafkaController) CreateCluster(ctx *gin.Context) {
 	}
 
 	if err := c.kafkaService.CreateKafkaCluster(&cluster); err != nil {
+		logRequestError(ctx, err)
 		ctx.JSON(http.StatusOK, gin.H{
 			"code":    1,
-			"message": err.Error(),
+			"message": "操作失败",
 		})
 		return
 	}
@@ -135,7 +138,7 @@ func (c *KafkaController) UpdateCluster(ctx *gin.Context) {
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		ctx.JSON(http.StatusOK, gin.H{
 			"code":    1,
-			"message": "参数错误：" + err.Error(),
+			"message": "参数错误",
 		})
 		return
 	}
@@ -166,9 +169,10 @@ func (c *KafkaController) UpdateCluster(ctx *gin.Context) {
 	cluster.ID = uint(id)
 
 	if err := c.kafkaService.UpdateKafkaCluster(cluster); err != nil {
+		logRequestError(ctx, err)
 		ctx.JSON(http.StatusOK, gin.H{
 			"code":    1,
-			"message": err.Error(),
+			"message": "操作失败",
 		})
 		return
 	}
@@ -192,9 +196,10 @@ func (c *KafkaController) DeleteCluster(ctx *gin.Context) {
 	}
 
 	if err := c.kafkaService.DeleteKafkaCluster(uint(id)); err != nil {
+		logRequestError(ctx, err)
 		ctx.JSON(http.StatusOK, gin.H{
 			"code":    1,
-			"message": err.Error(),
+			"message": "操作失败",
 		})
 		return
 	}
@@ -230,9 +235,10 @@ func (c *KafkaController) ListTopics(ctx *gin.Context) {
 
 	topics, err := c.kafkaService.ListTopics(uint(id), page, pageSize, search)
 	if err != nil {
+		logRequestError(ctx, err)
 		ctx.JSON(http.StatusOK, gin.H{
 			"code":    1,
-			"message": err.Error(),
+			"message": "操作失败",
 		})
 		return
 	}
@@ -269,9 +275,10 @@ func (c *KafkaController) GetTopicDetails(ctx *gin.Context) {
 
 	topic, err := c.kafkaService.GetTopicDetails(uint(id), topicName)
 	if err != nil {
+		logRequestError(ctx, err)
 		ctx.JSON(http.StatusOK, gin.H{
 			"code":    1,
-			"message": err.Error(),
+			"message": "操作失败",
 		})
 		return
 	}
@@ -303,15 +310,16 @@ func (c *KafkaController) CreateTopic(ctx *gin.Context) {
 	if err := ctx.ShouldBindJSON(&params); err != nil {
 		ctx.JSON(http.StatusOK, gin.H{
 			"code":    1,
-			"message": "参数错误：" + err.Error(),
+			"message": "参数错误",
 		})
 		return
 	}
 
 	if err := c.kafkaService.CreateTopic(uint(id), params.Name, params.Partitions, params.Replicas); err != nil {
+		logRequestError(ctx, err)
 		ctx.JSON(http.StatusOK, gin.H{
 			"code":    1,
-			"message": err.Error(),
+			"message": "操作失败",
 		})
 		return
 	}
@@ -343,9 +351,10 @@ func (c *KafkaController) DeleteTopic(ctx *gin.Context) {
 	}
 
 	if err := c.kafkaService.DeleteTopic(uint(id), topicName); err != nil {
+		logRequestError(ctx, err)
 		ctx.JSON(http.StatusOK, gin.H{
 			"code":    1,
-			"message": err.Error(),
+			"message": "操作失败",
 		})
 		return
 	}
@@ -383,15 +392,16 @@ func (c *KafkaController) AlterTopic(ctx *gin.Context) {
 	if err := ctx.ShouldBindJSON(&params); err != nil {
 		ctx.JSON(http.StatusOK, gin.H{
 			"code":    1,
-			"message": "参数错误：" + err.Error(),
+			"message": "参数错误",
 		})
 		return
 	}
 
 	if err := c.kafkaService.AlterTopic(uint(id), topicName, params.Partitions); err != nil {
+		logRequestError(ctx, err)
 		ctx.JSON(http.StatusOK, gin.H{
 			"code":    1,
-			"message": err.Error(),
+			"message": "操作失败",
 		})
 		return
 	}
@@ -463,9 +473,10 @@ func (c *KafkaController) ConsumeMessages(ctx *gin.Context) {
 	// 调用服务层方法获取消息
 	messages, err := c.kafkaService.ConsumeMessages(uint(id), topicName, partition, offset, count, keyFilter, valueFilter)
 	if err != nil {
+		logRequestError(ctx, err)
 		ctx.JSON(http.StatusOK, gin.H{
 			"code":    1,
-			"message": err.Error(),
+			"message": "操作失败",
 		})
 		return
 	}
@@ -504,9 +515,10 @@ func (c *KafkaController) GetTopicPartitions(ctx *gin.Context) {
 
 	partitions, err := c.kafkaService.GetTopicPartitions(uint(id), topicName)
 	if err != nil {
+		logRequestError(ctx, err)
 		ctx.JSON(http.StatusOK, gin.H{
 			"code":    1,
-			"message": err.Error(),
+			"message": "操作失败",
 		})
 		return
 	}
@@ -549,9 +561,10 @@ func (c *KafkaController) GetPartitionOffsets(ctx *gin.Context) {
 
 	oldest, newest, err := c.kafkaService.GetPartitionOffsets(uint(id), topicName, int32(partition))
 	if err != nil {
+		logRequestError(ctx, err)
 		ctx.JSON(http.StatusOK, gin.H{
 			"code":    1,
-			"message": err.Error(),
+			"message": "操作失败",
 		})
 		return
 	}
@@ -589,9 +602,10 @@ func (c *KafkaController) GetTopicInfo(ctx *gin.Context) {
 	// 获取主题信息
 	beginningOffset, endOffset, size, err := c.kafkaService.GetTopicInfo(uint(id), topicName)
 	if err != nil {
+		logRequestError(ctx, err)
 		ctx.JSON(http.StatusOK, gin.H{
 			"code":    1,
-			"message": err.Error(),
+			"message": "操作失败",
 		})
 		return
 	}
@@ -649,9 +663,10 @@ func (c *KafkaController) GetPartitionOffset(ctx *gin.Context) {
 	// 获取偏移量
 	offset, err := c.kafkaService.GetPartitionOffset(uint(id), topicName, int32(partition), offsetType)
 	if err != nil {
+		logRequestError(ctx, err)
 		ctx.JSON(http.StatusOK, gin.H{
 			"code":    1,
-			"message": err.Error(),
+			"message": "操作失败",
 		})
 		return
 	}
