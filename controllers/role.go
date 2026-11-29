@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"datax-admin/middleware"
 	"datax-admin/services"
 	"datax-admin/types"
 	"net/http"
@@ -203,7 +204,7 @@ func (c *RoleController) UpdateRolePermissions(ctx *gin.Context) {
 	operatorID := ctx.GetUint("userID")
 	operatorName := ctx.GetString("username")
 
-	if err := c.roleService.UpdateRolePermissions(uint(id), &req); err != nil {
+	if err := c.roleService.UpdateRolePermissions(operatorID, uint(id), &req); err != nil {
 		// 记录失败日志
 		services.LogOperation(
 			operatorID,
@@ -273,7 +274,13 @@ func (c *RoleController) UpdateUserRoles(ctx *gin.Context) {
 	operatorID := ctx.GetUint("userID")
 	operatorName := ctx.GetString("username")
 
-	if err := c.roleService.UpdateUserRoles(uint(id), &req); err != nil {
+	operatorIsAdmin, err := middleware.IsAdmin(operatorID)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "权限校验失败"})
+		return
+	}
+
+	if err := c.roleService.UpdateUserRoles(operatorID, operatorIsAdmin, uint(id), &req); err != nil {
 		// 记录失败日志
 		services.LogOperation(
 			operatorID,

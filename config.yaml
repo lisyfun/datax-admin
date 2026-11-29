@@ -48,7 +48,9 @@ auth:
   secret: ""
   expiration: 86400                # Session过期时间(秒)，86400=1天
   allow_register: false            # 是否允许公开注册（生产环境务必保持 false）
-  cookie_secure: false             # 启用 HTTPS 后建议设为 true
+  # 生产环境通过 HTTPS 访问时必须为 true。
+  # 本地开发使用 http://localhost 时请改为 false，否则浏览器不会发送会话 Cookie。
+  cookie_secure: true
 
 # 任务日志配置
 job_log:
@@ -78,3 +80,35 @@ kafka:
   insecure_skip_verify: false
   # 自签 CA 证书路径（PEM），用于安全地校验自建 Kafka 集群
   ca_file: ""
+
+# Redis 客户端安全配置
+redis:
+  # 危险：跳过 TLS 证书与主机名校验，仅测试环境可设为 true
+  insecure_skip_verify: false
+  # 自签 CA 证书路径（PEM）
+  ca_file: ""
+  # 允许连接的 Redis 主机白名单（精确主机名或 CIDR，如 "10.0.0.0/8"）。
+  # 为空表示不限制；生产环境建议配置以限制可探测的内网目标。
+  allowed_hosts: []
+  # 是否允许命令控制台执行危险命令（CONFIG/SLAVEOF/MODULE/DEBUG/FLUSHALL 等）。
+  # 默认 false，强烈不建议开启。
+  allow_dangerous_commands: false
+
+# 任务安全配置
+job:
+  shell:
+    # Shell 任务等价于在服务器上执行任意命令，默认关闭。
+    # 开启后仍需要独立的 job.shell.execute 权限才能创建/编辑/执行 Shell 任务。
+    enabled: false
+    # 命令白名单（完整命令字符串精确匹配）。为空表示开启后允许任意命令（不推荐）。
+    allowed_commands: []
+  http:
+    # 是否允许 HTTP 任务访问 loopback/私网/link-local/云元数据地址。
+    # 默认 false，防止 SSRF；确有内网调用需求时再开启。
+    allow_private_networks: false
+    # 允许访问的主机白名单（精确主机名或 *.example.com）。为空表示除内网地址外不限制。
+    allowed_hosts: []
+    # 强制超时时间（秒），必须大于 0
+    timeout_seconds: 30
+    # 响应体写入日志的最大字节数（默认 1MB）
+    max_response_bytes: 1048576

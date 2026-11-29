@@ -48,14 +48,11 @@ func (s *UserService) Register(req *types.RegisterRequest) error {
 			return err
 		}
 
-		// 查找默认角色（普通用户角色）
+		// 查找默认角色（普通用户角色）。
+		// 找不到时直接拒绝注册，绝不回退到任意角色（否则可能把管理员角色授予自助注册用户）。
 		var defaultRole models.Role
 		if err := tx.Where("code = ? AND status = 1", "user").First(&defaultRole).Error; err != nil {
-			// 如果没有找到默认角色，尝试查找第一个可用角色
-			if err := tx.Where("status = 1").First(&defaultRole).Error; err != nil {
-				// 如果没有任何角色，跳过角色分配
-				return nil
-			}
+			return errors.New("系统未配置可用的普通用户角色，注册已关闭，请联系管理员")
 		}
 
 		// 为用户分配默认角色

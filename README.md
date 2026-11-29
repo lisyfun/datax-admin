@@ -276,7 +276,7 @@ auth:
   secret: ""                        # 建议通过 AUTH_SECRET 注入；为空时每次启动随机生成
   expiration: 86400                 # 过期时间(秒)，86400=1天
   allow_register: false             # 是否允许公开注册（生产环境保持 false）
-  cookie_secure: false              # 启用 HTTPS 后建议设为 true
+  cookie_secure: true               # 生产环境必须为 true；本地 http://localhost 开发可设为 false
 
 # 敏感数据加密（SSH/Kafka/Redis 凭据）
 # 为空时自动生成 data/encryption.key，请持久化该文件；丢失后已有凭据无法解密

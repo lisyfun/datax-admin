@@ -112,12 +112,14 @@ func (c *UserController) Login(ctx *gin.Context) {
 
 	session.Set("userID", resp.User.ID)
 	session.Set("username", resp.User.Username)
-	// 为当前会话设置更安全的 Cookie 选项
+	// 为当前会话设置更安全的 Cookie 选项。
+	// Secure 由配置 auth.cookie_secure 或实际 HTTPS 请求决定：
+	// 生产环境应配置为 true；本地 http://localhost 开发可置为 false。
 	session.Options(sessions.Options{
 		Path:     "/",
 		MaxAge:   config.GlobalConfig.Auth.Expiration,
 		HttpOnly: true,
-		Secure:   isHTTPS(ctx),
+		Secure:   cookieSecure(ctx),
 		SameSite: http.SameSiteLaxMode,
 	})
 	if err := session.Save(); err != nil {
@@ -490,4 +492,10 @@ func isHTTPS(c *gin.Context) bool {
 	}
 	proto := c.GetHeader("X-Forwarded-Proto")
 	return strings.EqualFold(proto, "https")
+}
+
+// cookieSecure 会话 Cookie 是否带 Secure 标记。
+// 配置项优先（生产环境强制开启），同时兼容直接以 HTTPS 访问的场景。
+func cookieSecure(c *gin.Context) bool {
+	return config.GlobalConfig.Auth.CookieSecure || isHTTPS(c)
 }

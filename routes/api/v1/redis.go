@@ -11,7 +11,8 @@ import (
 func RegisterRedisRoutes(authenticated *gin.RouterGroup) {
 	c := controllers.NewRedisController()
 
-	read := middleware.RequirePermission("tools.redis.query", "tools.redis")
+	// 读取必须持有显式查询权限，菜单权限（tools.redis）不再等同于数据读取权限
+	read := middleware.RequirePermission("tools.redis.query")
 	write := middleware.RequirePermission("tools.redis.set")
 	del := middleware.RequirePermission("tools.redis.del")
 	ttl := middleware.RequirePermission("tools.redis.ttl")

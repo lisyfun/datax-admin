@@ -106,11 +106,11 @@ SELECT setval('permissions_id_seq', 1, false);
 
 ### 默认用户
 - **用户名**: admin
-- **密码**: admin123
+- **密码**: 首次启动时随机生成并输出到启动日志，或由 `init.default_password` 配置指定
 - **角色**: 超级管理员
 
 ### 权限菜单
-- 完整的菜单权限体系 (57个权限项)
+- 完整的菜单权限体系
 - 包括所有CRUD操作权限
 
 ## 使用示例
@@ -129,7 +129,7 @@ $ go run tools/reset_data.go -db mysql
 ✅ 数据重置完成！
 👤 默认管理员账号：
    用户名: admin
-   密码: admin123
+   密码: 请查看启动日志中的随机初始密码（或 init.default_password 配置）
 ```
 
 ### 示例2: 重置PostgreSQL数据
@@ -146,7 +146,7 @@ $ go run tools/reset_data.go -db postgres
 ✅ 数据重置完成！
 👤 默认管理员账号：
    用户名: admin
-   密码: admin123
+   密码: 请查看启动日志中的随机初始密码（或 init.default_password 配置）
 ```
 
 ## 注意事项

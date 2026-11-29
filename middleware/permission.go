@@ -41,14 +41,31 @@ func RequirePermission(codes ...string) gin.HandlerFunc {
 }
 
 func userHasAnyPermission(userID uint, codes []string) (bool, error) {
-	var isAdmin int64
-	if err := models.DB.Table("user_roles").
+	return HasAnyPermission(userID, codes...)
+}
+
+// IsAdmin 判断用户是否拥有启用的管理员角色（code=admin）。
+// 管理员角色本身禁止创建/删除/改权限（见 services.RoleService），因此该判定不可通过角色管理自我提权。
+func IsAdmin(userID uint) (bool, error) {
+	var count int64
+	err := models.DB.Table("user_roles").
 		Joins("JOIN roles ON roles.id = user_roles.role_id").
 		Where("user_roles.user_id = ? AND user_roles.deleted_at IS NULL AND roles.deleted_at IS NULL AND roles.status = 1 AND roles.code = ?", userID, "admin").
-		Count(&isAdmin).Error; err != nil {
+		Count(&count).Error
+	if err != nil {
 		return false, err
 	}
-	if isAdmin > 0 {
+	return count > 0, nil
+}
+
+// HasAnyPermission 判断用户是否拥有任意一个指定权限码。
+// 管理员角色（code=admin）直接放行，与 RequirePermission 的语义保持一致。
+func HasAnyPermission(userID uint, codes ...string) (bool, error) {
+	isAdmin, err := IsAdmin(userID)
+	if err != nil {
+		return false, err
+	}
+	if isAdmin {
 		return true, nil
 	}
 
@@ -57,7 +74,7 @@ func userHasAnyPermission(userID uint, codes []string) (bool, error) {
 	}
 
 	var count int64
-	err := models.DB.Table("permissions").
+	err = models.DB.Table("permissions").
 		Joins("JOIN role_permissions ON role_permissions.permission_id = permissions.id AND role_permissions.deleted_at IS NULL").
 		Joins("JOIN user_roles ON user_roles.role_id = role_permissions.role_id AND user_roles.deleted_at IS NULL").
 		Joins("JOIN roles ON roles.id = user_roles.role_id AND roles.deleted_at IS NULL AND roles.status = 1").
@@ -67,4 +84,31 @@ func userHasAnyPermission(userID uint, codes []string) (bool, error) {
 		return false, err
 	}
 	return count > 0, nil
+}
+
+// RequireAdmin 要求当前用户拥有管理员角色。
+// 用于「仅管理员」的高风险操作（如操作日志删除/清空）。
+func RequireAdmin() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID := c.GetUint("userID")
+		if userID == 0 {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "未登录"})
+			c.Abort()
+			return
+		}
+		ok, err := IsAdmin(userID)
+		if err != nil {
+			logger.Error("管理员校验失败: user=%d path=%s err=%v", userID, c.Request.URL.Path, err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "权限校验失败"})
+			c.Abort()
+			return
+		}
+		if !ok {
+			logger.Info("拒绝非管理员访问: user=%d method=%s path=%s", userID, c.Request.Method, c.Request.URL.Path)
+			c.JSON(http.StatusForbidden, gin.H{"error": "仅管理员可执行此操作"})
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
 }

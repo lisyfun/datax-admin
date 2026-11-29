@@ -18,7 +18,9 @@ import (
 	"time"
 
 	"github.com/segmentio/kafka-go"
+	"github.com/segmentio/kafka-go/sasl"
 	"github.com/segmentio/kafka-go/sasl/plain"
+	"github.com/segmentio/kafka-go/sasl/scram"
 )
 
 var (
@@ -62,6 +64,46 @@ func kafkaRootCAs() *x509.CertPool {
 		kafkaCAs = pool
 	})
 	return kafkaCAs
+}
+
+// applyKafkaSecurity 按安全协议配置 Kafka dialer 的 TLS 与 SASL。
+// 支持 PLAINTEXT / SASL_PLAINTEXT / SSL / SASL_SSL；未知协议直接报错，避免静默降级为明文。
+func applyKafkaSecurity(dialer *kafka.Dialer, cluster *models.KafkaCluster) error {
+	protocol := strings.ToUpper(strings.TrimSpace(cluster.SecurityProtocol))
+	switch protocol {
+	case "", "PLAINTEXT":
+		// 明文连接
+	case "SSL":
+		// 仅 TLS（不启用 SASL）
+		dialer.TLS = newKafkaTLSConfig()
+	case "SASL_PLAINTEXT", "SASL_SSL":
+		mechanism, err := newKafkaSASLMechanism(cluster)
+		if err != nil {
+			return err
+		}
+		dialer.SASLMechanism = mechanism
+		if protocol == "SASL_SSL" {
+			dialer.TLS = newKafkaTLSConfig()
+		}
+	default:
+		return fmt.Errorf("不支持的 Kafka 安全协议: %s（支持 PLAINTEXT/SASL_PLAINTEXT/SSL/SASL_SSL）", cluster.SecurityProtocol)
+	}
+	return nil
+}
+
+// newKafkaSASLMechanism 构建并校验 SASL 机制。默认 PLAIN。
+func newKafkaSASLMechanism(cluster *models.KafkaCluster) (sasl.Mechanism, error) {
+	mechanism := strings.ToUpper(strings.TrimSpace(cluster.SaslMechanism))
+	switch mechanism {
+	case "", "PLAIN":
+		return plain.Mechanism{Username: cluster.Username, Password: cluster.Password}, nil
+	case "SCRAM-SHA-256":
+		return scram.Mechanism(scram.SHA256, cluster.Username, cluster.Password)
+	case "SCRAM-SHA-512":
+		return scram.Mechanism(scram.SHA512, cluster.Username, cluster.Password)
+	default:
+		return nil, fmt.Errorf("不支持的 Kafka SASL 机制: %s（支持 PLAIN/SCRAM-SHA-256/SCRAM-SHA-512）", cluster.SaslMechanism)
+	}
 }
 
 // KafkaService 提供 Kafka 集群管理相关的服务
@@ -450,23 +492,9 @@ func (s *KafkaService) getKafkaConn(cluster *models.KafkaCluster) (*kafka.Conn, 
 		DualStack: false,           // 禁用 IPv6
 	}
 
-	// 添加认证信息
-	if cluster.SecurityProtocol != "" {
-		switch cluster.SecurityProtocol {
-		case "SASL_PLAINTEXT":
-			mechanism := plain.Mechanism{
-				Username: cluster.Username,
-				Password: cluster.Password,
-			}
-			dialer.SASLMechanism = mechanism
-		case "SASL_SSL":
-			mechanism := plain.Mechanism{
-				Username: cluster.Username,
-				Password: cluster.Password,
-			}
-			dialer.SASLMechanism = mechanism
-			dialer.TLS = newKafkaTLSConfig()
-		}
+	// 添加认证与 TLS 配置
+	if err := applyKafkaSecurity(dialer, cluster); err != nil {
+		return nil, err
 	}
 
 	// 创建连接
@@ -539,23 +567,9 @@ func (s *KafkaService) ConsumeMessages(clusterID uint, topic string, partition i
 		DualStack: false,           // 禁用 IPv6
 	}
 
-	// 添加认证信息
-	if cluster.SecurityProtocol != "" {
-		switch cluster.SecurityProtocol {
-		case "SASL_PLAINTEXT":
-			mechanism := plain.Mechanism{
-				Username: cluster.Username,
-				Password: cluster.Password,
-			}
-			dialer.SASLMechanism = mechanism
-		case "SASL_SSL":
-			mechanism := plain.Mechanism{
-				Username: cluster.Username,
-				Password: cluster.Password,
-			}
-			dialer.SASLMechanism = mechanism
-			dialer.TLS = newKafkaTLSConfig()
-		}
+	// 添加认证与 TLS 配置
+	if err := applyKafkaSecurity(dialer, cluster); err != nil {
+		return nil, err
 	}
 
 	// 创建读取器，确保使用指定的起始偏移量
@@ -920,23 +934,9 @@ func (s *KafkaService) GetPartitionOffsets(clusterID uint, topicName string, par
 		DualStack: false,           // 禁用 IPv6
 	}
 
-	// 添加认证信息
-	if cluster.SecurityProtocol != "" {
-		switch cluster.SecurityProtocol {
-		case "SASL_PLAINTEXT":
-			mechanism := plain.Mechanism{
-				Username: cluster.Username,
-				Password: cluster.Password,
-			}
-			dialer.SASLMechanism = mechanism
-		case "SASL_SSL":
-			mechanism := plain.Mechanism{
-				Username: cluster.Username,
-				Password: cluster.Password,
-			}
-			dialer.SASLMechanism = mechanism
-			dialer.TLS = newKafkaTLSConfig()
-		}
+	// 添加认证与 TLS 配置
+	if err := applyKafkaSecurity(dialer, cluster); err != nil {
+		return 0, 0, err
 	}
 
 	// 创建上下文
@@ -997,23 +997,9 @@ func (s *KafkaService) GetTopicInfo(clusterID uint, topicName string) (int64, in
 		DualStack: false,           // 禁用 IPv6
 	}
 
-	// 添加认证信息
-	if cluster.SecurityProtocol != "" {
-		switch cluster.SecurityProtocol {
-		case "SASL_PLAINTEXT":
-			mechanism := plain.Mechanism{
-				Username: cluster.Username,
-				Password: cluster.Password,
-			}
-			dialer.SASLMechanism = mechanism
-		case "SASL_SSL":
-			mechanism := plain.Mechanism{
-				Username: cluster.Username,
-				Password: cluster.Password,
-			}
-			dialer.SASLMechanism = mechanism
-			dialer.TLS = newKafkaTLSConfig()
-		}
+	// 添加认证与 TLS 配置
+	if err := applyKafkaSecurity(dialer, cluster); err != nil {
+		return 0, 0, 0, err
 	}
 
 	// 创建上下文，设置较短的超时时间
@@ -1127,23 +1113,9 @@ func (s *KafkaService) GetPartitionOffset(clusterID uint, topicName string, part
 		DualStack: false,           // 禁用 IPv6
 	}
 
-	// 添加认证信息
-	if cluster.SecurityProtocol != "" {
-		switch cluster.SecurityProtocol {
-		case "SASL_PLAINTEXT":
-			mechanism := plain.Mechanism{
-				Username: cluster.Username,
-				Password: cluster.Password,
-			}
-			dialer.SASLMechanism = mechanism
-		case "SASL_SSL":
-			mechanism := plain.Mechanism{
-				Username: cluster.Username,
-				Password: cluster.Password,
-			}
-			dialer.SASLMechanism = mechanism
-			dialer.TLS = newKafkaTLSConfig()
-		}
+	// 添加认证与 TLS 配置
+	if err := applyKafkaSecurity(dialer, cluster); err != nil {
+		return 0, err
 	}
 
 	// 创建上下文

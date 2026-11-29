@@ -3,6 +3,7 @@ package config
 import (
 	"log"
 	"strings"
+	"time"
 
 	"github.com/spf13/viper"
 )
@@ -18,6 +19,8 @@ type Config struct {
 	Security SecurityConfig `mapstructure:"security"`
 	SSH      SSHConfig      `mapstructure:"ssh"`
 	Kafka    KafkaConfig    `mapstructure:"kafka"`
+	Redis    RedisConfig    `mapstructure:"redis"`
+	Job      JobConfig      `mapstructure:"job"`
 }
 
 type ServerConfig struct {
@@ -85,6 +88,49 @@ type KafkaConfig struct {
 	CAFile string `mapstructure:"ca_file"`
 }
 
+// RedisConfig Redis 客户端安全配置。
+type RedisConfig struct {
+	// InsecureSkipVerify 跳过 TLS 证书与主机名校验（仅测试环境使用）。
+	InsecureSkipVerify bool `mapstructure:"insecure_skip_verify"`
+	// CAFile 自签 CA 证书路径（PEM）。
+	CAFile string `mapstructure:"ca_file"`
+	// AllowedHosts 允许连接的 Redis 主机白名单（精确主机名或 CIDR）。
+	// 为空表示不限制（保持向后兼容）；生产环境建议配置以限制可探测的内网目标。
+	AllowedHosts []string `mapstructure:"allowed_hosts"`
+	// AllowDangerousCommands 是否允许通过命令控制台执行危险命令。
+	// 默认 false，始终拦截 CONFIG/SLAVEOF/MODULE/DEBUG/FLUSHALL 等命令。
+	AllowDangerousCommands bool `mapstructure:"allow_dangerous_commands"`
+}
+
+// JobConfig 任务安全配置
+type JobConfig struct {
+	Shell ShellJobConfig `mapstructure:"shell"`
+	HTTP  HTTPJobConfig  `mapstructure:"http"`
+}
+
+// ShellJobConfig Shell 任务安全配置。
+// Shell 任务等价于在服务器上执行任意命令，默认关闭，需显式开启。
+type ShellJobConfig struct {
+	Enabled bool `mapstructure:"enabled"`
+	// AllowedCommands 命令白名单（按完整命令字符串精确匹配）。
+	// 为空表示开启后允许任意命令（不推荐）。
+	AllowedCommands []string `mapstructure:"allowed_commands"`
+}
+
+// HTTPJobConfig HTTP 任务安全配置（SSRF 与资源限制）。
+type HTTPJobConfig struct {
+	// AllowPrivateNetworks 是否允许访问 loopback/私网/link-local/云元数据地址。
+	// 默认 false，禁止访问内网目标。
+	AllowPrivateNetworks bool `mapstructure:"allow_private_networks"`
+	// AllowedHosts 允许访问的主机白名单（精确主机名或 *.example.com）。
+	// 为空表示除内网地址外不限制。
+	AllowedHosts []string `mapstructure:"allowed_hosts"`
+	// TimeoutSeconds 强制超时时间（秒），默认 30，必须大于 0。
+	TimeoutSeconds int `mapstructure:"timeout_seconds"`
+	// MaxResponseBytes 响应体写入日志的最大字节数，默认 1MB。
+	MaxResponseBytes int64 `mapstructure:"max_response_bytes"`
+}
+
 // SSHConfig SSH 连接安全配置
 type SSHConfig struct {
 	KnownHostsPath        string `mapstructure:"known_hosts_path"`         // known_hosts 路径，为空使用 ~/.ssh/known_hosts
@@ -103,6 +149,22 @@ type InitDataConfig struct {
 }
 
 var GlobalConfig Config
+
+// EffectiveTimeout 返回 HTTP 任务的有效超时时间。
+func (c HTTPJobConfig) EffectiveTimeout() time.Duration {
+	if c.TimeoutSeconds <= 0 {
+		return 30 * time.Second
+	}
+	return time.Duration(c.TimeoutSeconds) * time.Second
+}
+
+// EffectiveMaxResponseBytes 返回 HTTP 任务响应的最大记录字节数。
+func (c HTTPJobConfig) EffectiveMaxResponseBytes() int64 {
+	if c.MaxResponseBytes <= 0 {
+		return 1 << 20 // 1MB
+	}
+	return c.MaxResponseBytes
+}
 
 func InitConfig() {
 	InitConfigWithFile("")
@@ -159,6 +221,18 @@ func InitConfigWithFile(configFile string) {
 	}
 	if v := viper.GetString("ssh.insecure_ignore_host_key"); v != "" {
 		GlobalConfig.SSH.InsecureIgnoreHostKey = parseBool(v, GlobalConfig.SSH.InsecureIgnoreHostKey)
+	}
+	if v := viper.GetString("job.shell.enabled"); v != "" {
+		GlobalConfig.Job.Shell.Enabled = parseBool(v, GlobalConfig.Job.Shell.Enabled)
+	}
+	if v := viper.GetString("job.http.allow_private_networks"); v != "" {
+		GlobalConfig.Job.HTTP.AllowPrivateNetworks = parseBool(v, GlobalConfig.Job.HTTP.AllowPrivateNetworks)
+	}
+	if v := viper.GetString("redis.insecure_skip_verify"); v != "" {
+		GlobalConfig.Redis.InsecureSkipVerify = parseBool(v, GlobalConfig.Redis.InsecureSkipVerify)
+	}
+	if v := viper.GetString("redis.allow_dangerous_commands"); v != "" {
+		GlobalConfig.Redis.AllowDangerousCommands = parseBool(v, GlobalConfig.Redis.AllowDangerousCommands)
 	}
 }
 

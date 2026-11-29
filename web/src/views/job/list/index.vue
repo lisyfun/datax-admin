@@ -78,11 +78,18 @@
           <div class="operation-buttons">
             <!-- 第一行按钮 -->
             <a-space :size="4" class="button-row">
-              <a-button type="text" size="mini" @click="handleEdit(record)" v-permission="'job.list.update'">
+              <a-button
+                v-if="record.type !== 'shell' || canUseShell"
+                type="text"
+                size="mini"
+                @click="handleEdit(record)"
+                v-permission="'job.list.update'"
+              >
                 <template #icon><icon-edit /></template>
                 编辑
               </a-button>
               <a-button
+                v-if="record.type !== 'shell' || canUseShell"
                 type="text"
                 size="mini"
                 status="success"
@@ -93,7 +100,7 @@
                 执行一次
               </a-button>
               <a-button
-                v-if="record.status === 0"
+                v-if="record.status === 0 && (record.type !== 'shell' || canUseShell)"
                 type="text"
                 size="mini"
                 @click="handleStart(record)"
@@ -167,15 +174,20 @@ import {
 import type { Job, JobStatus, JobListRequest } from '@/api/types';
 import {
   getJobList,
+  getJobDetail,
   startJob,
   stopJob,
   deleteJob,
   executeJob,
   executeJobs,
 } from '@/api/job';
+import { usePermissionStore } from '@/stores/permission';
 import JobForm from './components/JobForm.vue';
 
 const router = useRouter();
+const permissionStore = usePermissionStore();
+// Shell 任务等价于服务器命令执行，需要独立权限
+const canUseShell = computed(() => permissionStore.hasPermission('job.shell.execute'));
 
 const loading = ref(false);
 const renderData = ref<Job[]>([]);
@@ -299,25 +311,27 @@ const handleCreate = () => {
 };
 
 // 编辑任务
-const handleEdit = (record: Job) => {
+const handleEdit = async (record: Job) => {
   try {
-    console.log('开始编辑任务:', record);
-    // 确保数据存在
     if (!record || !record.id) {
       Message.error('任务数据无效');
       return;
     }
 
-    // 创建完整的数据副本
-    const jobData = JSON.parse(JSON.stringify(record));
-    console.log('编辑任务数据副本:', jobData);
+    // 列表接口不再返回任务参数，编辑时从详情接口获取；
+    // 无 job.list.params 权限时 params 为空，禁止进入编辑以避免覆盖真实参数。
+    const { data } = await getJobDetail(record.id);
+    if (!data.params) {
+      Message.error('无权查看该任务参数（需要 job.list.params 权限）');
+      return;
+    }
 
     isEdit.value = true;
-    currentJob.value = jobData;
+    currentJob.value = JSON.parse(JSON.stringify(data));
     showForm.value = true;
   } catch (err) {
     console.error('编辑任务失败:', err);
-    Message.error('编辑任务失败');
+    Message.error('获取任务详情失败');
   }
 };
 

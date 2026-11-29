@@ -4,11 +4,11 @@
       <template #title>操作管理</template>
       <template #extra>
         <a-space>
-          <a-button type="primary" status="danger" @click="handleClearLogs">
+          <a-button type="primary" status="danger" @click="handleClearLogs" v-permission="'system.logs.delete'">
             <template #icon><icon-delete /></template>
             清空记录
           </a-button>
-          <a-button type="primary" status="warning" @click="handleBatchDelete" :disabled="selectedRowKeys.length === 0">
+          <a-button type="primary" status="warning" @click="handleBatchDelete" :disabled="selectedRowKeys.length === 0" v-permission="'system.logs.delete'">
             <template #icon><icon-delete /></template>
             批量删除
           </a-button>
@@ -105,7 +105,7 @@
           <a-button type="text" size="small" @click="handleViewDetail(record)">
             详情
           </a-button>
-          <a-button type="text" size="small" status="danger" @click="handleDelete(record)">
+          <a-button type="text" size="small" status="danger" @click="handleDelete(record)" v-permission="'system.logs.delete'">
             删除
           </a-button>
         </template>

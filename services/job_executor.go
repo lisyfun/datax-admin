@@ -8,12 +8,17 @@ import (
 	"datax-admin/models"
 	"datax-admin/utils/logger"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -170,7 +175,15 @@ func (s *JobService) executeHTTPJob(parent context.Context, job *models.Job, par
 		defer cancel()
 	}
 
-	// 创建HTTP请求
+	// 创建HTTP请求（先做 SSRF 目标校验）
+	if err := validateOutboundURL(ctx, httpParams.URL); err != nil {
+		history.Status = 0
+		if logErr := history.WriteLogToFile("", fmt.Sprintf("HTTP URL 校验失败: %v", err)); logErr != nil {
+			logger.Info("写入日志文件失败: %v", logErr)
+		}
+		return
+	}
+
 	req, err := http.NewRequestWithContext(ctx, httpParams.Method, httpParams.URL, strings.NewReader(httpParams.Body))
 	if err != nil {
 		history.Status = 0
@@ -185,8 +198,8 @@ func (s *JobService) executeHTTPJob(parent context.Context, job *models.Job, par
 		req.Header.Set(k, v)
 	}
 
-	// 超时由 context 控制，避免 0 值导致立即超时
-	client := &http.Client{}
+	// 强制超时 + 禁止重定向到内网 + 响应体大小上限
+	client := newSafeHTTPClient(job.Timeout)
 
 	// 发送请求
 	resp, err := client.Do(req)
@@ -199,8 +212,9 @@ func (s *JobService) executeHTTPJob(parent context.Context, job *models.Job, par
 	}
 	defer resp.Body.Close()
 
-	// 读取响应
-	body, err := io.ReadAll(resp.Body)
+	// 读取响应（限制最大字节数，避免超大响应耗尽内存）
+	maxBytes := config.GlobalConfig.Job.HTTP.EffectiveMaxResponseBytes()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil {
 		history.Status = 0
 		if logErr := history.WriteLogToFile("", fmt.Sprintf("读取HTTP响应失败: %v", err)); logErr != nil {
@@ -208,8 +222,16 @@ func (s *JobService) executeHTTPJob(parent context.Context, job *models.Job, par
 		}
 		return
 	}
+	truncated := int64(len(body)) > maxBytes
+	if truncated {
+		body = body[:maxBytes]
+	}
 
 	// 检查状态码
+	bodyText := string(body)
+	if truncated {
+		bodyText += fmt.Sprintf("\n[响应体超过 %d 字节，已截断]", maxBytes)
+	}
 	if len(httpParams.SuccessCode) > 0 {
 		isSuccess := false
 		for _, code := range httpParams.SuccessCode {
@@ -220,7 +242,7 @@ func (s *JobService) executeHTTPJob(parent context.Context, job *models.Job, par
 		}
 		if !isSuccess {
 			history.Status = 0
-			if logErr := history.WriteLogToFile(string(body), fmt.Sprintf("HTTP响应状态码不符合预期: %d", resp.StatusCode)); logErr != nil {
+			if logErr := history.WriteLogToFile(bodyText, fmt.Sprintf("HTTP响应状态码不符合预期: %d", resp.StatusCode)); logErr != nil {
 				logger.Info("写入日志文件失败: %v", logErr)
 			}
 			return
@@ -228,7 +250,7 @@ func (s *JobService) executeHTTPJob(parent context.Context, job *models.Job, par
 	}
 
 	history.Status = 1
-	if logErr := history.WriteLogToFile(string(body), ""); logErr != nil {
+	if logErr := history.WriteLogToFile(bodyText, ""); logErr != nil {
 		logger.Info("写入日志文件失败: %v", logErr)
 	}
 }
@@ -253,7 +275,8 @@ func (s *JobService) executeDataXJob(parent context.Context, job *models.Job, pa
 		for key, value := range dataxParams.Parameters {
 			placeholder := fmt.Sprintf("${%s}", key)
 			jobConfig = strings.ReplaceAll(jobConfig, placeholder, value)
-			paramLog.WriteString(fmt.Sprintf("  %s -> %s\n", placeholder, value))
+			// 参数值可能是数据库口令等凭据，日志中只记录参数名
+			paramLog.WriteString(fmt.Sprintf("  %s -> ***\n", placeholder))
 		}
 	} else {
 		paramLog.WriteString("无参数需要替换\n")
@@ -274,7 +297,8 @@ func (s *JobService) executeDataXJob(parent context.Context, job *models.Job, pa
 		return
 	}
 
-	// 获取当前工作目录
+	// 获取当前工作目录，并在受保护的 data/tmp 目录下创建临时配置文件。
+	// 临时文件包含数据库口令等敏感信息，权限 0600，执行完成后立即删除。
 	currentDir, err := os.Getwd()
 	if err != nil {
 		history.Status = 0
@@ -283,9 +307,17 @@ func (s *JobService) executeDataXJob(parent context.Context, job *models.Job, pa
 		}
 		return
 	}
+	tmpDir := filepath.Join(currentDir, "data", "tmp")
+	if err := os.MkdirAll(tmpDir, 0700); err != nil {
+		history.Status = 0
+		if logErr := history.WriteLogToFile("", fmt.Sprintf("创建临时目录失败: %v", err)); logErr != nil {
+			logger.Info("写入日志文件失败: %v", logErr)
+		}
+		return
+	}
 
-	// 在当前目录下创建临时文件
-	tmpFile, err := os.CreateTemp(currentDir, "datax-*.json")
+	// 在安全目录下创建临时文件
+	tmpFile, err := os.CreateTemp(tmpDir, "datax-*.json")
 	if err != nil {
 		history.Status = 0
 		if logErr := history.WriteLogToFile("", fmt.Sprintf("创建临时文件失败: %v", err)); logErr != nil {
@@ -454,5 +486,176 @@ func (s *JobService) executeDataXJob(parent context.Context, job *models.Job, pa
 				logger.Info("追加完成状态失败: %v", logErr)
 			}
 		}
+	}
+}
+
+// cgnatRange 运营商级 NAT / 共享地址段（100.64.0.0/10），
+// net.IP.IsPrivate 不包含该网段，但云厂商内网（如 100.100.100.200）会使用。
+var cgnatRange = mustParseCIDR("100.64.0.0/10")
+
+func mustParseCIDR(s string) *net.IPNet {
+	_, n, err := net.ParseCIDR(s)
+	if err != nil {
+		panic(err)
+	}
+	return n
+}
+
+// isBlockedIP 判断地址是否属于禁止访问的保留/内网范围。
+func isBlockedIP(ip net.IP) bool {
+	if ip == nil {
+		return true
+	}
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
+		ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast() {
+		return true
+	}
+	return cgnatRange.Contains(ip)
+}
+
+// 云元数据服务常用主机名，即使 DNS 解析结果异常也直接拒绝。
+var blockedHostnames = map[string]bool{
+	"metadata":                 true,
+	"metadata.google.internal": true,
+	"metadata.goog":            true,
+	"instance-data":            true,
+}
+
+// hostAllowedByConfig 按 job.http.allowed_hosts 校验主机名。
+// 支持精确主机名、CIDR（主机为 IP 时）与 *.example.com 通配（不匹配裸域）。
+func hostAllowedByConfig(host string) bool {
+	list := config.GlobalConfig.Job.HTTP.AllowedHosts
+	if len(list) == 0 {
+		return true
+	}
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if ip := net.ParseIP(host); ip != nil {
+		for _, raw := range list {
+			if _, cidr, err := net.ParseCIDR(strings.TrimSpace(raw)); err == nil && cidr.Contains(ip) {
+				return true
+			}
+		}
+	}
+	for _, raw := range list {
+		entry := strings.ToLower(strings.TrimSpace(raw))
+		if entry == "" {
+			continue
+		}
+		if strings.HasPrefix(entry, "*.") {
+			suffix := entry[1:] // ".example.com"
+			if strings.HasSuffix(host, suffix) && len(host) > len(suffix) {
+				return true
+			}
+			continue
+		}
+		if host == entry {
+			return true
+		}
+	}
+	return false
+}
+
+// validateOutboundURL 校验 HTTP 任务目标，防止 SSRF：
+// 仅允许 http/https，默认拒绝 loopback/私网/link-local/云元数据地址。
+func validateOutboundURL(ctx context.Context, rawURL string) error {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return fmt.Errorf("URL 格式错误: %v", err)
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return fmt.Errorf("仅允许 http/https 协议，当前为 %q", u.Scheme)
+	}
+	host := u.Hostname()
+	if host == "" {
+		return errors.New("URL 缺少主机名")
+	}
+	if !hostAllowedByConfig(host) {
+		return fmt.Errorf("主机 %s 不在允许的白名单中", host)
+	}
+	lowerHost := strings.ToLower(strings.TrimSuffix(host, "."))
+	if blockedHostnames[lowerHost] {
+		return fmt.Errorf("禁止访问云元数据主机: %s", host)
+	}
+	if config.GlobalConfig.Job.HTTP.AllowPrivateNetworks {
+		return nil
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		if isBlockedIP(ip) {
+			return fmt.Errorf("禁止访问内网/保留地址: %s", ip)
+		}
+		return nil
+	}
+
+	lookupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	ips, err := net.DefaultResolver.LookupIPAddr(lookupCtx, host)
+	if err != nil {
+		return fmt.Errorf("解析主机失败: %v", err)
+	}
+	if len(ips) == 0 {
+		return fmt.Errorf("主机 %s 无可用地址", host)
+	}
+	for _, addr := range ips {
+		if isBlockedIP(addr.IP) {
+			return fmt.Errorf("禁止访问内网/保留地址: %s -> %s", host, addr.IP)
+		}
+	}
+	return nil
+}
+
+// newSafeHTTPClient 构建带强制超时、内网地址拦截与重定向校验的 HTTP 客户端。
+func newSafeHTTPClient(jobTimeoutSeconds int) *http.Client {
+	httpCfg := config.GlobalConfig.Job.HTTP
+	timeout := httpCfg.EffectiveTimeout()
+	if jobTimeoutSeconds > 0 {
+		if d := time.Duration(jobTimeoutSeconds) * time.Second; d < timeout {
+			timeout = d
+		}
+	}
+
+	dialer := &net.Dialer{
+		Timeout: 10 * time.Second,
+		Control: func(network, address string, _ syscall.RawConn) error {
+			if httpCfg.AllowPrivateNetworks {
+				return nil
+			}
+			// 在真正拨号（DNS 解析之后）再次校验，防止 DNS Rebinding
+			host, _, err := net.SplitHostPort(address)
+			if err != nil {
+				return err
+			}
+			ip := net.ParseIP(host)
+			if ip == nil {
+				return fmt.Errorf("无法解析目标地址: %s", address)
+			}
+			if isBlockedIP(ip) {
+				return fmt.Errorf("禁止访问内网/保留地址: %s", ip)
+			}
+			return nil
+		},
+	}
+
+	transport := &http.Transport{
+		// 显式禁用代理，避免通过代理绕过目标地址校验
+		Proxy:                 nil,
+		DialContext:           dialer.DialContext,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: timeout,
+		ExpectContinueTimeout: time.Second,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          10,
+		IdleConnTimeout:       30 * time.Second,
+	}
+
+	return &http.Client{
+		Timeout:   timeout,
+		Transport: transport,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return errors.New("重定向次数过多")
+			}
+			return validateOutboundURL(req.Context(), req.URL.String())
+		},
 	}
 }

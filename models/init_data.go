@@ -215,6 +215,13 @@ func createDefaultPermissions(tx *gorm.DB) error {
 		{ID: 56, Name: "终端上传", Code: "terminal.list.upload", Type: "button", ParentID: uintPtr(7), Path: "", Component: "", Icon: "", Sort: 0, Status: 1, Hidden: 0, Cache: 0},
 		{ID: 57, Name: "终端下载", Code: "terminal.list.download", Type: "button", ParentID: uintPtr(7), Path: "", Component: "", Icon: "", Sort: 0, Status: 1, Hidden: 0, Cache: 0},
 
+		// 安全加固新增权限
+		{ID: 58, Name: "Shell 任务执行", Code: "job.shell.execute", Type: "button", ParentID: uintPtr(4), Path: "", Component: "", Icon: "", Sort: 0, Status: 1, Hidden: 0, Cache: 0},
+		{ID: 59, Name: "查看任务参数", Code: "job.list.params", Type: "button", ParentID: uintPtr(4), Path: "", Component: "", Icon: "", Sort: 0, Status: 1, Hidden: 0, Cache: 0},
+		{ID: 60, Name: "历史清理", Code: "job.history.delete", Type: "button", ParentID: uintPtr(5), Path: "", Component: "", Icon: "", Sort: 0, Status: 1, Hidden: 0, Cache: 0},
+		{ID: 61, Name: "操作日志删除", Code: "system.logs.delete", Type: "button", ParentID: uintPtr(51), Path: "", Component: "", Icon: "", Sort: 0, Status: 1, Hidden: 0, Cache: 0},
+		{ID: 62, Name: "Kafka 消息查询", Code: "tools.kafka.message.query", Type: "button", ParentID: uintPtr(15), Path: "", Component: "", Icon: "", Sort: 0, Status: 1, Hidden: 0, Cache: 0},
+
 		// Redis 管理
 		{ID: 1008, Name: "Redis 管理", Code: "tools.redis", Type: "menu", ParentID: uintPtr(9), Path: "redis", Component: "views/tools/redis/index.vue", Icon: "icon-database", Sort: 2, Status: 1, Hidden: 0, Cache: 0},
 		{ID: 1009, Name: "Redis 查询", Code: "tools.redis.query", Type: "button", ParentID: uintPtr(1008), Path: "", Component: "", Icon: "", Sort: 0, Status: 1, Hidden: 0, Cache: 0},
@@ -266,11 +273,11 @@ func assignRolePermissions(tx *gorm.DB) error {
 		return err
 	}
 
-	// 为管理员分配所有权限（ID 1-57）
+	// 为管理员分配所有权限（ID 1-62 及 Redis 相关权限）
 	adminPermissionIDs := []uint{
 		1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
 		22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
-		41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 56, 57,
+		41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 56, 57, 58, 59, 60, 61, 62,
 		1008, 1009, 1010, 1011, 1012, 1013,
 	}
 
@@ -280,21 +287,16 @@ func assignRolePermissions(tx *gorm.DB) error {
 		}
 	}
 
-	// 为普通用户分配基本权限（根据SQL文件中的最新配置）
+	// 为普通用户分配最小基本权限（根据SQL文件中的最新配置）
+	// 注意：不再授予终端上传/下载、Redis/Kafka 读取等敏感权限，
+	// 任务参数（可能含凭据）需要独立的 job.list.params 权限。
 	userPermissionIDs := []uint{
-		2,    // 数据面板
-		3,    // 任务管理
-		9,    // 工具管理
-		1008, // Redis 管理
-		4,    // 任务列表
-		10,   // Json格式化
-		11,   // 加解密工具
-		12,   // 消息管理
-		13,   // 集群管理
-		14,   // 主题管理
-		15,   // 消息列表
-		56,   // 终端上传
-		57,   // 终端下载
+		2,  // 数据面板
+		3,  // 任务管理
+		4,  // 任务列表
+		9,  // 工具管理
+		10, // Json格式化
+		11, // 加解密工具
 	}
 
 	for _, permissionID := range userPermissionIDs {
