@@ -40,6 +40,8 @@ func InitDefaultData() error {
 	if userCount > 0 && !forceReset {
 		logger.Info("检测到已有用户数据，跳过默认数据初始化")
 		logger.Info("如需重新初始化，请在配置文件中设置 init.force_reset: true")
+		// 即使跳过初始化，也校正一次序列，修复历史版本显式 ID 初始化导致的滞后。
+		syncSequencesBestEffort()
 		return nil
 	}
 
@@ -58,7 +60,7 @@ func InitDefaultData() error {
 
 	// 使用幂等写入：已存在的角色/权限会被跳过，因此既支持全新数据库，
 	// 也支持导入了角色/权限种子但缺少内置管理员的场景。
-	return DB.Transaction(func(tx *gorm.DB) error {
+	err := DB.Transaction(func(tx *gorm.DB) error {
 		// 1. 创建默认角色
 		if err := createDefaultRoles(tx); err != nil {
 			return err
@@ -90,6 +92,23 @@ func InitDefaultData() error {
 		logger.Info("默认数据初始化完成")
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+
+	// 初始化使用显式主键（管理员 ID=1、权限固定 ID），PostgreSQL 不会自动推进序列，
+	// 这里统一校正，确保后续自增插入不会主键冲突。
+	syncSequencesBestEffort()
+	return nil
+}
+
+// syncSequencesBestEffort 初始化后同步显式 ID 表的序列。
+// 失败只记录日志、不阻断启动（例如数据库账号缺少序列权限时仍可启动，
+// 但需要运维按日志手工校正）。
+func syncSequencesBestEffort() {
+	if err := syncExplicitIDSequences(DB); err != nil {
+		logger.Error("同步自增序列失败（服务仍将启动，请检查数据库序列状态）: %v", err)
+	}
 }
 
 // createDefaultRoles 创建默认角色

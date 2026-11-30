@@ -5,8 +5,10 @@ import (
 	"datax-admin/models"
 	"datax-admin/services"
 	"datax-admin/types"
+	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -322,19 +324,30 @@ func (c *JobController) ExecuteJobs(ctx *gin.Context) {
 		return
 	}
 
-	// 先整体校验，避免批量执行到一半才因 Shell 权限不足失败
+	// 先整体校验，避免批量执行到一半才因 Shell 权限不足或任务被拒绝而失败
+	checks, err := c.jobService.CheckJobsExecutable(req.IDs)
+	if err != nil {
+		ctx.JSON(http.StatusNotFound, gin.H{"error": "任务不存在"})
+		return
+	}
+
 	hasShellJob := false
-	for _, jobID := range req.IDs {
-		jobType, err := c.jobService.GetJobType(jobID)
-		if err != nil {
-			ctx.JSON(http.StatusNotFound, gin.H{"error": "任务不存在"})
-			return
-		}
-		if jobType == models.JobTypeShell {
+	rejected := make([]string, 0)
+	for _, check := range checks {
+		if check.Type == models.JobTypeShell {
 			hasShellJob = true
+		}
+		if check.Reason != "" {
+			rejected = append(rejected, fmt.Sprintf("ID %d（%s）", check.ID, check.Reason))
 		}
 	}
 	if hasShellJob && !c.requireShellPermission(ctx) {
+		return
+	}
+	if len(rejected) > 0 {
+		ctx.JSON(http.StatusBadRequest, gin.H{
+			"error": "以下任务无法执行，已拒绝批量执行: " + strings.Join(rejected, "；"),
+		})
 		return
 	}
 
