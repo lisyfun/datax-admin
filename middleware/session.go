@@ -4,6 +4,8 @@ import (
 	"crypto/rand"
 	"datax-admin/config"
 	"datax-admin/models"
+	"datax-admin/utils/logger"
+	"encoding/base64"
 	"net/http"
 	"strings"
 
@@ -16,30 +18,22 @@ import (
 func InitSession() gin.HandlerFunc {
 	authConfig := config.GlobalConfig.Auth
 
-	// 使用配置密钥；为空则随机生成 32 字节
 	secret := authConfig.Secret
 	if secret == "" {
-		b := make([]byte, 32)
-		_, _ = rand.Read(b)
-		for i := range b {
-			if b[i] == 0 {
-				b[i] = 1
-			}
+		// 未配置时随机生成，保证每次启动密钥不同（重启后旧会话失效）。
+		b := make([]byte, 48)
+		if _, err := rand.Read(b); err != nil {
+			logger.Fatal("生成会话密钥失败: %v", err)
 		}
-		secret = string(b)
+		secret = base64.RawURLEncoding.EncodeToString(b)
+		logger.Warn("未配置 auth.secret，已生成临时会话密钥；重启后所有会话将失效。" +
+			"生产环境请通过 AUTH_SECRET 注入 >=32 字节随机密钥（openssl rand -base64 48）")
+	} else if len(secret) < 32 {
+		// 短密钥可被暴力破解，直接拒绝启动，而不是静默补零。
+		logger.Fatal("auth.secret 长度不足 32 字节（当前 %d 字节），拒绝启动。"+
+			"请使用 openssl rand -base64 48 生成并注入 AUTH_SECRET", len(secret))
 	}
-
-	// 确保密钥长度为32字节
-	if len(secret) != 32 {
-		if len(secret) > 32 {
-			secret = secret[:32]
-		} else {
-			// 填充到32字节
-			for len(secret) < 32 {
-				secret += "0"
-			}
-		}
-	}
+	// 长密钥按原样使用（Cookie 签名使用 HMAC，无固定长度要求），不做静默截断。
 
 	defaultMaxAge := authConfig.Expiration
 	if defaultMaxAge == 0 {
@@ -100,17 +94,7 @@ func SessionAuth() gin.HandlerFunc {
 		userID := session.Get("userID")
 
 		if userID == nil {
-			// 主动清除无效 session
-			session.Clear()
-			session.Options(sessions.Options{
-				Path:     "/",
-				MaxAge:   -1, // 立即过期
-				HttpOnly: true,
-				Secure:   isHTTPS(c),
-				SameSite: http.SameSiteLaxMode,
-			})
-			_ = session.Save()
-
+			clearSession(c, session)
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "未提供认证信息或会话已过期"})
 			c.Abort()
 			return
@@ -136,17 +120,21 @@ func SessionAuth() gin.HandlerFunc {
 		var user models.User
 		if err := models.DB.First(&user, uid).Error; err != nil {
 			// 用户不存在，清除session
-			session.Clear()
-			session.Options(sessions.Options{
-				Path:     "/",
-				MaxAge:   -1,
-				HttpOnly: true,
-				Secure:   isHTTPS(c),
-				SameSite: http.SameSiteLaxMode,
-			})
-			_ = session.Save()
-
+			clearSession(c, session)
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "用户不存在"})
+			c.Abort()
+			return
+		}
+
+		// 检查会话版本：修改密码/登出后版本号递增，已签发的 Cookie 立即失效，
+		// 即使 Cookie 被窃取也无法继续使用。
+		expectedVersion := user.SessionVersion
+		if expectedVersion == 0 {
+			expectedVersion = 1
+		}
+		if v, ok := sessionUint(session.Get("sessionVersion")); !ok || v != expectedVersion {
+			clearSession(c, session)
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "会话已失效，请重新登录"})
 			c.Abort()
 			return
 		}
@@ -154,16 +142,7 @@ func SessionAuth() gin.HandlerFunc {
 		// 检查用户是否被禁用
 		if user.Status == 0 {
 			// 用户被禁用，清除session
-			session.Clear()
-			session.Options(sessions.Options{
-				Path:     "/",
-				MaxAge:   -1,
-				HttpOnly: true,
-				Secure:   isHTTPS(c),
-				SameSite: http.SameSiteLaxMode,
-			})
-			_ = session.Save()
-
+			clearSession(c, session)
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "用户已被禁用"})
 			c.Abort()
 			return
@@ -182,4 +161,36 @@ func isHTTPS(c *gin.Context) bool {
 	}
 	proto := c.GetHeader("X-Forwarded-Proto")
 	return strings.EqualFold(proto, "https")
+}
+
+// clearSession 立即清除当前会话 Cookie。
+func clearSession(c *gin.Context, session sessions.Session) {
+	session.Clear()
+	session.Options(sessions.Options{
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   isHTTPS(c),
+		SameSite: http.SameSiteLaxMode,
+	})
+	_ = session.Save()
+}
+
+// sessionUint 将会话中存储的版本号转换为 uint。
+// 不同存储/gob 编码可能得到不同整型，这里做兼容处理。
+func sessionUint(v any) (uint, bool) {
+	switch n := v.(type) {
+	case uint:
+		return n, true
+	case uint64:
+		return uint(n), true
+	case int:
+		return uint(n), true
+	case int64:
+		return uint(n), true
+	case float64:
+		return uint(n), true
+	default:
+		return 0, false
+	}
 }

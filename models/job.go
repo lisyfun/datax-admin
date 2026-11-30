@@ -1,6 +1,7 @@
 package models
 
 import (
+	"datax-admin/utils/redact"
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
@@ -142,10 +143,10 @@ func (jh *JobHistory) writeLogToFile(output, error string) error {
 	}
 	jh.LogPath = filepath.Join(logDir, filename)
 
-	// 准备日志数据
+	// 准备日志数据（写入前统一脱敏，避免命令/配置中的凭据落盘）
 	logData := JobLogData{
-		Output: output,
-		Error:  error,
+		Output: redact.Redact(output),
+		Error:  redact.Redact(error),
 	}
 
 	// 序列化为JSON
@@ -180,6 +181,9 @@ func (jh *JobHistory) writeLogToFile(output, error string) error {
 
 // AppendLogToFile 追加日志内容到文件（用于实时日志）
 func (jh *JobHistory) AppendLogToFile(newOutput, newError string) error {
+	newOutput = redact.Redact(newOutput)
+	newError = redact.Redact(newError)
+
 	mu := jh.logLock()
 	mu.Lock()
 	defer mu.Unlock()
@@ -207,6 +211,10 @@ func (jh *JobHistory) AppendLogToFile(newOutput, newError string) error {
 		return fmt.Errorf("读取日志文件失败: %v", err)
 	}
 	// 如果文件不存在或为空，existingData 默认为空，直接追加
+
+	// 对历史内容再次脱敏，确保升级前写入的明文凭据在下次追加时被清理
+	existingData.Output = redact.Redact(existingData.Output)
+	existingData.Error = redact.Redact(existingData.Error)
 
 	// 追加新内容
 	if newOutput != "" {
@@ -267,13 +275,14 @@ func (jh *JobHistory) ReadLogFromFile() error {
 	var logData JobLogData
 	if err := json.Unmarshal(data, &logData); err != nil {
 		// 如果解析失败，将原始内容作为输出，并记录错误
-		jh.Output = string(data)
+		jh.Output = redact.Redact(string(data))
 		jh.Error = fmt.Sprintf("解析日志文件失败(显示原始内容): %v", err)
 		return nil
 	}
 
-	jh.Output = logData.Output
-	jh.Error = logData.Error
+	// 读取时再次脱敏：覆盖升级前写入的历史日志中的明文凭据
+	jh.Output = redact.Redact(logData.Output)
+	jh.Error = redact.Redact(logData.Error)
 
 	return nil
 }

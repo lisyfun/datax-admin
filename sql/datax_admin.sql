@@ -251,6 +251,12 @@ INSERT INTO `permissions` (`id`, `name`, `code`, `type`, `parent_id`, `path`, `c
 INSERT INTO `permissions` (`id`, `name`, `code`, `type`, `parent_id`, `path`, `component`, `icon`, `sort`, `status`, `hidden`, `cache`, `is_external`, `external_url`, `created_at`, `updated_at`, `deleted_at`, `open_type`) VALUES (51, '操作管理', 'system.logs', 'menu', 16, 'logs', 'views/system/logs/index.vue', 'icon-file', 2, 1, 0, 1, 0, NULL, NULL, NULL, NULL, 1);
 INSERT INTO `permissions` (`id`, `name`, `code`, `type`, `parent_id`, `path`, `component`, `icon`, `sort`, `status`, `hidden`, `cache`, `is_external`, `external_url`, `created_at`, `updated_at`, `deleted_at`, `open_type`) VALUES (56, '终端上传', 'terminal.list.upload', 'button', 7, '', '', '', 0, 1, 0, 0, 0, NULL, NULL, NULL, NULL, 1);
 INSERT INTO `permissions` (`id`, `name`, `code`, `type`, `parent_id`, `path`, `component`, `icon`, `sort`, `status`, `hidden`, `cache`, `is_external`, `external_url`, `created_at`, `updated_at`, `deleted_at`, `open_type`) VALUES (57, '终端下载', 'terminal.list.download', 'button', 7, '', '', '', 0, 1, 0, 0, 0, NULL, NULL, '2025-06-24 11:19:25.955', NULL, 1);
+-- 安全加固新增权限：Shell 执行、任务参数、历史清理、操作日志删除、Kafka 消息读取
+INSERT INTO `permissions` (`id`, `name`, `code`, `type`, `parent_id`, `path`, `component`, `icon`, `sort`, `status`, `hidden`, `cache`, `is_external`, `external_url`, `created_at`, `updated_at`, `deleted_at`, `open_type`) VALUES (58, 'Shell 任务执行', 'job.shell.execute', 'button', 4, '', '', '', 0, 1, 0, 0, 0, NULL, NULL, NULL, NULL, 1);
+INSERT INTO `permissions` (`id`, `name`, `code`, `type`, `parent_id`, `path`, `component`, `icon`, `sort`, `status`, `hidden`, `cache`, `is_external`, `external_url`, `created_at`, `updated_at`, `deleted_at`, `open_type`) VALUES (59, '查看任务参数', 'job.list.params', 'button', 4, '', '', '', 0, 1, 0, 0, 0, NULL, NULL, NULL, NULL, 1);
+INSERT INTO `permissions` (`id`, `name`, `code`, `type`, `parent_id`, `path`, `component`, `icon`, `sort`, `status`, `hidden`, `cache`, `is_external`, `external_url`, `created_at`, `updated_at`, `deleted_at`, `open_type`) VALUES (60, '历史清理', 'job.history.delete', 'button', 5, '', '', '', 0, 1, 0, 0, 0, NULL, NULL, NULL, NULL, 1);
+INSERT INTO `permissions` (`id`, `name`, `code`, `type`, `parent_id`, `path`, `component`, `icon`, `sort`, `status`, `hidden`, `cache`, `is_external`, `external_url`, `created_at`, `updated_at`, `deleted_at`, `open_type`) VALUES (61, '操作日志删除', 'system.logs.delete', 'button', 51, '', '', '', 0, 1, 0, 0, 0, NULL, NULL, NULL, NULL, 1);
+INSERT INTO `permissions` (`id`, `name`, `code`, `type`, `parent_id`, `path`, `component`, `icon`, `sort`, `status`, `hidden`, `cache`, `is_external`, `external_url`, `created_at`, `updated_at`, `deleted_at`, `open_type`) VALUES (62, 'Kafka 消息查询', 'tools.kafka.message.query', 'button', 15, '', '', '', 0, 1, 0, 0, 0, NULL, NULL, NULL, NULL, 1);
 INSERT INTO `permissions` (`id`, `name`, `code`, `type`, `parent_id`, `path`, `component`, `icon`, `sort`, `status`, `hidden`, `cache`, `is_external`, `external_url`, `created_at`, `updated_at`, `deleted_at`, `open_type`) VALUES (998, '外部连接', 'external', 'menu', 1, '', '', 'icon-link', 999, 1, 0, 0, 0, '', NULL, '2025-08-28 09:38:38.829', NULL, 1);
 INSERT INTO `permissions` (`id`, `name`, `code`, `type`, `parent_id`, `path`, `component`, `icon`, `sort`, `status`, `hidden`, `cache`, `is_external`, `external_url`, `created_at`, `updated_at`, `deleted_at`, `open_type`) VALUES (1005, 'test', 'external.github', 'menu', 998, '', '', 'icon-github', 1000, 1, 0, 0, 1, 'https://baidu.com', NULL, '2025-08-28 10:04:54.998', NULL, 0);
 INSERT INTO `permissions` (`id`, `name`, `code`, `type`, `parent_id`, `path`, `component`, `icon`, `sort`, `status`, `hidden`, `cache`, `is_external`, `external_url`, `created_at`, `updated_at`, `deleted_at`, `open_type`) VALUES (1006, '项目文档', 'external.docs', 'menu', 998, '', '', 'icon-file', 1001, 0, 0, 1, 1, 'https://example.com/docs', NULL, '2025-08-21 13:52:33.228', '2025-08-21 13:52:36.755', 0);
@@ -406,14 +412,14 @@ INSERT INTO `role_permissions` (`id`, `role_id`, `permission_id`, `created_at`, 
 INSERT INTO `role_permissions` (`id`, `role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (204, 2, 4, '2025-06-19 23:57:51.113', '2025-06-19 23:57:51.113', NULL);
 INSERT INTO `role_permissions` (`id`, `role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (205, 2, 10, '2025-06-19 23:57:51.116', '2025-06-19 23:57:51.116', NULL);
 INSERT INTO `role_permissions` (`id`, `role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (206, 2, 11, '2025-06-19 23:57:51.117', '2025-06-19 23:57:51.117', NULL);
-INSERT INTO `role_permissions` (`id`, `role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (207, 2, 12, '2025-06-19 23:57:51.117', '2025-06-19 23:57:51.117', NULL);
-INSERT INTO `role_permissions` (`id`, `role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (208, 2, 13, '2025-06-19 23:57:51.117', '2025-06-19 23:57:51.117', NULL);
-INSERT INTO `role_permissions` (`id`, `role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (209, 2, 14, '2025-06-19 23:57:51.118', '2025-06-19 23:57:51.118', NULL);
-INSERT INTO `role_permissions` (`id`, `role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (210, 2, 15, '2025-06-19 23:57:51.118', '2025-06-19 23:57:51.118', NULL);
+INSERT INTO `role_permissions` (`id`, `role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (207, 2, 12, '2025-06-19 23:57:51.117', '2025-06-19 23:57:51.117', '2026-11-30 00:00:00.000');
+INSERT INTO `role_permissions` (`id`, `role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (208, 2, 13, '2025-06-19 23:57:51.117', '2025-06-19 23:57:51.117', '2026-11-30 00:00:00.000');
+INSERT INTO `role_permissions` (`id`, `role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (209, 2, 14, '2025-06-19 23:57:51.118', '2025-06-19 23:57:51.118', '2026-11-30 00:00:00.000');
+INSERT INTO `role_permissions` (`id`, `role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (210, 2, 15, '2025-06-19 23:57:51.118', '2025-06-19 23:57:51.118', '2026-11-30 00:00:00.000');
 INSERT INTO `role_permissions` (`id`, `role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (211, 1, 56, NULL, NULL, '2025-08-21 13:06:58.749');
 INSERT INTO `role_permissions` (`id`, `role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (212, 1, 57, NULL, NULL, '2025-08-21 13:06:58.749');
-INSERT INTO `role_permissions` (`id`, `role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (213, 2, 56, NULL, NULL, NULL);
-INSERT INTO `role_permissions` (`id`, `role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (214, 2, 57, NULL, NULL, NULL);
+INSERT INTO `role_permissions` (`id`, `role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (213, 2, 56, NULL, NULL, '2026-11-30 00:00:00.000');
+INSERT INTO `role_permissions` (`id`, `role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (214, 2, 57, NULL, NULL, '2026-11-30 00:00:00.000');
 INSERT INTO `role_permissions` (`id`, `role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (215, 1, 999, '2025-08-21 04:00:00.000', '2025-08-21 04:00:00.000', '2025-08-21 13:06:58.749');
 INSERT INTO `role_permissions` (`id`, `role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (216, 1, 1000, '2025-08-21 04:00:00.000', '2025-08-21 04:00:00.000', '2025-08-21 13:06:58.749');
 INSERT INTO `role_permissions` (`id`, `role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (217, 1, 1, '2025-08-21 13:06:58.752', '2025-08-21 13:06:58.752', '2025-08-21 13:49:06.423');
@@ -591,6 +597,11 @@ INSERT INTO `role_permissions` (`role_id`, `permission_id`, `created_at`, `updat
 INSERT INTO `role_permissions` (`role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (1, 1011, NOW(3), NOW(3), NULL);
 INSERT INTO `role_permissions` (`role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (1, 1012, NOW(3), NOW(3), NULL);
 INSERT INTO `role_permissions` (`role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (1, 1013, NOW(3), NOW(3), NULL);
+INSERT INTO `role_permissions` (`role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (1, 58, NOW(3), NOW(3), NULL);
+INSERT INTO `role_permissions` (`role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (1, 59, NOW(3), NOW(3), NULL);
+INSERT INTO `role_permissions` (`role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (1, 60, NOW(3), NOW(3), NULL);
+INSERT INTO `role_permissions` (`role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (1, 61, NOW(3), NOW(3), NULL);
+INSERT INTO `role_permissions` (`role_id`, `permission_id`, `created_at`, `updated_at`, `deleted_at`) VALUES (1, 62, NOW(3), NOW(3), NULL);
 COMMIT;
 
 -- ----------------------------

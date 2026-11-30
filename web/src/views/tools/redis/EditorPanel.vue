@@ -15,10 +15,8 @@
       <template v-if="type === 'set'">
         <a-space direction="vertical" fill>
           <a-typography-paragraph>成员 ({{ members.length }})</a-typography-paragraph>
-          <a-table :data="members" :pagination="false" :bordered="false">
-            <a-table-column title="Member" v-slot="{ record }">
-              <span>{{ record }}</span>
-            </a-table-column>
+          <a-table :data="memberRows" :pagination="false" :bordered="false">
+            <a-table-column title="Member" data-index="member" />
             <template #empty>
               <a-empty description="当前 Set 为空" />
             </template>
@@ -43,6 +41,7 @@ const type = ref('')
 const ttl = ref<number>(-1)
 const textValue = ref('')
 const members = ref<string[]>([])
+const memberRows = computed(() => members.value.map(member => ({ member })))
 const ttlInput = ref<number | undefined>(undefined)
 const keyNameLocal = computed(() => props.keyName || '')
 

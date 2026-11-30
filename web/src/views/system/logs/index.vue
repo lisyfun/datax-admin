@@ -4,11 +4,11 @@
       <template #title>操作管理</template>
       <template #extra>
         <a-space>
-          <a-button type="primary" status="danger" @click="handleClearLogs">
+          <a-button type="primary" status="danger" @click="handleClearLogs" v-permission="'system.logs.delete'">
             <template #icon><icon-delete /></template>
             清空记录
           </a-button>
-          <a-button type="primary" status="warning" @click="handleBatchDelete" :disabled="selectedRowKeys.length === 0">
+          <a-button type="primary" status="warning" @click="handleBatchDelete" :disabled="selectedRowKeys.length === 0" v-permission="'system.logs.delete'">
             <template #icon><icon-delete /></template>
             批量删除
           </a-button>
@@ -79,6 +79,7 @@
           showPageSize: true,
         }"
         :row-selection="rowSelection"
+        @selection-change="handleSelectionChange"
         @page-change="handlePageChange"
         @page-size-change="handlePageSizeChange"
         :scroll="{ x: '100%', y: '100%' }"
@@ -105,7 +106,7 @@
           <a-button type="text" size="small" @click="handleViewDetail(record)">
             详情
           </a-button>
-          <a-button type="text" size="small" status="danger" @click="handleDelete(record)">
+          <a-button type="text" size="small" status="danger" @click="handleDelete(record)" v-permission="'system.logs.delete'">
             删除
           </a-button>
         </template>
@@ -137,6 +138,7 @@
 <script lang="ts" setup>
 import { ref, reactive, onMounted } from 'vue';
 import { Message, Modal } from '@arco-design/web-vue';
+import type { TableColumnData, TableRowSelection } from '@arco-design/web-vue';
 import {
   IconDelete,
   IconSearch,
@@ -177,7 +179,7 @@ const pagination = reactive({
 });
 
 // 表格列配置
-const columns = [
+const columns: TableColumnData[] = [
   { title: 'ID', dataIndex: 'id', width: 80 },
   { title: '用户名', dataIndex: 'username', width: 120 },
   { title: '操作模块', dataIndex: 'module', slotName: 'module', width: 120 },
@@ -190,13 +192,14 @@ const columns = [
 ];
 
 // 行选择配置
-const rowSelection = reactive({
+const rowSelection = reactive<TableRowSelection>({
   type: 'checkbox',
   showCheckedAll: true,
-  onSelectionChange: (rowKeys: string[]) => {
-    selectedRowKeys.value = rowKeys.map(key => parseInt(key));
-  },
 });
+
+const handleSelectionChange = (rowKeys: (string | number)[]) => {
+  selectedRowKeys.value = rowKeys.map(key => Number(key));
+};
 
 // 获取模块颜色
 const getModuleColor = (module: string) => {

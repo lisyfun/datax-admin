@@ -3,15 +3,157 @@ package services
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"datax-admin/config"
+	"datax-admin/models"
+	"datax-admin/utils/logger"
 	"encoding/hex"
 	"fmt"
+	"net"
+	"os"
+	"strings"
 	"sync"
 	"time"
 
-	"datax-admin/models"
-
 	"github.com/redis/go-redis/v9"
 )
+
+var (
+	redisCAsOnce sync.Once
+	redisCAs     *x509.CertPool
+)
+
+// newRedisTLSConfig 构建 Redis 客户端 TLS 配置。
+// 默认校验证书与主机名；仅当 redis.insecure_skip_verify=true 时跳过，
+// 也可通过 redis.ca_file 指定自签 CA。
+func newRedisTLSConfig(host string) *tls.Config {
+	cfg := &tls.Config{
+		MinVersion:         tls.VersionTLS12,
+		ServerName:         host,
+		InsecureSkipVerify: config.GlobalConfig.Redis.InsecureSkipVerify, // #nosec G402 -- 配置项控制，默认安全
+	}
+	if pool := redisRootCAs(); pool != nil {
+		cfg.RootCAs = pool
+	}
+	return cfg
+}
+
+// redisRootCAs 懒加载并缓存 redis.ca_file 指定的 CA 证书。
+func redisRootCAs() *x509.CertPool {
+	redisCAsOnce.Do(func() {
+		path := config.GlobalConfig.Redis.CAFile
+		if path == "" {
+			return
+		}
+		// #nosec G304 -- 路径来自运维配置项 redis.ca_file，不接受外部请求输入
+		pem, err := os.ReadFile(path)
+		if err != nil {
+			logger.Error("读取 Redis CA 证书失败: %v", err)
+			return
+		}
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(pem) {
+			logger.Error("解析 Redis CA 证书失败: %s", path)
+			return
+		}
+		redisCAs = pool
+	})
+	return redisCAs
+}
+
+// validateRedisTarget 按 redis.allowed_hosts 限制连接目标。
+// 白名单为空时保持向后兼容（不限制）；配置后支持精确主机名、IP 与 CIDR。
+func validateRedisTarget(host string) error {
+	allowed := config.GlobalConfig.Redis.AllowedHosts
+	if len(allowed) == 0 {
+		return nil
+	}
+	host = strings.ToLower(strings.TrimSpace(host))
+	if host == "" {
+		return fmt.Errorf("Redis 主机为空")
+	}
+
+	matchIP := func(ip net.IP) bool {
+		for _, raw := range allowed {
+			entry := strings.TrimSpace(raw)
+			if entry == "" {
+				continue
+			}
+			if parsed := net.ParseIP(entry); parsed != nil && parsed.Equal(ip) {
+				return true
+			}
+			if _, cidr, err := net.ParseCIDR(entry); err == nil && cidr.Contains(ip) {
+				return true
+			}
+		}
+		return false
+	}
+
+	if ip := net.ParseIP(host); ip != nil {
+		if matchIP(ip) {
+			return nil
+		}
+		return fmt.Errorf("Redis 主机 %s 不在允许的白名单中", host)
+	}
+
+	for _, raw := range allowed {
+		if strings.EqualFold(strings.TrimSpace(raw), host) {
+			return nil
+		}
+	}
+
+	ips, err := net.LookupIP(host)
+	if err != nil {
+		return fmt.Errorf("解析 Redis 主机失败: %v", err)
+	}
+	for _, ip := range ips {
+		if matchIP(ip) {
+			return nil
+		}
+	}
+	return fmt.Errorf("Redis 主机 %s 不在允许的白名单中", host)
+}
+
+// 危险命令黑名单：防止通过命令控制台修改实例配置、主从关系、加载模块或清空数据。
+var redisDangerousCommands = map[string]bool{
+	"CONFIG":       true,
+	"SLAVEOF":      true,
+	"REPLICAOF":    true,
+	"MODULE":       true,
+	"DEBUG":        true,
+	"SHUTDOWN":     true,
+	"FLUSHALL":     true,
+	"FLUSHDB":      true,
+	"SCRIPT":       true,
+	"EVAL":         true,
+	"EVALSHA":      true,
+	"FUNCTION":     true,
+	"ACL":          true,
+	"MIGRATE":      true,
+	"RESTORE":      true,
+	"MONITOR":      true,
+	"SYNC":         true,
+	"PSYNC":        true,
+	"SAVE":         true,
+	"BGSAVE":       true,
+	"BGREWRITEAOF": true,
+	"CLUSTER":      true,
+	"FAILOVER":     true,
+	"SWAPDB":       true,
+}
+
+// checkRedisCommand 拦截危险命令；redis.allow_dangerous_commands=true 时放行。
+func checkRedisCommand(argv []string) error {
+	if config.GlobalConfig.Redis.AllowDangerousCommands || len(argv) == 0 {
+		return nil
+	}
+	cmd := strings.ToUpper(strings.TrimSpace(argv[0]))
+	if redisDangerousCommands[cmd] {
+		return fmt.Errorf("命令 %s 已被禁用（如需执行请由运维修改 redis.allow_dangerous_commands）", cmd)
+	}
+	return nil
+}
 
 // RedisService 封装 Redis 连接与基础操作
 type RedisService struct{}
@@ -38,17 +180,24 @@ func (s *RedisService) getClientByConnectionIDAndDB(ctx context.Context, connID 
 		return nil, err
 	}
 
+	// 限制连接目标（redis.allowed_hosts）
+	if err := validateRedisTarget(conn.Host); err != nil {
+		return nil, err
+	}
+
 	// 构建 options
 	addr := fmt.Sprintf("%s:%d", conn.Host, conn.Port)
 	opts := &redis.Options{
-		Addr:      addr,
-		Username:  conn.Username,
-		Password:  conn.Password,
-		DB:        db,
-		TLSConfig: nil,
+		Addr:     addr,
+		Username: conn.Username,
+		Password: conn.Password,
+		DB:       db,
 	}
 
-	// TODO: 根据 UseTLS 扩展 TLSConfig（证书路径/跳过验证等）
+	// UseTLS 开启时启用 TLS，默认校验证书与主机名
+	if conn.UseTLS {
+		opts.TLSConfig = newRedisTLSConfig(conn.Host)
+	}
 
 	client := redis.NewClient(opts)
 	// 连接测试
@@ -389,6 +538,9 @@ func (s *RedisService) Execute(ctx context.Context, connID uint, db int, argv []
 	if len(argv) == 0 {
 		return nil, fmt.Errorf("empty command")
 	}
+	if err := checkRedisCommand(argv); err != nil {
+		return nil, err
+	}
 	client, err := s.getClientByConnectionIDAndDB(ctx, connID, db)
 	if err != nil {
 		return nil, err
@@ -432,6 +584,10 @@ func (s *RedisService) ExecuteBulk(ctx context.Context, connID uint, db int, lin
 	for i, argv := range lines {
 		if len(argv) == 0 {
 			results[i] = nil
+			continue
+		}
+		if err := checkRedisCommand(argv); err != nil {
+			results[i] = map[string]any{"error": err.Error()}
 			continue
 		}
 		args := make([]any, 0, len(argv))

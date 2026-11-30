@@ -97,7 +97,7 @@ func main() {
 	fmt.Println("✅ 数据重置完成！")
 	fmt.Println("👤 默认管理员账号：")
 	fmt.Println("   用户名: admin")
-	fmt.Println("   密码: admin123")
+	fmt.Println("   密码: 请查看本次重置的启动日志（未配置 init.default_password 时随机生成）")
 }
 
 func clearAllData() error {

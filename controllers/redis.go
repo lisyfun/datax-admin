@@ -26,7 +26,7 @@ func NewRedisController() *RedisController {
 func (c *RedisController) ListConnections(ctx *gin.Context) {
 	var req types.RedisConnectionListRequest
 	if err := ctx.ShouldBindQuery(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 	var total int64
@@ -36,12 +36,12 @@ func (c *RedisController) ListConnections(ctx *gin.Context) {
 		q = q.Where("name LIKE ?", "%"+req.Keyword+"%")
 	}
 	if err := q.Count(&total).Error; err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
 	offset := (req.Page - 1) * req.PageSize
 	if err := q.Order("id DESC").Offset(offset).Limit(req.PageSize).Find(&conns).Error; err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
 	items := make([]types.RedisConnectionInfo, len(conns))
@@ -54,12 +54,12 @@ func (c *RedisController) ListConnections(ctx *gin.Context) {
 func (c *RedisController) CreateConnection(ctx *gin.Context) {
 	var req types.CreateRedisConnectionRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 	m := &models.RedisConnection{Name: req.Name, Host: req.Host, Port: req.Port, Username: req.Username, Password: req.Password, DB: req.DB, UseTLS: req.UseTLS}
 	if err := models.DB.Create(m).Error; err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"id": m.ID})
@@ -73,7 +73,7 @@ func (c *RedisController) UpdateConnection(ctx *gin.Context) {
 	}
 	var req types.UpdateRedisConnectionRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 	fields := []string{"name", "host", "port", "username", "db", "use_tls"}
@@ -97,7 +97,7 @@ func (c *RedisController) UpdateConnection(ctx *gin.Context) {
 	}
 
 	if err := models.DB.Model(&models.RedisConnection{}).Where("id = ?", uint(id)).Select(fields).Updates(&updates).Error; err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"message": "更新成功"})
@@ -110,7 +110,7 @@ func (c *RedisController) DeleteConnection(ctx *gin.Context) {
 		return
 	}
 	if err := models.DB.Delete(&models.RedisConnection{}, uint(id)).Error; err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"message": "删除成功"})
@@ -125,7 +125,8 @@ func (c *RedisController) TestConnection(ctx *gin.Context) {
 	if _, err := c.svc.KeyType(ctx, uint(id), 0, "__ping__"); err != nil {
 		// 使用 svc.getClientByConnectionID + Ping 更直接，此处复用 svc
 		if _, err2 := c.svc.GetTTL(ctx, uint(id), 0, "__ping__"); err2 != nil {
-			ctx.JSON(http.StatusBadRequest, gin.H{"ok": false, "error": err2.Error()})
+			logRequestError(ctx, err2)
+			ctx.JSON(http.StatusBadRequest, gin.H{"ok": false, "error": "Redis 连接测试失败"})
 			return
 		}
 	}
@@ -145,7 +146,7 @@ func (c *RedisController) SelectDB(ctx *gin.Context) {
 		if err2 := ctx.ShouldBindQuery(&body); err2 != nil {
 			dbStr := ctx.Query("db")
 			if dbStr == "" {
-				ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+				respondBindError(ctx, err)
 				return
 			}
 			if v, e := strconv.ParseInt(dbStr, 10, 64); e == nil {
@@ -162,7 +163,7 @@ func (c *RedisController) SelectDB(ctx *gin.Context) {
 		return
 	}
 	if err := c.svc.SelectDB(ctx, uint(id), *body.DB); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"message": "切换成功"})
@@ -172,12 +173,12 @@ func (c *RedisController) SelectDB(ctx *gin.Context) {
 func (c *RedisController) ListKeys(ctx *gin.Context) {
 	var req types.RedisKeysRequest
 	if err := ctx.ShouldBindQuery(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 	next, keys, err := c.svc.ListKeys(ctx, req.ConnID, req.DB, req.Pattern, req.Cursor, req.Count)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
 	// 可选类型过滤
@@ -221,7 +222,7 @@ func (c *RedisController) GetKey(ctx *gin.Context) {
 	}
 	typ, val, err := c.svc.GetValue(ctx, uint(cid), db, key)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
 	ctx.JSON(http.StatusOK, types.RedisKeyValueResponse{Type: typ, Key: key, Value: val})
@@ -234,12 +235,12 @@ func (c *RedisController) GetKeyPost(ctx *gin.Context) {
 		Key    string `json:"key" binding:"required"`
 	}
 	if err := ctx.ShouldBindJSON(&body); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 	typ, val, err := c.svc.GetValue(ctx, body.ConnID, body.DB, body.Key)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
 	ctx.JSON(http.StatusOK, types.RedisKeyValueResponse{Type: typ, Key: body.Key, Value: val})
@@ -255,11 +256,11 @@ func (c *RedisController) SetKey(ctx *gin.Context) {
 		TTL    *int64      `json:"ttl_seconds"`
 	}
 	if err := ctx.ShouldBindJSON(&body); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 	if err := c.svc.SetValue(ctx, body.ConnID, body.DB, body.Key, body.Type, body.Value, body.TTL); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"message": "设置成功"})
@@ -272,11 +273,11 @@ func (c *RedisController) DeleteKey(ctx *gin.Context) {
 		DB     int  `json:"db"`
 	}
 	if err := ctx.ShouldBindJSON(&body); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 	if err := c.svc.DeleteKey(ctx, body.ConnID, body.DB, key); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"message": "删除成功"})
@@ -289,11 +290,11 @@ func (c *RedisController) DeleteKeyPost(ctx *gin.Context) {
 		Key    string `json:"key" binding:"required"`
 	}
 	if err := ctx.ShouldBindJSON(&body); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 	if err := c.svc.DeleteKey(ctx, body.ConnID, body.DB, body.Key); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"message": "删除成功"})
@@ -320,7 +321,7 @@ func (c *RedisController) GetTTL(ctx *gin.Context) {
 	}
 	ttl, err := c.svc.GetTTL(ctx, uint(cid), db, key)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"ttl": ttl})
@@ -330,12 +331,12 @@ func (c *RedisController) SetTTL(ctx *gin.Context) {
 	key := ctx.Param("key")
 	var req types.RedisExpireRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 	ok, err := c.svc.Expire(ctx, req.ConnID, req.DB, key, req.Seconds)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"ok": ok})
@@ -348,12 +349,12 @@ func (c *RedisController) GetTTLPost(ctx *gin.Context) {
 		Key    string `json:"key" binding:"required"`
 	}
 	if err := ctx.ShouldBindJSON(&body); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 	ttl, err := c.svc.GetTTL(ctx, body.ConnID, body.DB, body.Key)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"ttl": ttl})
@@ -367,12 +368,12 @@ func (c *RedisController) SetTTLPost(ctx *gin.Context) {
 		Seconds int64  `json:"seconds" binding:"required"`
 	}
 	if err := ctx.ShouldBindJSON(&body); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 	ok, err := c.svc.Expire(ctx, body.ConnID, body.DB, body.Key, body.Seconds)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"ok": ok})
@@ -386,11 +387,11 @@ func (c *RedisController) RenameKey(ctx *gin.Context) {
 		NewKey string `json:"new_key" binding:"required"`
 	}
 	if err := ctx.ShouldBindJSON(&body); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 	if err := c.svc.RenameKey(ctx, body.ConnID, body.DB, body.Key, body.NewKey); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"message": "重命名成功"})
@@ -406,12 +407,12 @@ func (c *RedisController) CopyKey(ctx *gin.Context) {
 		DestDB  *int   `json:"dest_db"`
 	}
 	if err := ctx.ShouldBindJSON(&body); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 	ok, err := c.svc.CopyKey(ctx, body.ConnID, body.DB, body.Key, body.DestKey, body.Replace, body.DestDB)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"ok": ok})
@@ -425,12 +426,12 @@ func (c *RedisController) MoveKey(ctx *gin.Context) {
 		DestDB int    `json:"dest_db" binding:"required"`
 	}
 	if err := ctx.ShouldBindJSON(&body); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 	ok, err := c.svc.MoveKey(ctx, body.ConnID, body.DB, body.Key, body.DestDB)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"ok": ok})
@@ -464,7 +465,7 @@ func (c *RedisController) ExportKeys(ctx *gin.Context) {
 	}
 	items, err := c.svc.ExportKeys(ctx, uint(cid), db, pattern, count)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"items": items})
@@ -498,7 +499,7 @@ func (c *RedisController) CountKeys(ctx *gin.Context) {
 	}
 	total, e := c.svc.CountKeys(ctx, uint(cid), db, pattern, batch)
 	if e != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": e.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", e)
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"total": total})
@@ -511,7 +512,7 @@ func (c *RedisController) ExecuteCLI(ctx *gin.Context) {
 		Line   string `json:"line" binding:"required"`
 	}
 	if err := ctx.ShouldBindJSON(&body); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 	argv := splitArgs(body.Line)
@@ -521,7 +522,7 @@ func (c *RedisController) ExecuteCLI(ctx *gin.Context) {
 	}
 	res, err := c.svc.Execute(ctx, body.ConnID, body.DB, argv)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"argv": argv, "result": res})
@@ -568,7 +569,7 @@ func (c *RedisController) ExecuteCLIBulk(ctx *gin.Context) {
 		Lines  []string `json:"lines" binding:"required"`
 	}
 	if err := ctx.ShouldBindJSON(&body); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 	if len(body.Lines) == 0 {
@@ -581,7 +582,7 @@ func (c *RedisController) ExecuteCLIBulk(ctx *gin.Context) {
 	}
 	res, err := c.svc.ExecuteBulk(ctx, body.ConnID, body.DB, argvv)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"results": res})

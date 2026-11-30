@@ -4,13 +4,10 @@ import { ref } from 'vue';
 import type { UserInfo } from '@/types/user';
 
 export const useUserStore = defineStore('user', () => {
-  const token = ref<string>('');
   const userInfo = ref<UserInfo | null>(null);
 
   async function login(username: string, password: string) {
-    const res = await userApi.login({ username, password });
-    token.value = res.data.token;
-    localStorage.setItem('datax_admin_token', res.data.token);
+    await userApi.login({ username, password });
     await getUserInfo();
   }
 
@@ -33,19 +30,10 @@ export const useUserStore = defineStore('user', () => {
   }
 
   function logout() {
-    token.value = '';
     userInfo.value = null;
-    localStorage.removeItem('datax_admin_token');
-  }
-
-  // 初始化时从 localStorage 获取 token
-  const storedToken = localStorage.getItem('datax_admin_token');
-  if (storedToken) {
-    token.value = storedToken;
   }
 
   return {
-    token,
     userInfo,
     login,
     register,

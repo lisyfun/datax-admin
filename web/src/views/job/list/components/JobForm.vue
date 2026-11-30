@@ -11,7 +11,7 @@
       </a-form-item>
       <a-form-item field="type" label="任务类型" :rules="[{ required: true, message: '请选择任务类型' }]">
         <a-radio-group v-model="form.type">
-          <a-radio value="shell">Shell脚本</a-radio>
+          <a-radio v-if="canUseShell" value="shell">Shell脚本</a-radio>
           <a-radio value="http">HTTP请求</a-radio>
           <a-radio value="datax">DataX任务</a-radio>
         </a-radio-group>
@@ -249,9 +249,14 @@ import {
 } from '@arco-design/web-vue/es/icon';
 import type { Job, JobShellParams, JobHTTPParams, JobDataXParams } from '@/api/types';
 import { createJob, updateJob } from '@/api/job';
+import { usePermissionStore } from '@/stores/permission';
 import CronGenerator from './CronGenerator.vue';
 import ReaderForm from './ReaderForm.vue';
 import WriterForm from './WriterForm.vue';
+
+const permissionStore = usePermissionStore();
+// Shell 任务需要独立执行权限，无权限时不展示该选项
+const canUseShell = computed(() => permissionStore.hasPermission('job.shell.execute'));
 
 const props = defineProps<{
   visible: boolean;
@@ -303,7 +308,7 @@ const initFormState = (): FormState => ({
   id: 0,
   name: '',
   description: '',
-  type: 'shell',
+  type: canUseShell.value ? 'shell' : 'http',
   command: '',
   working_dir: '',
   url: '',

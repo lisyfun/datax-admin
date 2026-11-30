@@ -2,14 +2,17 @@ package services
 
 import (
 	"context"
+	"datax-admin/config"
 	"datax-admin/models"
 	"datax-admin/types"
 	"datax-admin/utils/cron"
 	"datax-admin/utils/logger"
+	"datax-admin/utils/secret"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -64,6 +67,15 @@ func (s *JobService) InitJobScheduler() error {
 	for _, job := range jobs {
 		jobCopy := job // 创建副本避免闭包问题
 
+		// Shell 任务默认关闭：即使数据库中已有运行中的 Shell 任务，也不再调度执行
+		if jobCopy.Type == models.JobTypeShell && !config.GlobalConfig.Job.Shell.Enabled {
+			logger.Info("Shell 任务已被禁用，跳过加载任务 [%s] (ID: %d)", job.Name, job.ID)
+			if updateErr := models.DB.Model(&jobCopy).Update("status", models.JobStatusStop).Error; updateErr != nil {
+				logger.Info("更新任务状态失败: %v", updateErr)
+			}
+			continue
+		}
+
 		// 添加到调度器
 		if err := s.scheduler.AddJob(
 			fmt.Sprintf("job_%d", jobCopy.ID),
@@ -97,6 +109,12 @@ func (s *JobService) CreateJob(req *types.CreateJobRequest, userID uint) error {
 	if err != nil {
 		return err
 	}
+	// 参数可能包含数据库口令等凭据，落库前使用 AES-GCM 加密。
+	// secret.Decrypt 对历史明文原样返回，因此升级前创建的旧任务仍可执行。
+	encryptedParams, err := secret.Encrypt(params)
+	if err != nil {
+		return fmt.Errorf("加密任务参数失败: %v", err)
+	}
 
 	job := &models.Job{
 		Name:        req.Name,
@@ -106,7 +124,7 @@ func (s *JobService) CreateJob(req *types.CreateJobRequest, userID uint) error {
 		Timeout:     req.Timeout,
 		RetryCount:  req.RetryCount,
 		RetryDelay:  req.RetryDelay,
-		Params:      params,
+		Params:      encryptedParams,
 		Creator:     userID,
 		Status:      models.JobStatusStop,
 	}
@@ -162,7 +180,11 @@ func (s *JobService) UpdateJob(jobID uint, req *types.UpdateJobRequest, userID u
 		if err != nil {
 			return err
 		}
-		updates["params"] = params
+		encryptedParams, err := secret.Encrypt(params)
+		if err != nil {
+			return fmt.Errorf("加密任务参数失败: %v", err)
+		}
+		updates["params"] = encryptedParams
 	}
 
 	return models.DB.Model(&job).Updates(updates).Error
@@ -270,8 +292,9 @@ func (s *JobService) endRun(jobID uint) {
 	}
 }
 
-// GetJobList 获取任务列表
-func (s *JobService) GetJobList(req *types.JobListRequest) (*types.JobListResponse, error) {
+// GetJobList 获取任务列表。
+// includeParams=false 时不返回任务参数，避免列表接口向低权限用户泄露凭据。
+func (s *JobService) GetJobList(req *types.JobListRequest, includeParams bool) (*types.JobListResponse, error) {
 	var total int64
 	var jobs []models.Job
 
@@ -300,10 +323,56 @@ func (s *JobService) GetJobList(req *types.JobListRequest) (*types.JobListRespon
 		return nil, err
 	}
 
+	// 按权限决定是否返回参数；参数在库中为密文，需先解密。
+	for i := range jobs {
+		if !includeParams {
+			jobs[i].Params = ""
+			continue
+		}
+		if jobs[i].Params == "" {
+			continue
+		}
+		plain, err := secret.Decrypt(jobs[i].Params)
+		if err != nil {
+			logger.Info("解密任务参数失败 (ID: %d): %v", jobs[i].ID, err)
+			jobs[i].Params = ""
+			continue
+		}
+		jobs[i].Params = plain
+	}
+
 	return &types.JobListResponse{
 		Total: total,
 		Items: jobs,
 	}, nil
+}
+
+// GetJobDetail 获取单个任务。
+// includeParams=false 时不返回参数，避免泄露其中的凭据。
+func (s *JobService) GetJobDetail(jobID uint, includeParams bool) (*models.Job, error) {
+	var job models.Job
+	if err := models.DB.First(&job, jobID).Error; err != nil {
+		return nil, err
+	}
+	if includeParams && job.Params != "" {
+		plain, err := secret.Decrypt(job.Params)
+		if err != nil {
+			return nil, fmt.Errorf("解密任务参数失败: %v", err)
+		}
+		job.Params = plain
+	} else if !includeParams {
+		job.Params = ""
+	}
+	return &job, nil
+}
+
+// GetJobType 获取任务类型，用于执行/编辑前的权限判断。
+func (s *JobService) GetJobType(jobID uint) (models.JobType, error) {
+	var job models.Job
+	if err := models.DB.Select("id", "type").First(&job, jobID).Error; err != nil {
+		return "", err
+	}
+	return job.Type, nil
 }
 
 // GetJobHistoryList 获取任务执行历史列表
@@ -408,12 +477,29 @@ func (s *JobService) validateAndSerializeParams(jobType string, params any) (str
 	var err error
 	switch models.JobType(jobType) {
 	case models.JobTypeShell:
+		// Shell 任务等价于服务器命令执行：默认关闭，需在配置中显式开启，
+		// 并可进一步通过 allowed_commands 限制命令白名单。
+		if !config.GlobalConfig.Job.Shell.Enabled {
+			return "", errors.New("Shell 任务未启用（job.shell.enabled=false）")
+		}
 		var shellParams models.JobShellParams
 		if err = mapToStruct(params, &shellParams); err != nil {
 			return "", err
 		}
 		if shellParams.Command == "" {
 			return "", errors.New("shell命令不能为空")
+		}
+		if len(config.GlobalConfig.Job.Shell.AllowedCommands) > 0 {
+			allowed := false
+			for _, cmd := range config.GlobalConfig.Job.Shell.AllowedCommands {
+				if strings.TrimSpace(cmd) == strings.TrimSpace(shellParams.Command) {
+					allowed = true
+					break
+				}
+			}
+			if !allowed {
+				return "", errors.New("Shell 命令不在允许的白名单中")
+			}
 		}
 		var data []byte
 		data, err = json.Marshal(shellParams)
@@ -523,8 +609,18 @@ func (s *JobService) executeJob(job *models.Job) {
 		}
 	}()
 
+	// 参数在库中可能为密文（历史数据为明文，Decrypt 会原样返回）
+	rawParams, err := secret.Decrypt(job.Params)
+	if err != nil {
+		history.Status = 0
+		if logErr := history.WriteLogToFile("", fmt.Sprintf("解密任务参数失败: %v", err)); logErr != nil {
+			logger.Info("写入日志文件失败: %v", logErr)
+		}
+		return
+	}
+
 	var params any
-	if err := json.Unmarshal([]byte(job.Params), &params); err != nil {
+	if err := json.Unmarshal([]byte(rawParams), &params); err != nil {
 		history.Status = 0
 		errorMsg := fmt.Sprintf("解析任务参数失败: %v", err)
 		if logErr := history.WriteLogToFile("", errorMsg); logErr != nil {
@@ -536,6 +632,14 @@ func (s *JobService) executeJob(job *models.Job) {
 	// 根据任务类型执行不同的逻辑
 	switch job.Type {
 	case models.JobTypeShell:
+		// 再次兜底校验，避免配置关闭后仍通过已有的定时任务执行 Shell 命令
+		if !config.GlobalConfig.Job.Shell.Enabled {
+			history.Status = 0
+			if logErr := history.WriteLogToFile("", "Shell 任务未启用（job.shell.enabled=false），拒绝执行"); logErr != nil {
+				logger.Info("写入日志文件失败: %v", logErr)
+			}
+			return
+		}
 		s.executeShellJob(ctx, job, params, history)
 	case models.JobTypeHTTP:
 		s.executeHTTPJob(ctx, job, params, history)
@@ -590,10 +694,11 @@ func (s *JobService) CleanJobHistory(beforeTime time.Time) error {
 
 	// 删除对应的日志文件
 	for _, history := range histories {
-		if history.LogPath != "" {
-			if err := os.Remove(history.LogPath); err != nil && !os.IsNotExist(err) {
-				logger.Info("删除日志文件失败: %s, 错误: %v", history.LogPath, err)
-			}
+		if history.LogPath == "" {
+			continue
+		}
+		if err := removeJobLogFile(history.LogPath); err != nil && !os.IsNotExist(err) {
+			logger.Info("删除日志文件失败: %s, 错误: %v", history.LogPath, err)
 		}
 	}
 
@@ -602,4 +707,28 @@ func (s *JobService) CleanJobHistory(beforeTime time.Time) error {
 		return models.DB.Where("1 = 1").Delete(&models.JobHistory{}).Error
 	}
 	return models.DB.Where("created_at < ?", beforeTime).Delete(&models.JobHistory{}).Error
+}
+
+// removeJobLogFile 仅允许删除 logs/jobs 目录下的日志文件，
+// 避免数据库中 LogPath 被篡改后删除任意文件。
+func removeJobLogFile(path string) error {
+	if path == "" {
+		return nil
+	}
+	baseAbs, err := filepath.Abs(filepath.Join("logs", "jobs"))
+	if err != nil {
+		return err
+	}
+	pathAbs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(baseAbs, pathAbs)
+	if err != nil {
+		return err
+	}
+	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return fmt.Errorf("拒绝删除任务日志目录之外的文件: %s", path)
+	}
+	return os.Remove(pathAbs)
 }

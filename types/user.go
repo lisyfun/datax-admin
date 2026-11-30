@@ -9,6 +9,8 @@ type UserInfo struct {
 	Email    string     `json:"email"`
 	Status   int        `json:"status"`
 	Roles    []RoleInfo `json:"roles"`
+	// SessionVersion 仅用于登录后写入会话，不对外暴露。
+	SessionVersion uint `json:"-"`
 }
 
 // RoleInfo 角色信息

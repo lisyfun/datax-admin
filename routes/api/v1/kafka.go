@@ -11,10 +11,13 @@ import (
 func RegisterKafkaRoutes(r *gin.RouterGroup) {
 	kafkaController := controllers.NewKafkaController()
 
-	readPerms := []string{"tools.kafka.cluster.query", "tools.kafka.cluster", "tools.kafka.message"}
+	// 集群/主题元数据读取与消息消费使用各自显式权限，菜单权限不再等同数据读取权限
+	readPerms := []string{"tools.kafka.cluster.query"}
 	writePerms := []string{"tools.kafka.cluster.update", "tools.kafka.cluster.create"}
 	read := middleware.RequirePermission(readPerms...)
 	write := middleware.RequirePermission(writePerms...)
+	// 消息内容可能包含业务敏感数据，单独使用消息查询权限
+	messageRead := middleware.RequirePermission("tools.kafka.message.query")
 
 	kafka := r.Group("/kafka")
 	{
@@ -35,7 +38,7 @@ func RegisterKafkaRoutes(r *gin.RouterGroup) {
 			clusters.DELETE("/:id/topics/:topicName", write, kafkaController.DeleteTopic)
 
 			// 消息消费
-			clusters.GET("/:id/topics/:topicName/messages", read, kafkaController.ConsumeMessages)
+			clusters.GET("/:id/topics/:topicName/messages", messageRead, kafkaController.ConsumeMessages)
 			clusters.GET("/:id/topics/:topicName/partitions", read, kafkaController.GetTopicPartitions)
 			clusters.GET("/:id/topics/:topicName/partitions/:partition/offsets", read, kafkaController.GetPartitionOffsets)
 			clusters.GET("/:id/topics/:topicName/partitions/:partition/offset", read, kafkaController.GetPartitionOffset)

@@ -1,8 +1,18 @@
 server:
   port: ":28080"
+  # 生产环境建议改为 "127.0.0.1:28080"，仅允许同机 nginx 反向代理访问。
+  listen_addr: ""
   mode: release
   base_path: "/"
-  max_file_size: 500  # 500MB
+  max_file_size: 100  # 单个上传文件上限（MB），同时限制整个 multipart 请求体
+  max_json_body_mb: 16
+  read_header_timeout: 10
+  read_timeout: 1800
+  write_timeout: 1800
+  idle_timeout: 120
+  # 默认不放开任何跨域来源（仅同源可用）；确有需要时填写具体来源。
+  allowed_origins: []
+  cors_allow_credentials: false
   # 可信反向代理 IP/CIDR。留空表示不信任任何代理的 X-Forwarded-For。
   # 经 nginx 等反向代理部署时，必须填入代理地址，否则所有请求都会被识别为代理 IP。
   trusted_proxies:
@@ -38,11 +48,22 @@ logger:
 
 # 认证配置
 auth:
-  # 请通过环境变量 AUTH_SECRET 注入（>=32 字节随机字符串）
+  # 请通过环境变量 AUTH_SECRET 注入（>=32 字节随机字符串，建议 48 字节以上）；
+  # 生成方式：openssl rand -base64 48。为空时每次启动随机生成（重启后会话失效）。
   secret: ""
   expiration: 86400                # Session过期时间(秒)，86400=1天
   allow_register: false            # 是否允许公开注册
-  cookie_secure: false             # 启用 HTTPS 后建议设为 true
+  # 生产环境通过 HTTPS 访问时必须为 true。
+  # 本地开发使用 http://localhost 时请改为 false，否则浏览器不会发送会话 Cookie。
+  cookie_secure: true
+  # 登录失败锁定，默认关闭（避免账号锁定 DoS）。
+  # 计数在进程内存中，多实例部署无效，请在网关/Redis 中限流。
+  login_limit:
+    enabled: false
+    max_attempts: 5
+    max_attempts_per_user: 20
+    max_attempts_per_ip: 50
+    window_seconds: 900
 
 # 任务日志配置
 job_log:
@@ -52,7 +73,9 @@ job_log:
 # 初始化配置
 init:
   force_reset: false       # 是否强制重新初始化数据（会清空现有数据）
-  default_password: ""     # 为空时首次启动生成随机密码并打印到日志
+  # 为空时首次启动生成随机初始口令，写入 password_file（不打印到日志）。
+  default_password: ""
+  password_file: "data/initial_admin_password.txt"
 
 # 敏感数据加密（SSH/Kafka/Redis 凭据）
 security:
@@ -60,10 +83,31 @@ security:
 
 # SSH 安全配置
 ssh:
-  known_hosts_path: ""             # 为空使用 ~/.ssh/known_hosts
-  insecure_ignore_host_key: false  # 危险：仅测试环境可设为 true
+  # 默认 data/known_hosts；请持久化 data 目录，否则容器重建后已信任主机密钥丢失。
+  known_hosts_path: "data/known_hosts"
+  insecure_ignore_host_key: false  # 危险：完全跳过校验，仅测试环境可设为 true
+  strict_host_key_checking: true   # 默认拒绝 known_hosts 中不存在的主机
+  trust_on_first_use: false        # 显式开启后首次连接会记录主机密钥（TOFU）
 
 # Kafka 客户端 TLS 配置
 kafka:
   insecure_skip_verify: false  # 危险：跳过 broker 证书校验，仅测试环境可设为 true
   ca_file: ""                  # 自签 CA 证书路径（PEM）
+
+# Redis 客户端安全配置
+redis:
+  insecure_skip_verify: false  # 危险：跳过 TLS 证书与主机名校验，仅测试环境可设为 true
+  ca_file: ""                  # 自签 CA 证书路径（PEM）
+  allowed_hosts: []            # 允许连接的主机白名单（精确主机名或 CIDR）；为空不限制
+  allow_dangerous_commands: false  # 是否允许命令控制台执行危险命令，默认 false
+
+# 任务安全配置
+job:
+  shell:
+    enabled: false             # Shell 任务默认关闭，开启后仍需 job.shell.execute 权限
+    allowed_commands: []       # 命令白名单（完整命令精确匹配）；为空表示允许任意命令（不推荐）
+  http:
+    allow_private_networks: false  # 是否允许访问内网/回环/云元数据地址（防 SSRF）
+    allowed_hosts: []              # 主机白名单（精确主机名或 *.example.com）；为空不限制
+    timeout_seconds: 30            # 强制超时（秒）
+    max_response_bytes: 1048576    # 响应体写入日志的最大字节数

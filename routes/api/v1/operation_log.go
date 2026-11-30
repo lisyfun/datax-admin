@@ -11,9 +11,12 @@ import (
 func RegisterOperationLogRoutes(authenticated *gin.RouterGroup) {
 	logController := controllers.NewOperationLogController()
 
+	// 查看权限与删除/清空权限分离：删除类操作仅限管理员，
+	// 避免只读日志权限即可销毁审计记录。
 	logPerm := middleware.RequirePermission("system.logs")
+	deletePerm := middleware.RequireAdmin()
 	authenticated.GET("/operation-logs", logPerm, logController.GetLogList)
-	authenticated.DELETE("/operation-logs/:id", logPerm, logController.DeleteLog)
-	authenticated.POST("/operation-logs/batch-delete", logPerm, logController.BatchDeleteLogs)
-	authenticated.POST("/operation-logs/clear", logPerm, logController.ClearLogs)
+	authenticated.DELETE("/operation-logs/:id", deletePerm, logController.DeleteLog)
+	authenticated.POST("/operation-logs/batch-delete", deletePerm, logController.BatchDeleteLogs)
+	authenticated.POST("/operation-logs/clear", deletePerm, logController.ClearLogs)
 }

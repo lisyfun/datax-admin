@@ -37,6 +37,11 @@ export function getJobList(params: JobListRequest): Promise<AxiosResponse<JobLis
   return request.get('/jobs', { params });
 }
 
+// 获取任务详情（参数是否可见取决于 job.list.params 权限）
+export function getJobDetail(id: number): Promise<AxiosResponse<Job>> {
+  return request.get(`/jobs/detail/${id}`);
+}
+
 // 创建任务
 export function createJob(data: CreateJobRequest): Promise<AxiosResponse<Job>> {
   console.log(data);

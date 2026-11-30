@@ -173,19 +173,31 @@ func (s *PermissionService) GetPermissionTree(req *types.PermissionListRequest) 
 	return &types.PermissionTreeResponse{List: rootPerms}, nil
 }
 
-// GetUserPermissions 获取用户的所有权限
+// GetUserPermissions 获取用户的所有权限。
+// 管理员角色在中间件中已被视为拥有全部权限，这里保持一致，
+// 避免新增权限点后管理员前端菜单/按钮因 role_permissions 数据未同步而消失。
 func (s *PermissionService) GetUserPermissions(userID uint) ([]types.PermissionResponse, error) {
 	var permissions []models.Permission
 
-	err := models.DB.Distinct("permissions.*").
-		Joins("JOIN role_permissions ON role_permissions.permission_id = permissions.id").
-		Joins("JOIN user_roles ON user_roles.role_id = role_permissions.role_id").
-		Where("user_roles.user_id = ? AND permissions.status = 1", userID).
-		Order("permissions.sort").
-		Find(&permissions).Error
-
+	isAdmin, err := isAdminUser(userID)
 	if err != nil {
 		return nil, err
+	}
+	if isAdmin {
+		if err := models.DB.Where("status = 1").Order("sort").Find(&permissions).Error; err != nil {
+			return nil, err
+		}
+	} else {
+		err = models.DB.Distinct("permissions.*").
+			Joins("JOIN role_permissions ON role_permissions.permission_id = permissions.id").
+			Joins("JOIN user_roles ON user_roles.role_id = role_permissions.role_id").
+			Where("user_roles.user_id = ? AND permissions.status = 1", userID).
+			Order("permissions.sort").
+			Find(&permissions).Error
+
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	result := make([]types.PermissionResponse, len(permissions))
@@ -218,13 +230,22 @@ func (s *PermissionService) GetUserMenus(userID uint) (*types.PermissionTreeResp
 
 	// 分两步查询：
 	// 1. 先获取用户有权限的所有菜单（包括隐藏的，用于构建完整的树结构）
+	// 管理员直接返回全部菜单，与后端权限判定保持一致。
 	var allUserPermissions []models.Permission
-	err := models.DB.Distinct("permissions.*").
-		Joins("JOIN role_permissions ON role_permissions.permission_id = permissions.id and role_permissions.deleted_at IS NULL").
-		Joins("JOIN user_roles ON user_roles.role_id = role_permissions.role_id").
-		Where("user_roles.user_id = ? AND permissions.status = 1 AND permissions.type = 'menu'", userID).
-		Order("permissions.sort").
-		Find(&allUserPermissions).Error
+	isAdmin, err := isAdminUser(userID)
+	if err != nil {
+		return nil, err
+	}
+	query := models.DB.Model(&models.Permission{})
+	if isAdmin {
+		query = query.Where("permissions.status = 1 AND permissions.type = 'menu'")
+	} else {
+		query = query.Distinct("permissions.*").
+			Joins("JOIN role_permissions ON role_permissions.permission_id = permissions.id and role_permissions.deleted_at IS NULL").
+			Joins("JOIN user_roles ON user_roles.role_id = role_permissions.role_id").
+			Where("user_roles.user_id = ? AND permissions.status = 1 AND permissions.type = 'menu'", userID)
+	}
+	err = query.Order("permissions.sort").Find(&allUserPermissions).Error
 
 	if err != nil {
 		return nil, err

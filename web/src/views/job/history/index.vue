@@ -28,7 +28,7 @@
             <template #icon><icon-refresh /></template>
             刷新
           </a-button>
-          <a-dropdown>
+          <a-dropdown v-permission="'job.history.delete'">
             <a-button>
               <template #icon><icon-delete /></template>
               清理日志

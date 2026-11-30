@@ -1,6 +1,8 @@
 package controllers
 
 import (
+	"datax-admin/middleware"
+	"datax-admin/models"
 	"datax-admin/services"
 	"datax-admin/types"
 	"net/http"
@@ -9,6 +11,25 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
+
+// jobSafeMessages 任务服务返回的、允许直接展示给用户的业务提示。
+// 其余错误（数据库/SQL/路径等）只写服务端日志。
+var jobSafeMessages = []string{
+	"无效的Cron表达式",
+	"任务正在运行，无法更新",
+	"任务名称不能为空",
+	"任务正在运行，无法删除",
+	"任务已在运行",
+	"任务已禁用",
+	"任务未在运行",
+	"Shell 任务未启用（job.shell.enabled=false）",
+	"shell命令不能为空",
+	"Shell 命令不在允许的白名单中",
+	"HTTP URL不能为空",
+	"DataX任务配置不能为空",
+	"不支持的任务类型",
+	"任务不存在",
+}
 
 // JobController 任务控制器
 type JobController struct {
@@ -22,17 +43,46 @@ func NewJobController() *JobController {
 	}
 }
 
+// requireShellPermission 校验 Shell 任务操作权限。
+// Shell 任务等价于服务器命令执行，必须使用独立权限 job.shell.execute，
+// 不能仅凭普通任务权限（job.list.execute 等）操作。
+func (c *JobController) requireShellPermission(ctx *gin.Context) bool {
+	userID := ctx.GetUint("userID")
+	ok, err := middleware.HasAnyPermission(userID, "job.shell.execute")
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "权限校验失败"})
+		return false
+	}
+	if !ok {
+		ctx.JSON(http.StatusForbidden, gin.H{"error": "无权操作 Shell 任务，需要 job.shell.execute 权限"})
+		return false
+	}
+	return true
+}
+
+// requireShellPermissionIfNeeded 若任务类型为 shell 则校验独立权限。
+func (c *JobController) requireShellPermissionIfNeeded(ctx *gin.Context, jobType models.JobType) bool {
+	if jobType == models.JobTypeShell {
+		return c.requireShellPermission(ctx)
+	}
+	return true
+}
+
 // CreateJob 创建任务
 func (c *JobController) CreateJob(ctx *gin.Context) {
 	var req types.CreateJobRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
+		return
+	}
+
+	if !c.requireShellPermissionIfNeeded(ctx, models.JobType(req.Type)) {
 		return
 	}
 
 	userID := ctx.GetUint("userID")
 	if err := c.jobService.CreateJob(&req, userID); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "任务创建失败", jobSafeMessages...)
 		return
 	}
 
@@ -47,15 +97,26 @@ func (c *JobController) UpdateJob(ctx *gin.Context) {
 		return
 	}
 
+	// 修改已有任务参数属于执行面操作：Shell 任务必须持有 job.shell.execute，
+	// 防止普通任务编辑权限被用来把任意命令塞进 Shell 任务（职责分离）。
+	jobType, err := c.jobService.GetJobType(uint(jobID))
+	if err != nil {
+		ctx.JSON(http.StatusNotFound, gin.H{"error": "任务不存在"})
+		return
+	}
+	if !c.requireShellPermissionIfNeeded(ctx, jobType) {
+		return
+	}
+
 	var req types.UpdateJobRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
 	userID := ctx.GetUint("userID")
 	if err := c.jobService.UpdateJob(uint(jobID), &req, userID); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "任务更新失败", jobSafeMessages...)
 		return
 	}
 
@@ -71,7 +132,7 @@ func (c *JobController) DeleteJob(ctx *gin.Context) {
 	}
 
 	if err := c.jobService.DeleteJob(uint(jobID)); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "任务删除失败", jobSafeMessages...)
 		return
 	}
 
@@ -86,8 +147,17 @@ func (c *JobController) StartJob(ctx *gin.Context) {
 		return
 	}
 
+	jobType, err := c.jobService.GetJobType(uint(jobID))
+	if err != nil {
+		ctx.JSON(http.StatusNotFound, gin.H{"error": "任务不存在"})
+		return
+	}
+	if !c.requireShellPermissionIfNeeded(ctx, jobType) {
+		return
+	}
+
 	if err := c.jobService.StartJob(uint(jobID)); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "任务启动失败", jobSafeMessages...)
 		return
 	}
 
@@ -103,7 +173,7 @@ func (c *JobController) StopJob(ctx *gin.Context) {
 	}
 
 	if err := c.jobService.StopJob(uint(jobID)); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "任务停止失败", jobSafeMessages...)
 		return
 	}
 
@@ -114,30 +184,60 @@ func (c *JobController) StopJob(ctx *gin.Context) {
 func (c *JobController) GetJobList(ctx *gin.Context) {
 	var req types.JobListRequest
 	if err := ctx.ShouldBindQuery(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
-	resp, err := c.jobService.GetJobList(&req)
+	// 任务参数可能包含数据库口令等凭据，只有持有 job.list.params 的用户才能看到明文
+	includeParams, err := middleware.HasAnyPermission(ctx.GetUint("userID"), "job.list.params")
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "权限校验失败"})
+		return
+	}
+
+	resp, err := c.jobService.GetJobList(&req, includeParams)
+	if err != nil {
+		respondError(ctx, http.StatusInternalServerError, "获取任务列表失败", err)
 		return
 	}
 
 	ctx.JSON(http.StatusOK, resp)
 }
 
+// GetJobDetail 获取任务详情
+func (c *JobController) GetJobDetail(ctx *gin.Context) {
+	jobID, err := strconv.ParseUint(ctx.Param("id"), 10, 32)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "无效的任务ID"})
+		return
+	}
+
+	includeParams, err := middleware.HasAnyPermission(ctx.GetUint("userID"), "job.list.params")
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "权限校验失败"})
+		return
+	}
+
+	job, err := c.jobService.GetJobDetail(uint(jobID), includeParams)
+	if err != nil {
+		respondClientError(ctx, http.StatusNotFound, err, "任务不存在", "任务不存在")
+		return
+	}
+
+	ctx.JSON(http.StatusOK, job)
+}
+
 // GetJobHistoryList 获取任务执行历史列表
 func (c *JobController) GetJobHistoryList(ctx *gin.Context) {
 	var req types.JobHistoryListRequest
 	if err := ctx.ShouldBindQuery(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
 	resp, err := c.jobService.GetJobHistoryList(&req)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "获取执行历史失败", err)
 		return
 	}
 
@@ -154,7 +254,7 @@ func (c *JobController) GetJobHistoryDetail(ctx *gin.Context) {
 
 	resp, err := c.jobService.GetJobHistoryDetail(uint(historyID))
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "获取执行历史详情失败", err)
 		return
 	}
 
@@ -169,8 +269,17 @@ func (c *JobController) ExecuteJob(ctx *gin.Context) {
 		return
 	}
 
+	jobType, err := c.jobService.GetJobType(uint(jobID))
+	if err != nil {
+		ctx.JSON(http.StatusNotFound, gin.H{"error": "任务不存在"})
+		return
+	}
+	if !c.requireShellPermissionIfNeeded(ctx, jobType) {
+		return
+	}
+
 	if err := c.jobService.ExecuteJob(uint(jobID)); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondClientError(ctx, http.StatusBadRequest, err, "任务执行失败", jobSafeMessages...)
 		return
 	}
 
@@ -183,7 +292,7 @@ func (c *JobController) CleanJobHistory(ctx *gin.Context) {
 		Days int `json:"days" binding:"required,min=-1"`
 	}
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
@@ -196,7 +305,7 @@ func (c *JobController) CleanJobHistory(ctx *gin.Context) {
 	}
 
 	if err := c.jobService.CleanJobHistory(beforeTime); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "清理任务历史失败", err)
 		return
 	}
 
@@ -209,13 +318,29 @@ func (c *JobController) ExecuteJobs(ctx *gin.Context) {
 		IDs []uint `json:"ids" binding:"required,min=1"`
 	}
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
+		return
+	}
+
+	// 先整体校验，避免批量执行到一半才因 Shell 权限不足失败
+	hasShellJob := false
+	for _, jobID := range req.IDs {
+		jobType, err := c.jobService.GetJobType(jobID)
+		if err != nil {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "任务不存在"})
+			return
+		}
+		if jobType == models.JobTypeShell {
+			hasShellJob = true
+		}
+	}
+	if hasShellJob && !c.requireShellPermission(ctx) {
 		return
 	}
 
 	for _, jobID := range req.IDs {
 		if err := c.jobService.ExecuteJob(jobID); err != nil {
-			ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			respondClientError(ctx, http.StatusBadRequest, err, "任务执行失败", jobSafeMessages...)
 			return
 		}
 	}

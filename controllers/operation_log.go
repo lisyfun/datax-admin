@@ -25,13 +25,13 @@ func NewOperationLogController() *OperationLogController {
 func (c *OperationLogController) GetLogList(ctx *gin.Context) {
 	var req types.OperationLogListRequest
 	if err := ctx.ShouldBindQuery(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
 	resp, err := c.logService.GetLogList(&req)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "操作日志处理失败", err)
 		return
 	}
 
@@ -64,7 +64,7 @@ func (c *OperationLogController) DeleteLog(ctx *gin.Context) {
 	)
 
 	if err := c.logService.DeleteLog(uint(id)); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "操作日志处理失败", err)
 		return
 	}
 
@@ -75,7 +75,7 @@ func (c *OperationLogController) DeleteLog(ctx *gin.Context) {
 func (c *OperationLogController) BatchDeleteLogs(ctx *gin.Context) {
 	var req types.BatchDeleteLogsRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
@@ -96,7 +96,7 @@ func (c *OperationLogController) BatchDeleteLogs(ctx *gin.Context) {
 	)
 
 	if err := c.logService.BatchDeleteLogs(req.IDs); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "操作日志处理失败", err)
 		return
 	}
 
@@ -107,7 +107,7 @@ func (c *OperationLogController) BatchDeleteLogs(ctx *gin.Context) {
 func (c *OperationLogController) ClearLogs(ctx *gin.Context) {
 	var req types.ClearLogsRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondBindError(ctx, err)
 		return
 	}
 
@@ -128,7 +128,7 @@ func (c *OperationLogController) ClearLogs(ctx *gin.Context) {
 	)
 
 	if err := c.logService.ClearLogs(req.BeforeDays); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondError(ctx, http.StatusInternalServerError, "操作日志处理失败", err)
 		return
 	}
 

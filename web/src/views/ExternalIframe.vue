@@ -1,42 +1,39 @@
 <template>
   <div class="external-iframe-container">
-    <div class="iframe-wrapper">
+    <div v-if="!allowed" class="iframe-error">
+      <h3>无法嵌入该页面</h3>
+      <p>该地址不在允许嵌入的白名单中，请联系管理员配置 VITE_IFRAME_ALLOWED_ORIGINS。</p>
+    </div>
+    <div v-else class="iframe-wrapper">
       <iframe
         :key="$route.fullPath"
         :src="url"
         class="external-iframe"
+        referrerpolicy="no-referrer"
+        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"
       ></iframe>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed} from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { computed } from 'vue';
+import { useRoute } from 'vue-router';
+import { isAllowedIframeUrl } from '@/utils/iframe';
 
 const route = useRoute();
-const router = useRouter();
-/* 1️⃣ 用计算属性，每次点击都会带新的 _t，使 iframe 重新加载 */
+
+// 只允许白名单内的来源被嵌入，防止任意站点在受信管理界面中加载。
+const rawUrl = computed(() => (route.query.url as string) || '');
+const allowed = computed(() => isAllowedIframeUrl(rawUrl.value));
+
+/* 每次点击都会带新的 _t，使 iframe 重新加载 */
 const url = computed(() => {
-  const raw = route.query.url as string;
-  if (!raw) return '';
-  const u = new URL(raw);          // 避免污染原始 url
-  u.searchParams.set('_t', route.query._t as string || Date.now().toString());
+  if (!allowed.value) return '';
+  const u = new URL(rawUrl.value);
+  u.searchParams.set('_t', (route.query._t as string) || Date.now().toString());
   return u.toString();
 });
-
-/* 2️⃣ 重试：改一次 query 里的 _t 即可 */
-const retry = () => {
-  router.replace({
-    name: route.name!,
-    query: { ...route.query, _t: Date.now() }
-  });
-};
-
-const goBack = () => {
-  router.go(-1);
-};
-
 </script>
 
 <style scoped>
@@ -91,7 +88,9 @@ const goBack = () => {
 
 .iframe-error {
   width: 100%;
-  max-width: 400px;
+  max-width: 480px;
+  padding: 24px;
+  color: var(--color-text-2);
 }
 
 /* 响应式设计 */

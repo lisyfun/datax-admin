@@ -509,7 +509,7 @@
 
           <!-- 加载更多指示器 -->
           <div v-if="loadingMore" class="loading-more">
-            <a-spin size="small" />
+            <a-spin :size="16" />
             <span style="margin-left: 8px;">加载更多文件...</span>
           </div>
 

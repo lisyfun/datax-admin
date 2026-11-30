@@ -7,6 +7,8 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 
 	"gorm.io/gorm"
@@ -215,6 +217,13 @@ func createDefaultPermissions(tx *gorm.DB) error {
 		{ID: 56, Name: "终端上传", Code: "terminal.list.upload", Type: "button", ParentID: uintPtr(7), Path: "", Component: "", Icon: "", Sort: 0, Status: 1, Hidden: 0, Cache: 0},
 		{ID: 57, Name: "终端下载", Code: "terminal.list.download", Type: "button", ParentID: uintPtr(7), Path: "", Component: "", Icon: "", Sort: 0, Status: 1, Hidden: 0, Cache: 0},
 
+		// 安全加固新增权限
+		{ID: 58, Name: "Shell 任务执行", Code: "job.shell.execute", Type: "button", ParentID: uintPtr(4), Path: "", Component: "", Icon: "", Sort: 0, Status: 1, Hidden: 0, Cache: 0},
+		{ID: 59, Name: "查看任务参数", Code: "job.list.params", Type: "button", ParentID: uintPtr(4), Path: "", Component: "", Icon: "", Sort: 0, Status: 1, Hidden: 0, Cache: 0},
+		{ID: 60, Name: "历史清理", Code: "job.history.delete", Type: "button", ParentID: uintPtr(5), Path: "", Component: "", Icon: "", Sort: 0, Status: 1, Hidden: 0, Cache: 0},
+		{ID: 61, Name: "操作日志删除", Code: "system.logs.delete", Type: "button", ParentID: uintPtr(51), Path: "", Component: "", Icon: "", Sort: 0, Status: 1, Hidden: 0, Cache: 0},
+		{ID: 62, Name: "Kafka 消息查询", Code: "tools.kafka.message.query", Type: "button", ParentID: uintPtr(15), Path: "", Component: "", Icon: "", Sort: 0, Status: 1, Hidden: 0, Cache: 0},
+
 		// Redis 管理
 		{ID: 1008, Name: "Redis 管理", Code: "tools.redis", Type: "menu", ParentID: uintPtr(9), Path: "redis", Component: "views/tools/redis/index.vue", Icon: "icon-database", Sort: 2, Status: 1, Hidden: 0, Cache: 0},
 		{ID: 1009, Name: "Redis 查询", Code: "tools.redis.query", Type: "button", ParentID: uintPtr(1008), Path: "", Component: "", Icon: "", Sort: 0, Status: 1, Hidden: 0, Cache: 0},
@@ -266,11 +275,11 @@ func assignRolePermissions(tx *gorm.DB) error {
 		return err
 	}
 
-	// 为管理员分配所有权限（ID 1-57）
+	// 为管理员分配所有权限（ID 1-62 及 Redis 相关权限）
 	adminPermissionIDs := []uint{
 		1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
 		22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
-		41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 56, 57,
+		41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 56, 57, 58, 59, 60, 61, 62,
 		1008, 1009, 1010, 1011, 1012, 1013,
 	}
 
@@ -280,21 +289,16 @@ func assignRolePermissions(tx *gorm.DB) error {
 		}
 	}
 
-	// 为普通用户分配基本权限（根据SQL文件中的最新配置）
+	// 为普通用户分配最小基本权限（根据SQL文件中的最新配置）
+	// 注意：不再授予终端上传/下载、Redis/Kafka 读取等敏感权限，
+	// 任务参数（可能含凭据）需要独立的 job.list.params 权限。
 	userPermissionIDs := []uint{
-		2,    // 数据面板
-		3,    // 任务管理
-		9,    // 工具管理
-		1008, // Redis 管理
-		4,    // 任务列表
-		10,   // Json格式化
-		11,   // 加解密工具
-		12,   // 消息管理
-		13,   // 集群管理
-		14,   // 主题管理
-		15,   // 消息列表
-		56,   // 终端上传
-		57,   // 终端下载
+		2,  // 数据面板
+		3,  // 任务管理
+		4,  // 任务列表
+		9,  // 工具管理
+		10, // Json格式化
+		11, // 加解密工具
 	}
 
 	for _, permissionID := range userPermissionIDs {
@@ -385,11 +389,45 @@ func createDefaultAdmin(tx *gorm.DB) error {
 	}
 
 	if generated {
-		logger.Info("默认管理员已创建 - 用户名: admin, 初始密码: %s （请登录后立即修改）", defaultPassword)
+		// 随机初始口令绝不能进入 stdout / logs/app.log：
+		// 写入仅当前用户可读（0600）的文件，由运维在首次登录后删除。
+		passwordFile := config.GlobalConfig.Init.EffectivePasswordFile()
+		if err := writeInitialPasswordFile(passwordFile, defaultPassword); err != nil {
+			return fmt.Errorf("写入初始管理员口令文件失败: %w", err)
+		}
+		logger.Info("默认管理员已创建 - 用户名: admin，初始密码已写入 %s（权限 0600，请登录后立即修改并删除该文件）", passwordFile)
 	} else {
 		logger.Info("默认管理员用户创建完成 - 用户名: admin, 密码来自 init.default_password 配置")
 	}
 	return nil
+}
+
+// writeInitialPasswordFile 将初始管理员口令写入仅属主可读的文件（0600）。
+func writeInitialPasswordFile(path, password string) error {
+	dir := filepath.Dir(path)
+	if dir != "" && dir != "." {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			return err
+		}
+	}
+	content := fmt.Sprintf(`# datax-admin 初始管理员口令
+# 用户名: admin
+# 密码: %s
+# 请在首次登录后立即修改密码，并删除本文件。
+`, password)
+	// O_TRUNC 覆盖旧文件；显式 chmod，避免受 umask 或旧文件权限影响。
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.WriteString(content); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0600)
 }
 
 // clearExistingData 清空现有数据
