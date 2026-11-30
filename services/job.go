@@ -27,6 +27,10 @@ type JobService struct {
 	running map[uint]context.CancelFunc
 }
 
+// ErrShellJobDisabled 表示 Shell 任务在当前配置下被禁用。
+// 同步校验（ExecuteJob/StartJob）与异步执行共用同一文案，便于控制器映射为 4xx。
+var ErrShellJobDisabled = errors.New("Shell 任务未启用（job.shell.enabled=false）")
+
 var (
 	jobServiceInstance *JobService
 	jobServiceOnce     sync.Once
@@ -219,8 +223,10 @@ func (s *JobService) StartJob(jobID uint) error {
 		return errors.New("任务已在运行")
 	}
 
-	if job.Status == models.JobStatusDisabled {
-		return errors.New("任务已禁用")
+	// 同步校验任务是否允许执行（含 Shell 任务未启用），
+	// 避免先返回“启动成功”再由异步执行拒绝。
+	if err := s.validateExecutable(&job); err != nil {
+		return err
 	}
 
 	// 创建任务副本，避免闭包引用问题
@@ -657,6 +663,44 @@ func mapToStruct(in any, out any) error {
 	return json.Unmarshal(bytes, out)
 }
 
+// validateExecutable 校验任务在当前配置下是否允许执行。
+// 必须在返回成功响应前同步调用：拒绝原因不能等到异步执行阶段才产生，
+// 否则接口会返回 200 而实际未执行。
+func (s *JobService) validateExecutable(job *models.Job) error {
+	if job.Status == models.JobStatusDisabled {
+		return errors.New("任务已禁用")
+	}
+	if job.Type == models.JobTypeShell && !config.GlobalConfig.Job.Shell.Enabled {
+		return ErrShellJobDisabled
+	}
+	return nil
+}
+
+// JobExecutableCheck 批量执行前的单个任务校验结果。
+type JobExecutableCheck struct {
+	ID     uint
+	Type   models.JobType
+	Reason string // 非空表示拒绝执行的原因
+}
+
+// CheckJobsExecutable 批量执行前的同步校验。
+// 一次性返回所有任务的类型与拒绝原因，避免部分任务已执行后才报错。
+func (s *JobService) CheckJobsExecutable(jobIDs []uint) ([]JobExecutableCheck, error) {
+	checks := make([]JobExecutableCheck, 0, len(jobIDs))
+	for _, jobID := range jobIDs {
+		var job models.Job
+		if err := models.DB.Select("id", "type", "status").First(&job, jobID).Error; err != nil {
+			return nil, err
+		}
+		check := JobExecutableCheck{ID: job.ID, Type: job.Type}
+		if err := s.validateExecutable(&job); err != nil {
+			check.Reason = err.Error()
+		}
+		checks = append(checks, check)
+	}
+	return checks, nil
+}
+
 // ExecuteJob 手动执行任务
 func (s *JobService) ExecuteJob(jobID uint) error {
 	var job models.Job
@@ -664,9 +708,9 @@ func (s *JobService) ExecuteJob(jobID uint) error {
 		return err
 	}
 
-	// 检查任务状态
-	if job.Status == models.JobStatusDisabled {
-		return errors.New("任务已禁用")
+	// 同步校验任务状态与 Shell 开关，拒绝时直接返回错误（不再产生虚假的成功历史）
+	if err := s.validateExecutable(&job); err != nil {
+		return err
 	}
 
 	// 异步执行任务
