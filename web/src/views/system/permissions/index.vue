@@ -150,7 +150,7 @@
           </template>
           <template v-if="formData.is_external === 1">
             <a-form-item field="external_url" label="外部链接地址" required>
-              <a-input v-model="formData.external_url" placeholder="请输入外部链接地址，如：https://github.com" />
+              <a-input v-model="formData.external_url" :placeholder="externalUrlPlaceholder" />
             </a-form-item>
             <a-form-item field="open_type" label="打开方式">
               <a-radio-group v-model="formData.open_type">
@@ -225,6 +225,9 @@ const formData = reactive({
   external_url: '',
   open_type: 1,
 });
+
+// 通过表达式绑定，避免 URL 中的 "//" 出现在模板静态属性里（vue-tsc 会把其中的 // 当作注释转义，破坏类型检查）
+const externalUrlPlaceholder = '请输入外部链接地址，如：https://github.com';
 
 const formRules: Record<string, FieldRule[]> = {
   name: [

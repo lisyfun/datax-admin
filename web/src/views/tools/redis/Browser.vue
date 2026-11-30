@@ -88,6 +88,7 @@
 <script setup lang="ts">
 import { ref, watch, reactive, computed } from 'vue'
 import { Message } from '@arco-design/web-vue'
+import type { TableData } from '@arco-design/web-vue'
 import { IconSearch, IconSettings, IconDownload, IconEye, IconEdit, IconCopy, IconSwap } from '@arco-design/web-vue/es/icon'
 import KeyDetail from './KeyDetail.vue'
 import ConnectionDrawer from './ConnectionDrawer.vue'
@@ -124,7 +125,7 @@ const copyReplace = ref(false)
 const moveDb = ref<number>(0)
 
 function openDetail(k: string) { currentKey.value = k; detailVisible.value = true }
-const onRowClick = (record: { key: string; type: string }) => { openDetail(record.key) }
+const onRowClick = (record: TableData) => { openDetail(String(record.key)) }
 function openConnDrawer() { connDrawerVisible.value = true }
 function toggleCli(){ cliMode.value = !cliMode.value }
 
@@ -205,7 +206,7 @@ async function doMove(){ if (!connId.value) return; await moveKey({ conn_id: con
 async function doExport(){ if (!connId.value) return; const { data } = await exportKeys({ conn_id: connId.value, db: db.value, pattern: pattern.value, count: 200 }); const blob = new Blob([JSON.stringify(data.items || [], null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'redis-export.json'; a.click(); URL.revokeObjectURL(a.href); }
 
 const onConnChange = () => { db.value = 0 }
-const onDbChange = async (v: number) => { if (!connId.value) return; await selectDb(connId.value, v); await loadKeys(false) }
+const onDbChange = async (v: unknown) => { if (!connId.value || typeof v !== 'number') return; await selectDb(connId.value, v); await loadKeys(false) }
 
 watch(() => store.currentConnId, async (id) => { connId.value = id; if (connId.value) { pattern.value = '*'; await loadKeys(false) } })
 fetchConnections()
