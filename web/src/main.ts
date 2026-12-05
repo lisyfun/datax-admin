@@ -1,21 +1,21 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import ArcoVue from '@arco-design/web-vue'
-import ArcoVueIcon from '@arco-design/web-vue/es/icon'
 import router from './router'
 import App from './App.vue'
 import permissionDirective from './directives/permission'
+import { initTheme } from './lib/theme'
 
-import '@arco-design/web-vue/dist/arco.css'
+import 'vue-sonner/style.css'
 import './styles/index.css'
 import 'default-passive-events'
+
+// 尽早应用主题，避免首屏闪烁
+initTheme()
 
 const app = createApp(App)
 
 app.use(createPinia())
 app.use(router)
-app.use(ArcoVue)
-app.use(ArcoVueIcon)
 app.use(permissionDirective)
 
 app.mount('#app')

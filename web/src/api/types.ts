@@ -1,10 +1,13 @@
 export type JobType = 'shell' | 'http' | 'datax';
 export type JobStatus = 0 | 1 | 2; // 0:停止 1:运行中 2:禁用
+export type ShellInterpreter = 'bash' | 'sh' | 'python3';
 
 export interface JobShellParams {
   command: string;
   work_dir: string;
   environment: Record<string, string>;
+  interpreter?: ShellInterpreter;
+  strict_mode?: boolean;
 }
 
 export interface JobHTTPParams {

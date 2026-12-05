@@ -1,254 +1,582 @@
 <template>
-  <a-modal
-    v-model:visible="modelVisible"
-    :title="isEdit ? '编辑任务' : '新建任务'"
-    @ok="handleSubmit"
-    @cancel="handleCancel"
-  >
-    <a-form ref="formRef" :model="form" :rules="rules">
-      <a-form-item field="name" label="任务名称" :rules="[{ required: true, message: '请输入任务名称' }]">
-        <a-input v-model="form.name" placeholder="请输入任务名称" />
-      </a-form-item>
-      <a-form-item field="type" label="任务类型" :rules="[{ required: true, message: '请选择任务类型' }]">
-        <a-radio-group v-model="form.type">
-          <a-radio value="shell">Shell脚本</a-radio>
-          <a-radio value="http">HTTP请求</a-radio>
-          <a-radio value="datax">DataX任务</a-radio>
-        </a-radio-group>
-      </a-form-item>
-      <template v-if="form.type === 'http'">
-        <a-form-item field="url" label="请求URL" :rules="[{ required: true, message: '请输入请求URL' }, { type: 'url', message: '请输入有效的URL' }]">
-          <a-input v-model="form.url" placeholder="请输入请求URL" allow-clear />
-        </a-form-item>
-        <a-form-item field="method" label="请求方法" :rules="[{ required: true, message: '请选择请求方法' }]">
-          <a-select v-model="form.method" placeholder="请选择请求方法">
-            <a-option value="GET">GET</a-option>
-            <a-option value="POST">POST</a-option>
-            <a-option value="PUT">PUT</a-option>
-            <a-option value="DELETE">DELETE</a-option>
-            <a-option value="PATCH">PATCH</a-option>
-            <a-option value="HEAD">HEAD</a-option>
-          </a-select>
-        </a-form-item>
-        <a-form-item field="headers" label="请求头">
-          <a-textarea
-            v-model="form.headers"
-            placeholder="请输入请求头(JSON格式)"
-            :auto-size="{ minRows: 2, maxRows: 4 }"
-          />
-        </a-form-item>
-        <a-form-item field="body" label="请求体">
-          <a-textarea
-            v-model="form.body"
-            placeholder="请输入请求体"
-            :auto-size="{ minRows: 3, maxRows: 5 }"
-          />
-        </a-form-item>
-        <a-form-item field="success_codes" label="成功状态码">
-          <a-input
-            v-model="form.success_codes"
-            placeholder="请输入成功状态码，多个用逗号分隔，如：200,201,204"
-          />
-        </a-form-item>
-      </template>
+  <Dialog v-model:open="modelVisible">
+    <DialogContent class="flex max-h-[86dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+      <DialogHeader class="shrink-0 border-b border-border/70 px-6 py-4 pr-12">
+        <DialogTitle>{{ isEdit ? '编辑任务' : '新建任务' }}</DialogTitle>
+        <DialogDescription>
+          配置任务基本信息、执行参数与 Cron 调度策略
+        </DialogDescription>
+      </DialogHeader>
 
-      <template v-if="form.type === 'shell'">
-        <a-form-item
-          field="command"
-          label="执行命令"
-          :rules="[{ required: true, message: '请输入执行命令' }]"
-        >
-          <a-textarea
-            v-model="form.command"
-            placeholder="请输入要执行的命令"
-          />
-        </a-form-item>
-        <a-form-item field="working_dir" label="工作目录">
-          <a-input v-model="form.working_dir" placeholder="请输入工作目录，默认为当前目录" />
-        </a-form-item>
-      </template>
-
-      <template v-if="form.type === 'datax'">
-        <a-form-item label="任务参数">
-          <div class="datax-params">
-            <div v-for="(param, index) in form.datax_params.parameters" :key="index" class="parameter-item">
-              <a-space :size="8" fill>
-                <a-input
-                  v-model="param.key"
-                  placeholder="参数名"
-                  allow-clear
-                />
-                <a-input
-                  v-model="param.value"
-                  placeholder="参数值"
-                  allow-clear
-                />
-                <a-button
-                  type="text"
-                  status="danger"
-                  @click="removeParameter(index)"
-                >
-                  <template #icon><icon-delete /></template>
-                </a-button>
-              </a-space>
-            </div>
-            <div class="parameter-add">
-              <a-button type="dashed" long @click="addParameter">
-                <template #icon><icon-plus /></template>
-                添加参数
-              </a-button>
-            </div>
+      <div class="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-5">
+        <!-- 基本信息 -->
+        <section class="space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              基本信息
+            </h3>
           </div>
-        </a-form-item>
 
-        <a-form-item
-          label="任务内容"
-          field="datax_params.job_content"
-          :rules="[{
-            required: true,
-            validator: (value: string) => {
-              try {
-                const content = JSON.parse(value || '{}');
-                const reader = content.job?.content?.[0]?.reader;
-                const writer = content.job?.content?.[0]?.writer;
-                if (!reader || !writer) {
-                  return false;
-                }
-                return true;
-              } catch {
-                return false;
-              }
-            },
-            message: '请配置DataX任务的Reader和Writer'
-          }]"
-        >
-          <div class="datax-buttons">
-            <a-space>
-              <a-button type="primary" @click="handleConfigReader">
-                <template #icon><icon-edit /></template>
-                Reader配置
-              </a-button>
-              <a-button type="primary" @click="handleConfigWriter">
-                <template #icon><icon-edit /></template>
-                Writer配置
-              </a-button>
-              <a-button type="primary" @click="handleJsonUpload">
-                <template #icon><icon-file /></template>
-                JSON解析
-              </a-button>
-            </a-space>
+          <div class="space-y-2">
+            <Label for="job-name">任务名称 <span class="text-destructive">*</span></Label>
+            <Input
+              id="job-name"
+              v-model="form.name"
+              placeholder="例如：每日订单表同步"
+              :aria-invalid="!!errors.name"
+              :class="errors.name ? 'border-destructive' : ''"
+            />
+            <p v-if="errors.name" class="text-xs text-destructive">{{ errors.name }}</p>
           </div>
-        </a-form-item>
 
-        <!-- JSON输入模态框 -->
-        <a-modal
-          v-model:visible="showJsonModal"
-          title="JSON解析"
-          @ok="handleParseJson"
-          @cancel="handleJsonModalCancel"
-          :width="800"
-          :ok-button-props="{ disabled: !jsonInputText.trim() }"
-        >
-          <a-textarea
-            v-model="jsonInputText"
-            placeholder="请粘贴JSON内容"
-            :auto-size="{ minRows: 10, maxRows: 20 }"
-          />
-        </a-modal>
+          <div class="space-y-2">
+            <Label>任务类型 <span class="text-destructive">*</span></Label>
+            <RadioGroup
+              :model-value="form.type"
+              class="grid gap-2.5 sm:grid-cols-3"
+              @update:model-value="setFormType"
+            >
+              <label
+                for="job-type-shell"
+                class="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition-colors"
+                :class="
+                  form.type === 'shell'
+                    ? 'border-primary bg-primary/5 ring-1 ring-primary/20'
+                    : 'border-border/80 hover:bg-muted/40'
+                "
+              >
+                <RadioGroupItem id="job-type-shell" value="shell" class="mt-0.5" />
+                <div class="min-w-0 space-y-0.5">
+                  <div class="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                    <Terminal class="size-3.5 text-info" />
+                    Shell脚本
+                  </div>
+                  <p class="text-xs text-muted-foreground">执行本机命令行脚本</p>
+                </div>
+              </label>
 
-        <!-- Reader配置弹窗 -->
-        <a-modal
-          v-model:visible="showReaderModal"
-          title="Reader配置"
-          @ok="handleReaderModalOk"
-          @cancel="handleReaderModalCancel"
-          :width="600"
-        >
-          <ReaderForm
-            v-if="currentReader"
-            v-model="currentReader"
-            @update:model-value="handleReaderUpdate"
-          />
-        </a-modal>
+              <label
+                for="job-type-http"
+                class="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition-colors"
+                :class="
+                  form.type === 'http'
+                    ? 'border-primary bg-primary/5 ring-1 ring-primary/20'
+                    : 'border-border/80 hover:bg-muted/40'
+                "
+              >
+                <RadioGroupItem id="job-type-http" value="http" class="mt-0.5" />
+                <div class="min-w-0 space-y-0.5">
+                  <div class="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                    <Globe class="size-3.5 text-success" />
+                    HTTP请求
+                  </div>
+                  <p class="text-xs text-muted-foreground">定时触发 HTTP 接口</p>
+                </div>
+              </label>
 
-        <!-- Writer配置弹窗 -->
-        <a-modal
-          v-model:visible="showWriterModal"
-          title="Writer配置"
-          @ok="handleWriterModalOk"
-          @cancel="handleWriterModalCancel"
-          :width="600"
-        >
-          <WriterForm
-            v-if="currentWriter"
-            v-model="currentWriter"
-            @update:model-value="handleWriterUpdate"
-          />
-        </a-modal>
-      </template>
+              <label
+                for="job-type-datax"
+                class="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition-colors"
+                :class="
+                  form.type === 'datax'
+                    ? 'border-primary bg-primary/5 ring-1 ring-primary/20'
+                    : 'border-border/80 hover:bg-muted/40'
+                "
+              >
+                <RadioGroupItem id="job-type-datax" value="datax" class="mt-0.5" />
+                <div class="min-w-0 space-y-0.5">
+                  <div class="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                    <Database class="size-3.5 text-primary" />
+                    DataX任务
+                  </div>
+                  <p class="text-xs text-muted-foreground">异构数据源离线同步</p>
+                </div>
+              </label>
+            </RadioGroup>
+            <p v-if="errors.type" class="text-xs text-destructive">{{ errors.type }}</p>
+          </div>
 
-      <a-form-item field="description" label="任务描述">
-        <a-textarea v-model="form.description" placeholder="请输入任务描述" />
-      </a-form-item>
-      <a-form-item field="cron_expr" label="Cron 表达式" :rules="[{ required: true, message: '请输入 Cron 表达式' }]">
-        <a-input v-model="form.cron_expr" placeholder="请输入 Cron 表达式">
-          <template #append>
-            <a-button @click="showCronGenerator">
-              <template #icon><icon-edit /></template>
-              生成表达式
-            </a-button>
+          <div class="space-y-2">
+            <Label for="job-description">任务描述</Label>
+            <Textarea
+              id="job-description"
+              v-model="form.description"
+              placeholder="简要说明任务用途或业务归属（可选）"
+              :rows="2"
+            />
+          </div>
+        </section>
+
+        <!-- 执行配置 -->
+        <section class="space-y-4 border-t border-border/70 pt-5">
+          <h3 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+            {{
+              form.type === 'shell'
+                ? 'Shell 执行配置'
+                : form.type === 'http'
+                  ? 'HTTP 请求配置'
+                  : 'DataX 同步配置'
+            }}
+          </h3>
+
+          <template v-if="form.type === 'http'">
+            <div class="grid gap-3 sm:grid-cols-[136px_1fr]">
+              <div class="space-y-2">
+                <Label>请求方法 <span class="text-destructive">*</span></Label>
+                <Select :model-value="form.method" @update:model-value="setFormMethod">
+                  <SelectTrigger
+                    class="w-full font-mono text-xs"
+                    :class="errors.method ? 'border-destructive' : ''"
+                  >
+                    <SelectValue placeholder="方法" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="GET">GET</SelectItem>
+                    <SelectItem value="POST">POST</SelectItem>
+                    <SelectItem value="PUT">PUT</SelectItem>
+                    <SelectItem value="DELETE">DELETE</SelectItem>
+                    <SelectItem value="PATCH">PATCH</SelectItem>
+                    <SelectItem value="HEAD">HEAD</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p v-if="errors.method" class="text-xs text-destructive">{{ errors.method }}</p>
+              </div>
+
+              <div class="space-y-2">
+                <Label for="job-url">请求 URL <span class="text-destructive">*</span></Label>
+                <Input
+                  id="job-url"
+                  v-model="form.url"
+                  placeholder="https://api.example.com/v1/trigger"
+                  class="font-mono text-xs"
+                  :aria-invalid="!!errors.url"
+                  :class="errors.url ? 'border-destructive' : ''"
+                />
+                <p v-if="errors.url" class="text-xs text-destructive">{{ errors.url }}</p>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <Label for="job-success-codes">成功状态码</Label>
+              <Input
+                id="job-success-codes"
+                v-model="form.success_codes"
+                placeholder="多个状态码用逗号分隔，例如：200,201,204"
+                class="font-mono text-xs tabular-nums"
+              />
+            </div>
+
+            <div class="grid gap-4 sm:grid-cols-2">
+              <div class="space-y-2">
+                <Label for="job-headers">请求头 (JSON)</Label>
+                <Textarea
+                  id="job-headers"
+                  v-model="form.headers"
+                  placeholder='{"Content-Type": "application/json"}'
+                  :rows="3"
+                  class="font-mono text-xs"
+                />
+              </div>
+
+              <div class="space-y-2">
+                <Label for="job-body">请求体</Label>
+                <Textarea
+                  id="job-body"
+                  v-model="form.body"
+                  placeholder="请输入请求体内容"
+                  :rows="3"
+                  class="font-mono text-xs"
+                />
+              </div>
+            </div>
           </template>
-        </a-input>
-      </a-form-item>
-      <a-form-item field="timeout" label="超时时间(秒)">
-        <a-input-number
-          v-model="form.timeout"
-          placeholder="请输入超时时间"
-          :min="0"
-          :max="86400"
-          :step="1"
-        />
-      </a-form-item>
-      <a-form-item field="retry_count" label="重试次数">
-        <a-input-number
-          v-model="form.retry_count"
-          placeholder="请输入重试次数"
-          :min="0"
-          :max="10"
-          :step="1"
-        />
-      </a-form-item>
-      <a-form-item field="retry_delay" label="重试间隔(秒)">
-        <a-input-number
-          v-model="form.retry_delay"
-          placeholder="请输入重试间隔"
-          :min="1"
-          :max="3600"
-          :step="1"
-        />
-      </a-form-item>
-    </a-form>
 
-    <!-- Cron表达式生成器组件 -->
-    <cron-generator
-      v-model:visible="showCronModal"
-      v-model:expression="form.cron_expr"
-    />
-  </a-modal>
+          <template v-if="form.type === 'shell'">
+            <div class="grid gap-4 sm:grid-cols-[180px_1fr]">
+              <div class="space-y-2">
+                <Label>解释器</Label>
+                <Select :model-value="form.interpreter" @update:model-value="setFormInterpreter">
+                  <SelectTrigger class="w-full font-mono text-xs">
+                    <SelectValue placeholder="选择解释器" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="bash">Bash</SelectItem>
+                    <SelectItem value="sh">Sh</SelectItem>
+                    <SelectItem value="python3">Python 3</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div class="space-y-2">
+                <Label for="job-working-dir">工作目录</Label>
+                <Input
+                  id="job-working-dir"
+                  v-model="form.working_dir"
+                  placeholder="留空默认使用服务当前目录，例如：/opt/scripts"
+                  class="font-mono text-xs"
+                />
+              </div>
+            </div>
+
+            <div
+              v-if="form.interpreter !== 'python3'"
+              class="flex items-center justify-between gap-4 rounded-lg border border-border/80 bg-surface-subtle px-3.5 py-2.5"
+            >
+              <div class="space-y-0.5">
+                <Label for="job-strict-mode" class="text-xs font-medium text-foreground">
+                  遇错即停 (<code class="font-mono">set -euo pipefail</code>)
+                </Label>
+                <p class="text-xs text-muted-foreground">
+                  命令返回非零状态码、引用未定义变量或管道出错时立即终止脚本
+                </p>
+              </div>
+              <Switch id="job-strict-mode" v-model="form.strict_mode" />
+            </div>
+
+            <div class="space-y-2">
+              <Label for="job-command">执行命令 <span class="text-destructive">*</span></Label>
+              <Textarea
+                id="job-command"
+                v-model="form.command"
+                :placeholder="
+                  form.interpreter === 'python3'
+                    ? '请输入要执行的 Python 3 脚本内容'
+                    : '请输入要执行的 Shell 命令或脚本'
+                "
+                :rows="5"
+                class="font-mono text-xs leading-relaxed"
+                :aria-invalid="!!errors.command"
+                :class="errors.command ? 'border-destructive' : ''"
+              />
+              <p v-if="errors.command" class="text-xs text-destructive">{{ errors.command }}</p>
+            </div>
+
+            <div
+              v-if="shellRiskWarnings.length > 0"
+              role="alert"
+              class="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-xs"
+            >
+              <ShieldAlert class="mt-0.5 size-4 shrink-0 text-destructive" />
+              <div class="min-w-0 space-y-1">
+                <p class="font-medium text-destructive">
+                  检测到高危命令风险，服务端安全策略将拦截保存与执行
+                </p>
+                <p class="text-muted-foreground">
+                  命中规则：{{ shellRiskWarnings.join('、') }}
+                </p>
+              </div>
+            </div>
+
+            <div
+              v-if="submitError"
+              role="alert"
+              class="flex items-start gap-2 rounded-lg border border-destructive/35 bg-destructive/5 px-3.5 py-2.5 text-xs text-destructive"
+            >
+              <ShieldAlert class="mt-0.5 size-4 shrink-0" />
+              <span>{{ submitError }}</span>
+            </div>
+          </template>
+
+          <template v-if="form.type === 'datax'">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <Label>任务参数</Label>
+                <span class="text-xs text-muted-foreground">
+                  通过 <code class="code-inline">-Dkey=value</code> 传递变量
+                </span>
+              </div>
+              <div class="space-y-2">
+                <div
+                  v-for="(param, index) in form.datax_params.parameters"
+                  :key="index"
+                  class="flex items-center gap-2"
+                >
+                  <Input
+                    v-model="param.key"
+                    placeholder="参数名"
+                    class="flex-1 font-mono text-xs"
+                  />
+                  <Input
+                    v-model="param.value"
+                    placeholder="参数值"
+                    class="flex-1 font-mono text-xs"
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    class="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    @click="removeParameter(index)"
+                  >
+                    <Trash2 class="size-3.5" />
+                  </Button>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  class="w-full border-dashed"
+                  @click="addParameter"
+                >
+                  <Plus class="size-3.5" />
+                  添加参数
+                </Button>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <Label>任务内容 <span class="text-destructive">*</span></Label>
+              <div
+                class="space-y-3 rounded-lg border bg-surface-subtle p-4"
+                :class="errors.job_content ? 'border-destructive' : 'border-border/80'"
+              >
+                <!-- 数据流向预览 -->
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <Badge
+                      :variant="dataxSummary.readerName ? 'info' : 'neutral'"
+                      class="font-mono"
+                    >
+                      Reader: {{ dataxSummary.readerName || '未配置' }}
+                    </Badge>
+                    <ArrowRight class="size-3.5 text-muted-foreground" />
+                    <Badge
+                      :variant="dataxSummary.writerName ? 'success' : 'neutral'"
+                      class="font-mono"
+                    >
+                      Writer: {{ dataxSummary.writerName || '未配置' }}
+                    </Badge>
+                  </div>
+                  <span
+                    v-if="dataxSummary.readerTable || dataxSummary.writerTable"
+                    class="font-mono text-[11px] text-muted-foreground"
+                  >
+                    {{ dataxSummary.readerTable || '?' }} → {{ dataxSummary.writerTable || '?' }}
+                  </span>
+                </div>
+
+                <div class="grid gap-2 sm:grid-cols-3">
+                  <Button type="button" variant="outline" @click="handleConfigReader">
+                    <Pencil class="size-3.5" />
+                    Reader 配置
+                  </Button>
+                  <Button type="button" variant="outline" @click="handleConfigWriter">
+                    <Pencil class="size-3.5" />
+                    Writer 配置
+                  </Button>
+                  <Button type="button" variant="outline" @click="handleJsonUpload">
+                    <FileJson class="size-3.5" />
+                    JSON 解析
+                  </Button>
+                </div>
+              </div>
+              <p v-if="errors.job_content" class="text-xs text-destructive">
+                {{ errors.job_content }}
+              </p>
+            </div>
+          </template>
+        </section>
+
+        <!-- 调度与容错 -->
+        <section class="space-y-4 border-t border-border/70 pt-5">
+          <h3 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+            调度与容错
+          </h3>
+
+          <div class="space-y-2">
+            <Label for="job-cron">Cron 表达式 <span class="text-destructive">*</span></Label>
+            <div class="flex gap-2">
+              <Input
+                id="job-cron"
+                v-model="form.cron_expr"
+                placeholder="例如：0 0 2 * * ?（秒 分 时 日 月 周）"
+                class="font-mono text-xs tabular-nums"
+                :aria-invalid="!!errors.cron_expr"
+                :class="errors.cron_expr ? 'border-destructive' : ''"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                class="shrink-0"
+                @click="showCronGenerator"
+              >
+                <Clock class="size-4" />
+                生成表达式
+              </Button>
+            </div>
+            <p v-if="errors.cron_expr" class="text-xs text-destructive">{{ errors.cron_expr }}</p>
+          </div>
+
+          <div class="grid gap-4 sm:grid-cols-3">
+            <div class="space-y-2">
+              <Label for="job-timeout">超时时间 (秒)</Label>
+              <Input
+                id="job-timeout"
+                type="number"
+                class="font-mono tabular-nums"
+                :model-value="form.timeout"
+                min="0"
+                max="86400"
+                step="1"
+                placeholder="0 表示不限制"
+                @update:model-value="(value) => (form.timeout = toNumber(value))"
+              />
+            </div>
+            <div class="space-y-2">
+              <Label for="job-retry-count">重试次数</Label>
+              <Input
+                id="job-retry-count"
+                type="number"
+                class="font-mono tabular-nums"
+                :model-value="form.retry_count"
+                min="0"
+                max="10"
+                step="1"
+                placeholder="0"
+                @update:model-value="(value) => (form.retry_count = toNumber(value))"
+              />
+            </div>
+            <div class="space-y-2">
+              <Label for="job-retry-delay">重试间隔 (秒)</Label>
+              <Input
+                id="job-retry-delay"
+                type="number"
+                class="font-mono tabular-nums"
+                :model-value="form.retry_delay"
+                min="1"
+                max="3600"
+                step="1"
+                placeholder="0"
+                @update:model-value="(value) => (form.retry_delay = toNumber(value))"
+              />
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <DialogFooter class="m-0 shrink-0 px-6 py-3.5">
+        <Button variant="outline" @click="handleCancel">取消</Button>
+        <Button :disabled="submitting" @click="handleSubmit">
+          <Loader2 v-if="submitting" class="size-4 animate-spin" />
+          保存任务
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+
+  <!-- JSON输入模态框 -->
+  <Dialog v-model:open="showJsonModal">
+    <DialogContent class="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+      <DialogHeader class="shrink-0 border-b border-border/70 px-6 py-4 pr-12">
+        <DialogTitle>JSON 解析</DialogTitle>
+        <DialogDescription>
+          粘贴标准 DataX 任务配置 JSON，系统将自动提取 Reader 与 Writer 参数
+        </DialogDescription>
+      </DialogHeader>
+      <div class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        <Textarea
+          v-model="jsonInputText"
+          placeholder='{"job": {"content": [{"reader": {...}, "writer": {...}}]}}'
+          :rows="14"
+          class="font-mono text-xs leading-relaxed"
+        />
+      </div>
+      <DialogFooter class="m-0 shrink-0 px-6 py-3.5">
+        <Button variant="outline" @click="handleJsonModalCancel">取消</Button>
+        <Button :disabled="!jsonInputText.trim()" @click="handleParseJson">解析并填充</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+
+  <!-- Reader配置弹窗 -->
+  <Dialog v-model:open="showReaderModal">
+    <DialogContent class="flex max-h-[86dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+      <DialogHeader class="shrink-0 border-b border-border/70 px-6 py-4 pr-12">
+        <DialogTitle>Reader 配置</DialogTitle>
+        <DialogDescription>配置 DataX 源数据库连接与数据抽取参数</DialogDescription>
+      </DialogHeader>
+      <div class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        <ReaderForm
+          v-if="currentReader"
+          v-model="currentReader"
+          @update:model-value="handleReaderUpdate"
+        />
+      </div>
+      <DialogFooter class="m-0 shrink-0 px-6 py-3.5">
+        <Button variant="outline" @click="handleReaderModalCancel">取消</Button>
+        <Button @click="handleReaderModalOk">确定</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+
+  <!-- Writer配置弹窗 -->
+  <Dialog v-model:open="showWriterModal">
+    <DialogContent class="flex max-h-[86dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+      <DialogHeader class="shrink-0 border-b border-border/70 px-6 py-4 pr-12">
+        <DialogTitle>Writer 配置</DialogTitle>
+        <DialogDescription>配置 DataX 目标数据库连接与写入策略</DialogDescription>
+      </DialogHeader>
+      <div class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        <WriterForm
+          v-if="currentWriter"
+          v-model="currentWriter"
+          @update:model-value="handleWriterUpdate"
+        />
+      </div>
+      <DialogFooter class="m-0 shrink-0 px-6 py-3.5">
+        <Button variant="outline" @click="handleWriterModalCancel">取消</Button>
+        <Button @click="handleWriterModalOk">确定</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+
+  <!-- Cron表达式生成器组件 -->
+  <cron-generator
+    v-model:visible="showCronModal"
+    v-model:expression="form.cron_expr"
+  />
 </template>
 
 <script lang="ts" setup>
 import { ref, reactive, computed, watch } from 'vue';
-import { Message, Modal } from '@arco-design/web-vue';
+import { toast } from 'vue-sonner';
 import {
-  IconDelete,
-  IconPlus,
-  IconEdit,
-  IconCode,
-  IconFile
-} from '@arco-design/web-vue/es/icon';
-import type { Job, JobShellParams, JobHTTPParams, JobDataXParams } from '@/api/types';
+  ArrowRight,
+  Clock,
+  Database,
+  FileJson,
+  Globe,
+  Loader2,
+  Pencil,
+  Plus,
+  ShieldAlert,
+  Terminal,
+  Trash2,
+} from '@lucide/vue';
+import type {
+  Job,
+  JobShellParams,
+  JobHTTPParams,
+  JobDataXParams,
+  ShellInterpreter,
+} from '@/api/types';
 import { createJob, updateJob } from '@/api/job';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import CronGenerator from './CronGenerator.vue';
 import ReaderForm from './ReaderForm.vue';
 import WriterForm from './WriterForm.vue';
@@ -264,8 +592,9 @@ const emit = defineEmits<{
   (e: 'success'): void;
 }>();
 
-const formRef = ref();
 const showCronModal = ref(false);
+const submitting = ref(false);
+const submitError = ref('');
 
 // 状态变量
 const showReaderModal = ref(false);
@@ -282,6 +611,9 @@ interface FormState {
   type: 'shell' | 'http' | 'datax';
   command: string;
   working_dir: string;
+  interpreter: ShellInterpreter;
+  strict_mode: boolean;
+  shell_environment: Record<string, string>;
   url: string;
   method: string;
   headers: string;
@@ -306,6 +638,9 @@ const initFormState = (): FormState => ({
   type: 'shell',
   command: '',
   working_dir: '',
+  interpreter: 'bash',
+  strict_mode: false,
+  shell_environment: {},
   url: '',
   method: 'GET',
   headers: '{}',
@@ -324,45 +659,176 @@ const initFormState = (): FormState => ({
 
 const form = reactive<FormState>(initFormState());
 
+const dataxSummary = computed(() => {
+  try {
+    const content = JSON.parse(form.datax_params.job_content || '{}');
+    const reader = content.job?.content?.[0]?.reader;
+    const writer = content.job?.content?.[0]?.writer;
+    return {
+      readerName: reader?.name || '',
+      writerName: writer?.name || '',
+      readerTable: reader?.parameter?.table || '',
+      writerTable: writer?.parameter?.table || '',
+    };
+  } catch {
+    return {
+      readerName: '',
+      writerName: '',
+      readerTable: '',
+      writerTable: '',
+    };
+  }
+});
+
+// 表单错误信息
+const errors = reactive<Record<string, string>>({});
+
+const clearErrors = () => {
+  submitError.value = '';
+  Object.keys(errors).forEach((key) => {
+    delete errors[key];
+  });
+};
+
+const SHELL_RISK_RULES: Array<{ label: string; pattern: RegExp }> = [
+  {
+    label: '危险删除操作 (rm -rf 系统/根目录)',
+    pattern:
+      /\brm\s+(?:-[a-zA-Z]*[rR][a-zA-Z]*f|-[a-zA-Z]*f[a-zA-Z]*[rR]|--recursive|--force|-[rRf]\s+-[rRf])\b[^;\n|&]*(?:\s(?:\/+\*?|\.\.|~|\$HOME|\/(?:etc|usr|var|boot|sys|proc|dev)(?:\/|\b))|--no-preserve-root)/i,
+  },
+  {
+    label: '全盘查找删除 (find / -delete)',
+    pattern: /\bfind\s+\/(?:\s|$)[^;\n|&]*-delete\b/i,
+  },
+  {
+    label: '磁盘/块设备破坏命令',
+    pattern:
+      /\b(?:mkfs(?:\.[a-z0-9]+)?|fdisk|parted|wipefs)\b|\bdd\b[^;\n|&]*\bof=\/dev\/|\bshred\b[^;\n|&]*\/dev\/|>\s*\/dev\/(?:sd|nvme|hd|vd)/i,
+  },
+  {
+    label: '系统关机/重启命令',
+    pattern: /\b(?:shutdown|reboot|poweroff|halt|telinit)\b|\binit\s+[06]\b/i,
+  },
+  {
+    label: 'Fork 炸弹',
+    pattern: /:\s*\(\s*\)\s*\{[^}]*:\s*\|\s*:[^}]*\}/,
+  },
+  {
+    label: '提权或系统账户修改',
+    pattern:
+      /\b(?:sudo|passwd|chpasswd|visudo|usermod|useradd|userdel)\b|(?:^|[;&|\s])su(?:\s+-|\s+[a-zA-Z0-9_.-]+)|\bchmod\s+(?:-R\s+)?777\s+\/(?:\s|$)|\bchown\b[^;\n|&]*\/etc\b/i,
+  },
+  {
+    label: '远程脚本直接管道执行',
+    pattern: /\b(?:curl|wget)\b[^;\n]*\|\s*(?:ba)?sh\b|\b(?:ba)?sh\s+<\(\s*(?:curl|wget)\b/i,
+  },
+  {
+    label: '反弹 Shell 特征',
+    pattern: /\/dev\/(?:tcp|udp)\/|\bnc(?:at)?\b[^;\n|&]*\s-e\b|\bmkfifo\b[^;\n]*\bnc\b/i,
+  },
+  {
+    label: '敏感凭据/配置文件访问',
+    pattern: /config\.yaml|data\/encryption\.key|\/etc\/shadow/i,
+  },
+];
+
+const shellRiskWarnings = computed(() => {
+  if (form.type !== 'shell' || !form.command.trim()) return [];
+  const cmd = form.command;
+  return SHELL_RISK_RULES.filter((rule) => rule.pattern.test(cmd)).map((rule) => rule.label);
+});
+
+const setFormInterpreter = (value: unknown) => {
+  const next = String(value);
+  if (next === 'bash' || next === 'sh' || next === 'python3') {
+    form.interpreter = next;
+    if (next === 'python3') {
+      form.strict_mode = false;
+    }
+  }
+};
+
+watch(
+  () => [form.command, form.interpreter, form.working_dir],
+  () => {
+    if (submitError.value) {
+      submitError.value = '';
+    }
+  },
+);
+
+// 表单验证
+const validateForm = () => {
+  clearErrors();
+
+  if (!form.name.trim()) {
+    errors.name = '请输入任务名称';
+  }
+  if (!form.type) {
+    errors.type = '请选择任务类型';
+  }
+  if (!form.cron_expr.trim()) {
+    errors.cron_expr = '请输入 Cron 表达式';
+  }
+
+  if (form.type === 'http') {
+    if (!form.url.trim()) {
+      errors.url = '请输入请求URL';
+    } else {
+      try {
+        new URL(form.url.trim());
+      } catch {
+        errors.url = '请输入有效的URL';
+      }
+    }
+    if (!form.method) {
+      errors.method = '请选择请求方法';
+    }
+  }
+
+  if (form.type === 'shell' && !form.command.trim()) {
+    errors.command = '请输入执行命令';
+  }
+
+  if (form.type === 'datax') {
+    try {
+      const content = JSON.parse(form.datax_params.job_content || '{}');
+      const reader = content.job?.content?.[0]?.reader;
+      const writer = content.job?.content?.[0]?.writer;
+      if (!reader || !writer) {
+        errors.job_content = '请配置DataX任务的Reader和Writer';
+      }
+    } catch {
+      errors.job_content = '请配置DataX任务的Reader和Writer';
+    }
+  }
+
+  return Object.keys(errors).length === 0;
+};
+
+// 数字输入转换
+const toNumber = (value: string | number): number => {
+  const num = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(num) ? num : 0;
+};
+
+// 任务类型更新
+const setFormType = (value: unknown) => {
+  form.type = value as FormState['type'];
+};
+
+// 请求方法更新
+const setFormMethod = (value: unknown) => {
+  form.method = String(value);
+};
+
 // 重置表单
 const resetForm = () => {
   // 只在新建时重置表单
   if (!props.isEdit) {
     Object.assign(form, initFormState());
-    if (formRef.value) {
-      formRef.value.resetFields();
-    }
+    clearErrors();
   }
-};
-
-// 表单验证规则
-const rules = {
-  name: [
-    { required: true, message: '请输入任务名称' }
-  ],
-  type: [
-    { required: true, message: '请选择任务类型' }
-  ],
-  cron_expr: [
-    { required: true, message: '请输入 Cron 表达式' }
-  ],
-  'datax_params.job_content': [{
-    required: true,
-    validator: (value: string) => {
-      try {
-        const content = JSON.parse(value || '{}');
-        const reader = content.job?.content?.[0]?.reader;
-        const writer = content.job?.content?.[0]?.writer;
-        if (!reader || !writer) {
-          return false;
-        }
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    message: '请配置DataX任务的Reader和Writer'
-  }]
 };
 
 // 格式化 JSON
@@ -371,7 +837,7 @@ const handleFormatJson = () => {
     const content = JSON.parse(form.datax_params.job_content);
     form.datax_params.job_content = JSON.stringify(content, null, 2);
   } catch (err) {
-    Message.error('JSON 格式错误，无法格式化');
+    toast.error('JSON 格式错误，无法格式化');
   }
 };
 
@@ -444,23 +910,28 @@ const handleJsonUpdate = ({ value }: { path: string[], value: any }) => {
   try {
     form.datax_params.job_content = JSON.stringify(value, null, 2);
   } catch (err) {
-    Message.error('JSON格式错误');
+    toast.error('JSON格式错误');
   }
 };
 
 // 提交表单
 const handleSubmit = async () => {
-  if (!formRef.value) return;
+  if (!validateForm()) {
+    toast.error('表单验证失败，请检查输入');
+    return;
+  }
+
+  submitting.value = true;
 
   try {
-    await formRef.value.validate();
-
     let params: JobShellParams | JobHTTPParams | JobDataXParams;
     if (form.type === 'shell') {
       params = {
         command: form.command.trim(),
         work_dir: form.working_dir.trim(),
-        environment: {}
+        environment: form.shell_environment || {},
+        interpreter: form.interpreter,
+        strict_mode: form.interpreter === 'python3' ? false : form.strict_mode,
       } as JobShellParams;
     } else if (form.type === 'http') {
       params = {
@@ -509,7 +980,7 @@ const handleSubmit = async () => {
         } as unknown as JobDataXParams;
       } catch (err) {
         console.error('构造DataX参数失败:', err);
-        Message.error('构造DataX参数失败');
+        toast.error('构造DataX参数失败');
         return;
       }
     }
@@ -532,29 +1003,33 @@ const handleSubmit = async () => {
 
     if (props.isEdit) {
       if (!props.jobData?.id) {
-        Message.error('任务ID无效');
+        toast.error('任务ID无效');
         return;
       }
       console.log('正在更新任务，ID:', props.jobData.id);
       await updateJob(props.jobData.id, data);
-      Message.success('编辑任务成功');
+      toast.success('编辑任务成功');
     } else {
       console.log('正在创建新任务');
       await createJob(data);
-      Message.success('创建任务成功');
+      toast.success('创建任务成功');
     }
 
     emit('update:visible', false);
     emit('success');
   } catch (err: any) {
     console.error('表单提交失败:', err);
-    if (err.response?.data?.error) {
-      Message.error(err.response.data.error);
+    const serverMsg = err.response?.data?.error || err.response?.data?.message;
+    if (serverMsg) {
+      submitError.value = serverMsg;
+      toast.error(serverMsg);
     } else if (err.errors) {
-      Message.error('表单验证失败，请检查输入');
+      toast.error('表单验证失败，请检查输入');
     } else {
-      Message.error(props.isEdit ? '编辑任务失败' : '创建任务失败');
+      toast.error(props.isEdit ? '编辑任务失败' : '创建任务失败');
     }
+  } finally {
+    submitting.value = false;
   }
 };
 
@@ -569,9 +1044,7 @@ watch(() => props.visible, (newVal) => {
     // 打开弹窗时，如果是新建模式，则初始化表单
     if (!props.isEdit) {
       Object.assign(form, initFormState());
-      if (formRef.value) {
-        formRef.value.resetFields();
-      }
+      clearErrors();
     }
   }
 });
@@ -583,7 +1056,7 @@ watch(() => props.jobData, (newVal: Job | undefined) => {
 
     if (!newVal.id) {
       console.error('任务数据中缺少ID');
-      Message.error('任务数据无效');
+      toast.error('任务数据无效');
       return;
     }
 
@@ -599,6 +1072,7 @@ watch(() => props.jobData, (newVal: Job | undefined) => {
 
       // 根据任务类型设置表单数据
       if (newVal.type === 'shell') {
+        const interp = params.interpreter;
         Object.assign(form, {
           id: newVal.id,
           name: newVal.name || '',
@@ -610,7 +1084,12 @@ watch(() => props.jobData, (newVal: Job | undefined) => {
           retry_delay: newVal.retry_delay || 0,
           command: params.command || '',
           working_dir: params.work_dir || '',
+          interpreter: interp === 'sh' || interp === 'python3' ? interp : 'bash',
+          strict_mode: Boolean(params.strict_mode),
+          shell_environment:
+            params.environment && typeof params.environment === 'object' ? params.environment : {},
         });
+        clearErrors();
       } else if (newVal.type === 'http') {
         Object.assign(form, {
           id: newVal.id,
@@ -659,14 +1138,14 @@ watch(() => props.jobData, (newVal: Job | undefined) => {
           });
         } catch (e) {
           console.error('解析DataX参数失败:', e);
-          Message.error(`解析DataX参数失败: ${(e as Error).message}`);
+          toast.error(`解析DataX参数失败: ${(e as Error).message}`);
         }
       }
 
       console.log('更新后的表单数据:', form);
     } catch (e) {
       console.error('解析任务参数失败:', e);
-      Message.error(`解析任务参数失败: ${(e as Error).message}`);
+      toast.error(`解析任务参数失败: ${(e as Error).message}`);
     }
   }
 }, { immediate: true });
@@ -705,7 +1184,7 @@ const handleConfigReader = () => {
     showReaderModal.value = true;
   } catch (err) {
     console.error('Reader配置解析失败:', err);
-    Message.error('JSON格式错误，请先输入正确的JSON');
+    toast.error('JSON格式错误，请先输入正确的JSON');
   }
 };
 
@@ -739,7 +1218,7 @@ const handleConfigWriter = () => {
     showWriterModal.value = true;
   } catch (err) {
     console.error('Writer配置解析失败:', err);
-    Message.error('JSON格式错误，请先输入正确的JSON');
+    toast.error('JSON格式错误，请先输入正确的JSON');
   }
 };
 
@@ -784,7 +1263,7 @@ const handleReaderModalOk = () => {
     showReaderModal.value = false;
   } catch (err) {
     console.error('Reader配置保存失败:', err);
-    Message.error('保存Reader配置失败');
+    toast.error('保存Reader配置失败');
   }
 };
 
@@ -819,7 +1298,7 @@ const handleWriterModalOk = () => {
     showWriterModal.value = false;
   } catch (err) {
     console.error('Writer配置保存失败:', err);
-    Message.error('保存Writer配置失败');
+    toast.error('保存Writer配置失败');
   }
 };
 
@@ -918,7 +1397,7 @@ const extractTableFromSql = (sql: string): { schema: string, table: string } => 
 // 处理JSON解析
 const handleParseJson = () => {
   if (!jsonInputText.value.trim()) {
-    Message.warning('请先输入JSON内容');
+    toast.warning('请先输入JSON内容');
     return;
   }
 
@@ -927,7 +1406,7 @@ const handleParseJson = () => {
 
     // 验证是否为有效的DataX配置
     if (!jsonData.job || !jsonData.job.content || !Array.isArray(jsonData.job.content)) {
-      Message.error('无效的DataX配置格式');
+      toast.error('无效的DataX配置格式');
       return;
     }
 
@@ -1076,55 +1555,12 @@ const handleParseJson = () => {
     form.datax_params.job_content = JSON.stringify(dataxConfig, null, 2);
     console.log('填充到表单的job_content:', form.datax_params.job_content);
 
-    Message.success('JSON解析成功');
+    toast.success('JSON解析成功');
     showJsonModal.value = false;
     jsonInputText.value = '';
   } catch (err) {
     console.error('JSON解析失败:', err);
-    Message.error('JSON解析失败，请检查JSON格式');
+    toast.error('JSON解析失败，请检查JSON格式');
   }
 };
 </script>
-
-<style scoped>
-.datax-params {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.parameter-item {
-  display: flex;
-  align-items: center;
-}
-
-.parameter-item :deep(.arco-space-fill) {
-  width: 100%;
-}
-
-.parameter-item :deep(.arco-input-wrapper) {
-  flex: 1;
-}
-
-.parameter-add {
-  margin-top: 4px;
-}
-
-.parameter-add :deep(.arco-btn) {
-  border-style: dashed;
-}
-
-.datax-buttons {
-  display: flex;
-  justify-content: center;
-  gap: 16px;
-}
-
-.json-upload-area {
-  margin-top: 16px;
-  padding: 16px;
-  border: 1px dashed var(--color-border-2);
-  border-radius: 4px;
-  background-color: var(--color-fill-2);
-}
-</style>

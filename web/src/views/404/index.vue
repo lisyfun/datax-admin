@@ -1,74 +1,73 @@
 <template>
-  <div class="not-found-container">
-    <div class="not-found-content">
-      <div class="error-code">404</div>
-      <div class="error-title">页面未找到</div>
-      <div class="error-description">
-        抱歉，您访问的页面不存在或已被移除
+  <div
+    class="relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden bg-surface-canvas px-6 py-12"
+  >
+    <div
+      class="pointer-events-none absolute inset-0 opacity-[0.45] dark:opacity-[0.22]"
+      style="
+        background-image:
+          linear-gradient(to right, var(--border) 1px, transparent 1px),
+          linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+        background-size: 40px 40px;
+        mask-image: radial-gradient(ellipse 60% 55% at 50% 45%, black 10%, transparent 75%);
+      "
+    />
+
+    <div
+      class="relative w-full max-w-md rounded-2xl border border-border/80 bg-card p-8 text-center shadow-[0_1px_2px_0_oklch(0.18_0.015_255/0.04)] dark:shadow-none"
+    >
+      <div class="mx-auto mb-5 flex size-12 items-center justify-center rounded-xl border border-border/80 bg-muted/60 text-muted-foreground">
+        <Compass class="size-6" />
       </div>
-      <div class="error-actions">
-        <a-button type="primary" @click="goHome">
-          返回首页
-        </a-button>
-        <a-button @click="goBack">
+
+      <Badge variant="neutral" class="font-mono">HTTP 404</Badge>
+
+      <div class="mt-3 text-6xl leading-none font-semibold tracking-tight text-foreground tabular-nums">
+        404
+      </div>
+
+      <h1 class="mt-4 text-lg font-semibold tracking-tight text-foreground">页面未找到</h1>
+      <p class="mt-2 text-[13px] leading-relaxed text-muted-foreground">
+        抱歉，你访问的页面不存在或已被移除。请检查访问地址，或返回控制台首页继续操作。
+      </p>
+
+      <div v-if="currentPath" class="mt-4 flex justify-center">
+        <span class="code-inline max-w-full truncate" :title="currentPath">
+          {{ currentPath }}
+        </span>
+      </div>
+
+      <div class="mt-7 flex items-center justify-center gap-2.5">
+        <Button variant="outline" @click="goBack">
+          <ArrowLeft class="size-4" />
           返回上一页
-        </a-button>
+        </Button>
+        <Button @click="goHome">
+          返回首页
+          <ArrowRight class="size-4" />
+        </Button>
       </div>
     </div>
   </div>
 </template>
 
 <script lang="ts" setup>
-import { useRouter } from 'vue-router';
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ArrowLeft, ArrowRight, Compass } from '@lucide/vue'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 
-const router = useRouter();
+const route = useRoute()
+const router = useRouter()
 
-const goHome = () => {
-  router.push('/');
-};
+const currentPath = computed(() => route.fullPath || '')
 
-const goBack = () => {
-  router.go(-1);
-};
+function goHome() {
+  router.push('/')
+}
+
+function goBack() {
+  router.back()
+}
 </script>
-
-<style lang="less" scoped>
-.not-found-container {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  min-height: 100vh;
-  background: var(--color-bg-1);
-}
-
-.not-found-content {
-  text-align: center;
-  padding: 40px;
-}
-
-.error-code {
-  font-size: 120px;
-  font-weight: bold;
-  color: var(--color-text-1);
-  line-height: 1;
-  margin-bottom: 20px;
-}
-
-.error-title {
-  font-size: 24px;
-  color: var(--color-text-1);
-  margin-bottom: 16px;
-}
-
-.error-description {
-  font-size: 16px;
-  color: var(--color-text-3);
-  margin-bottom: 32px;
-}
-
-.error-actions {
-  display: flex;
-  gap: 16px;
-  justify-content: center;
-}
-</style>

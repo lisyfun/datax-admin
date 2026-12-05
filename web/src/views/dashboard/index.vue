@@ -1,138 +1,359 @@
 <template>
-  <div class="dashboard">
-    <a-card>
-      <template #title>仪表盘</template>
-      <a-row type="flex" :gutter="20">
-        <a-col :span="4">
-          <a-card class="stat-card" :bordered="false">
-            <div class="stat-header">
-              <div class="stat-title">用户总数</div>
-              <icon-user class="stat-icon" />
-            </div>
-            <div class="stat-content">
-              <div class="stat-value">{{ stats.userCount }}</div>
-              <div class="stat-label">总用户数量</div>
-            </div>
-          </a-card>
-        </a-col>
-        <a-col :span="4">
-          <a-card class="stat-card" :bordered="false">
-            <div class="stat-header">
-              <div class="stat-title">角色总数</div>
-              <icon-user-group class="stat-icon" />
-            </div>
-            <div class="stat-content">
-              <div class="stat-value">{{ stats.roleCount }}</div>
-              <div class="stat-label">系统角色数量</div>
-            </div>
-          </a-card>
-        </a-col>
-        <a-col :span="4">
-          <a-card class="stat-card" :bordered="false">
-            <div class="stat-header">
-              <div class="stat-title">权限总数</div>
-              <icon-safe class="stat-icon" />
-            </div>
-            <div class="stat-content">
-              <div class="stat-value">{{ stats.permissionCount }}</div>
-              <div class="stat-label">系统权限数量</div>
-            </div>
-          </a-card>
-        </a-col>
-        <a-col :span="5">
-          <a-card class="stat-card" :bordered="false">
-            <div class="stat-header">
-              <div class="stat-title">成功任务</div>
-              <icon-check-circle class="stat-icon success" />
-            </div>
-            <div class="stat-content">
-              <div class="stat-value">{{ stats.successCount }}</div>
-              <div class="stat-label">成功执行任务</div>
-            </div>
-          </a-card>
-        </a-col>
-        <a-col :span="5">
-          <a-card class="stat-card clickable" :bordered="false" @click="handleFailedTaskClick">
-            <div class="stat-header">
-              <div class="stat-title">失败任务</div>
-              <icon-close-circle class="stat-icon error" />
-            </div>
-            <div class="stat-content">
-              <div class="stat-value">{{ stats.failedCount }}</div>
-              <div class="stat-label">失败执行任务</div>
-            </div>
-          </a-card>
-        </a-col>
-      </a-row>
+  <div class="space-y-4 pb-6">
+    <!-- 顶部概览头 -->
+    <PageHeader :title="`${greeting}，${displayName}`" :description="overviewDescription">
+      <template #badge>
+        <Badge v-if="stats.failedCount > 0" variant="warning">
+          <span class="size-1.5 rounded-full bg-current" />
+          {{ stats.failedCount }} 项失败
+        </Badge>
+        <Badge v-else variant="success">
+          <span class="size-1.5 rounded-full bg-current" />
+          运行平稳
+        </Badge>
+      </template>
 
-      <a-row :gutter="16" style="margin-top: 16px">
-        <a-col :span="12">
-          <a-card class="chart-card" :bordered="false">
-            <template #title>
-              <div class="card-title">
-                <icon-bar-chart class="card-title-icon" />
-                任务执行趋势
-              </div>
-            </template>
-            <div ref="chartRef" class="chart-container"></div>
-          </a-card>
-        </a-col>
-        <a-col :span="12">
-          <a-card class="list-card" :bordered="false">
-            <template #title>
-              <div class="card-title">
-                <icon-history class="card-title-icon" />
-                最近登录
-              </div>
-            </template>
-            <a-table :data="recentLogins" :pagination="false" :bordered="false">
-              <template #columns>
-                <a-table-column title="用户名" data-index="username">
-                  <template #cell="{ record }">
-                    <a-space>
-                      <icon-user />
-                      {{ record.username }}
-                    </a-space>
-                  </template>
-                </a-table-column>
-                <a-table-column title="登录时间" data-index="loginTime">
-                  <template #cell="{ record }">
-                    <a-space>
-                      <icon-calendar />
-                      {{ formatDateTime(record.loginTime) }}
-                    </a-space>
-                  </template>
-                </a-table-column>
-                <a-table-column title="IP地址" data-index="ip">
-                  <template #cell="{ record }">
-                    <a-space>
-                      <icon-wifi />
-                      <a-tooltip content="登录IP">
-                        {{ record.ip }}
-                      </a-tooltip>
-                    </a-space>
-                  </template>
-                </a-table-column>
-              </template>
-            </a-table>
-          </a-card>
-        </a-col>
-      </a-row>
+      <template #actions>
+        <div
+          class="hidden items-center gap-3 rounded-lg border border-border/80 bg-card px-3 py-1.5 text-xs sm:flex"
+        >
+          <div class="flex items-center gap-1.5 text-muted-foreground">
+            <span class="size-1.5 rounded-full bg-success" />
+            <span>在线</span>
+            <span class="font-medium text-foreground tabular-nums">{{ stats.onlineCount }}</span>
+          </div>
+          <Separator orientation="vertical" class="h-3.5" />
+          <div class="flex items-center gap-1.5 text-muted-foreground">
+            <Clock class="size-3.5" />
+            <span>运行</span>
+            <span class="font-mono font-medium text-foreground tabular-nums">
+              {{ systemInfo.uptime || '-' }}
+            </span>
+          </div>
+        </div>
 
-      <a-row :gutter="16" style="margin-top: 16px">
-        <a-col :span="24">
-          <a-card class="info-card" :bordered="false">
-            <template #title>
-              <div class="card-title">
-                <icon-computer class="card-title-icon" />
-                系统信息
+        <Button variant="outline" :disabled="refreshing" @click="fetchDashboardData">
+          <RefreshCw class="size-3.5" :class="refreshing && 'animate-spin'" />
+          刷新数据
+        </Button>
+      </template>
+    </PageHeader>
+
+    <!-- 核心 KPI 指标条：1024px+ 单行 5 列均衡排布 -->
+    <div class="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
+      <Card class="gap-0 py-0 transition-colors duration-150 hover:border-border">
+        <CardContent class="p-4">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-muted-foreground">用户总数</span>
+            <div
+              class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
+            >
+              <Users class="size-3.5" />
+            </div>
+          </div>
+          <div class="mt-2.5 text-2xl leading-none font-semibold tracking-tight tabular-nums">
+            {{ stats.userCount }}
+          </div>
+          <p class="mt-1.5 text-xs text-muted-foreground tabular-nums">
+            当前在线 {{ stats.onlineCount }} 人
+          </p>
+        </CardContent>
+      </Card>
+
+      <Card class="gap-0 py-0 transition-colors duration-150 hover:border-border">
+        <CardContent class="p-4">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-muted-foreground">角色总数</span>
+            <div
+              class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
+            >
+              <UserRound class="size-3.5" />
+            </div>
+          </div>
+          <div class="mt-2.5 text-2xl leading-none font-semibold tracking-tight tabular-nums">
+            {{ stats.roleCount }}
+          </div>
+          <p class="mt-1.5 text-xs text-muted-foreground">系统角色分组</p>
+        </CardContent>
+      </Card>
+
+      <Card class="gap-0 py-0 transition-colors duration-150 hover:border-border">
+        <CardContent class="p-4">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-muted-foreground">权限总数</span>
+            <div
+              class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
+            >
+              <ShieldCheck class="size-3.5" />
+            </div>
+          </div>
+          <div class="mt-2.5 text-2xl leading-none font-semibold tracking-tight tabular-nums">
+            {{ stats.permissionCount }}
+          </div>
+          <p class="mt-1.5 text-xs text-muted-foreground">菜单与按钮节点</p>
+        </CardContent>
+      </Card>
+
+      <Card class="gap-0 py-0 transition-colors duration-150 hover:border-border">
+        <CardContent class="p-4">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-muted-foreground">成功任务</span>
+            <div class="flex size-7 items-center justify-center rounded-lg bg-success/10 text-success">
+              <CheckCircle2 class="size-3.5" />
+            </div>
+          </div>
+          <div class="mt-2.5 text-2xl leading-none font-semibold tracking-tight tabular-nums">
+            {{ stats.successCount }}
+          </div>
+          <p class="mt-1.5 text-xs text-muted-foreground tabular-nums">
+            成功率
+            <span class="font-medium text-success">{{ successRate }}%</span>
+          </p>
+        </CardContent>
+      </Card>
+
+      <Card
+        role="button"
+        tabindex="0"
+        class="group col-span-2 cursor-pointer gap-0 py-0 transition-colors duration-150 hover:border-destructive/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:col-span-1"
+        @click="handleFailedTaskClick"
+        @keydown.enter="handleFailedTaskClick"
+        @keydown.space.prevent="handleFailedTaskClick"
+      >
+        <CardContent class="p-4">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-muted-foreground">失败任务</span>
+            <div
+              class="flex size-7 items-center justify-center rounded-lg bg-destructive/10 text-destructive"
+            >
+              <XCircle class="size-3.5" />
+            </div>
+          </div>
+          <div
+            class="mt-2.5 text-2xl leading-none font-semibold tracking-tight tabular-nums"
+            :class="stats.failedCount > 0 && 'text-destructive'"
+          >
+            {{ stats.failedCount }}
+          </div>
+          <div
+            class="mt-1.5 flex items-center gap-1 text-xs text-muted-foreground transition-colors group-hover:text-destructive"
+          >
+            <span>查看失败记录</span>
+            <ArrowUpRight
+              class="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+            />
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+
+    <!-- 主分析行（首屏可见）：8 列执行趋势 + 4 列资源负载，等高对齐 -->
+    <div class="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
+      <Card class="flex flex-col gap-0 py-0 lg:col-span-8">
+        <CardHeader
+          class="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-border/70 py-3"
+        >
+          <div class="flex items-center gap-2.5">
+            <div
+              class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
+            >
+              <BarChart3 class="size-3.5" />
+            </div>
+            <div>
+              <CardTitle class="text-sm font-semibold">任务执行趋势</CardTitle>
+              <p class="text-xs text-muted-foreground">周期内成功与失败任务执行频次</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-4 text-xs text-muted-foreground">
+            <span class="flex items-center gap-1.5">
+              <span class="size-2 rounded-full bg-success" />
+              成功
+            </span>
+            <span class="flex items-center gap-1.5">
+              <span class="size-2 rounded-full bg-destructive" />
+              失败
+            </span>
+          </div>
+        </CardHeader>
+
+        <CardContent class="relative flex flex-1 flex-col p-4">
+          <div ref="chartRef" class="h-[272px] w-full flex-1" />
+          <div
+            v-if="!refreshing && trendData.length === 0"
+            class="absolute inset-0 flex items-center justify-center bg-card/85"
+          >
+            <EmptyState
+              compact
+              title="暂无趋势数据"
+              description="任务开始调度运行后，将在此展示每日执行趋势。"
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      <!-- 节点资源负载面板 -->
+      <Card class="flex flex-col gap-0 py-0 lg:col-span-4">
+        <CardHeader
+          class="flex flex-row items-center justify-between gap-3 border-b border-border/70 py-3"
+        >
+          <div class="flex items-center gap-2.5">
+            <div
+              class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
+            >
+              <Activity class="size-3.5" />
+            </div>
+            <div>
+              <CardTitle class="text-sm font-semibold">系统资源负载</CardTitle>
+              <p class="text-xs text-muted-foreground">实时计算与存储水位</p>
+            </div>
+          </div>
+          <Badge variant="neutral" class="font-mono text-[11px] tabular-nums">
+            {{ systemInfo.numCPU || 0 }}C
+          </Badge>
+        </CardHeader>
+
+        <CardContent class="flex flex-1 flex-col justify-between p-0">
+          <div class="divide-y divide-border/70">
+            <div
+              v-for="metric in resourceMetrics"
+              :key="metric.label"
+              class="space-y-2 px-5 py-4"
+            >
+              <div class="flex items-baseline justify-between gap-2">
+                <div class="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                  <component :is="metric.icon" class="size-3.5" />
+                  <span>{{ metric.label }}</span>
+                </div>
+                <span class="text-sm font-semibold tracking-tight text-foreground tabular-nums">
+                  {{ metric.displayValue }}
+                </span>
               </div>
-            </template>
-            <a-descriptions :column="3" :data="systemInfoData" layout="inline-horizontal" bordered />
-          </a-card>
-        </a-col>
-      </a-row>
-    </a-card>
+
+              <div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  class="h-full rounded-full transition-all duration-300"
+                  :class="getUsageBarClass(metric.percent)"
+                  :style="{ width: `${metric.percent}%` }"
+                />
+              </div>
+
+              <p class="text-[11px] text-muted-foreground tabular-nums">{{ metric.detail }}</p>
+            </div>
+          </div>
+
+          <div
+            class="flex items-center justify-between border-t border-border/70 bg-muted/35 px-5 py-2.5 text-xs text-muted-foreground"
+          >
+            <span>活跃 Goroutines</span>
+            <span class="font-mono font-medium text-foreground tabular-nums">
+              {{ systemInfo.numGoroutine || 0 }}
+            </span>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+
+    <!-- 次级运维行：7 列最近登录 + 5 列运行环境，等高对齐 -->
+    <div class="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
+      <Card class="flex flex-col gap-0 py-0 lg:col-span-7">
+        <CardHeader
+          class="flex flex-row items-center justify-between gap-3 border-b border-border/70 py-3"
+        >
+          <div class="flex items-center gap-2.5">
+            <div
+              class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
+            >
+              <History class="size-3.5" />
+            </div>
+            <div>
+              <CardTitle class="text-sm font-semibold">最近登录</CardTitle>
+              <p class="text-xs text-muted-foreground">近期控制台访问记录</p>
+            </div>
+          </div>
+          <Badge variant="neutral" class="tabular-nums">{{ recentLogins.length }} 条</Badge>
+        </CardHeader>
+
+        <CardContent class="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
+          <div v-if="recentLogins.length === 0" class="flex flex-1 items-center justify-center">
+            <EmptyState compact title="暂无登录记录" description="尚无用户登录活动数据。" />
+          </div>
+          <Table v-else container-class="max-h-[280px]">
+            <TableHeader>
+              <TableRow>
+                <TableHead class="pl-5">用户</TableHead>
+                <TableHead>登录时间</TableHead>
+                <TableHead class="pr-5 text-right">IP 地址</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow
+                v-for="(record, index) in recentLogins"
+                :key="`${record.username}-${index}`"
+              >
+                <TableCell class="pl-5">
+                  <div class="flex items-center gap-2.5">
+                    <span
+                      class="flex size-6.5 shrink-0 items-center justify-center rounded-full border border-border/80 bg-muted text-[11px] font-semibold text-foreground/80 uppercase"
+                    >
+                      {{ record.username.charAt(0) }}
+                    </span>
+                    <span class="font-medium text-foreground">{{ record.username }}</span>
+                  </div>
+                </TableCell>
+                <TableCell class="text-xs text-muted-foreground tabular-nums">
+                  {{ formatDateTime(record.loginTime) }}
+                </TableCell>
+                <TableCell
+                  class="pr-5 text-right font-mono text-xs text-muted-foreground tabular-nums"
+                >
+                  <span :title="formatDisplayIP(record.ip)">{{ formatDisplayIP(record.ip) }}</span>
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      <Card class="flex flex-col gap-0 py-0 lg:col-span-5">
+        <CardHeader
+          class="flex flex-row items-center justify-between gap-3 border-b border-border/70 py-3"
+        >
+          <div class="flex items-center gap-2.5">
+            <div
+              class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
+            >
+              <Monitor class="size-3.5" />
+            </div>
+            <div>
+              <CardTitle class="text-sm font-semibold">运行环境</CardTitle>
+              <p class="text-xs text-muted-foreground">服务版本与基础运行时参数</p>
+            </div>
+          </div>
+          <span v-if="systemInfo.version" class="code-inline">{{ systemInfo.version }}</span>
+        </CardHeader>
+
+        <CardContent class="flex-1 p-0">
+          <dl class="grid grid-cols-2 divide-y divide-border/70">
+            <div
+              v-for="(item, idx) in envSpecs"
+              :key="item.label"
+              class="min-w-0 space-y-1 px-5 py-3.5"
+              :class="idx % 2 === 1 && 'border-l border-border/70'"
+            >
+              <dt class="text-xs text-muted-foreground">{{ item.label }}</dt>
+              <dd
+                class="truncate text-[13px] font-medium text-foreground tabular-nums"
+                :class="item.mono && 'font-mono text-xs'"
+                :title="item.value"
+              >
+                {{ item.value || '-' }}
+              </dd>
+            </div>
+          </dl>
+        </CardContent>
+      </Card>
+    </div>
   </div>
 </template>
 
@@ -140,26 +361,39 @@
 import { ref, onMounted, onUnmounted, computed, nextTick, inject, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import {
-  IconUser,
-  IconUserGroup,
-  IconSafe,
-  IconUserAdd,
-  IconHistory,
-  IconCalendar,
-  IconWifi,
-  IconComputer,
-  IconCheckCircle,
-  IconCloseCircle,
-  IconBarChart,
-} from '@arco-design/web-vue/es/icon';
+  Activity,
+  ArrowUpRight,
+  BarChart3,
+  CheckCircle2,
+  Clock,
+  Cpu,
+  HardDrive,
+  History,
+  MemoryStick,
+  Monitor,
+  RefreshCw,
+  ShieldCheck,
+  UserRound,
+  Users,
+  XCircle,
+} from '@lucide/vue';
 import * as echarts from 'echarts';
 import { getDashboard } from '@/api/dashboard';
+import { useUserStore } from '@/stores/user';
 import { formatDateTime } from '@/utils/date';
+import PageHeader from '@/components/common/PageHeader.vue';
+import EmptyState from '@/components/common/EmptyState.vue';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Separator } from '@/components/ui/separator';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 interface Stats {
   userCount: number;
   roleCount: number;
   permissionCount: number;
+  onlineCount: number;
   successCount: number;
   failedCount: number;
 }
@@ -198,11 +432,48 @@ const stats = ref<Stats>({
   userCount: 0,
   roleCount: 0,
   permissionCount: 0,
+  onlineCount: 0,
   successCount: 0,
   failedCount: 0,
 });
 
 const router = useRouter();
+const userStore = useUserStore();
+const refreshing = ref(false);
+
+const displayName = computed(
+  () => userStore.userInfo?.nickname || userStore.userInfo?.username || '管理员'
+);
+
+const todayLabel = computed(() =>
+  new Date().toLocaleDateString('zh-CN', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    weekday: 'long',
+  })
+);
+
+const greeting = computed(() => {
+  const hour = new Date().getHours();
+  if (hour < 6) return '夜深了';
+  if (hour < 12) return '上午好';
+  if (hour < 14) return '中午好';
+  if (hour < 18) return '下午好';
+  return '晚上好';
+});
+
+const totalRuns = computed(() => stats.value.successCount + stats.value.failedCount);
+
+const successRate = computed(() => {
+  if (totalRuns.value === 0) return '100';
+  return ((stats.value.successCount / totalRuns.value) * 100).toFixed(1).replace(/\.0$/, '');
+});
+
+const overviewDescription = computed(
+  () =>
+    `${todayLabel.value} · 累计执行 ${totalRuns.value} 次任务，成功 ${stats.value.successCount} 次，失败 ${stats.value.failedCount} 次`
+);
 
 const recentLogins = ref<RecentLogin[]>([]);
 const trendData = ref<JobExecutionTrend[]>([]);
@@ -224,187 +495,156 @@ const systemInfo = ref<SystemInfo>({
   numCPU: 0,
 });
 
-const systemInfoData = computed(() => [
-  { label: '系统名称', value: systemInfo.value.systemName },
-  { label: '系统版本', value: systemInfo.value.version },
-  { label: '操作系统', value: systemInfo.value.os },
-  { label: 'Go版本', value: systemInfo.value.goVersion },
-  { label: '数据库版本', value: systemInfo.value.dbVersion },
-  { label: '运行时间', value: systemInfo.value.uptime },
-  { label: 'CPU使用率', value: systemInfo.value.cpuUsage },
-  { label: '内存总量', value: systemInfo.value.memoryTotal },
-  { label: '已用内存', value: systemInfo.value.memoryUsed },
-  { label: '内存使用率', value: systemInfo.value.memoryUsage },
-  { label: '磁盘总量', value: systemInfo.value.diskTotal },
-  { label: '已用磁盘', value: systemInfo.value.diskUsed },
-  { label: '磁盘使用率', value: systemInfo.value.diskUsage },
-  { label: 'Goroutine数量', value: String(systemInfo.value.numGoroutine) },
-  { label: 'CPU核心数', value: String(systemInfo.value.numCPU) },
+const formatDisplayIP = (ip?: string): string => {
+  if (!ip) return '-';
+  let normalized = ip.trim();
+  if (!normalized) return '-';
+
+  const bracketMatch = normalized.match(/^\[([^\]]+)\](?::\d+)?$/);
+  if (bracketMatch) {
+    normalized = bracketMatch[1];
+  } else {
+    const ipv4PortMatch = normalized.match(/^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/);
+    if (ipv4PortMatch) {
+      normalized = ipv4PortMatch[1];
+    }
+  }
+
+  if (/^(?:::1|(?:0{1,4}:){7}0{0,3}1)$/i.test(normalized)) {
+    return '127.0.0.1';
+  }
+
+  const mappedMatch = normalized.match(/^(?:::ffff:|(?:0{1,4}:){5}ffff:)(\d{1,3}(?:\.\d{1,3}){3})$/i);
+  if (mappedMatch) {
+    return mappedMatch[1];
+  }
+
+  return normalized;
+};
+
+const parsePercent = (raw?: string): number => {
+  if (!raw) return 0;
+  const parsed = Number.parseFloat(raw.replace('%', '').trim());
+  if (Number.isNaN(parsed)) return 0;
+  return Math.min(100, Math.max(0, parsed));
+};
+
+const getUsageBarClass = (percent: number) => {
+  if (percent >= 85) return 'bg-destructive';
+  if (percent >= 70) return 'bg-warning';
+  return 'bg-primary';
+};
+
+const resourceMetrics = computed(() => [
+  {
+    label: 'CPU 负载',
+    icon: Cpu,
+    displayValue: systemInfo.value.cpuUsage || '0%',
+    percent: parsePercent(systemInfo.value.cpuUsage),
+    detail: `${systemInfo.value.numCPU || 0} 核处理器`,
+  },
+  {
+    label: '内存占用',
+    icon: MemoryStick,
+    displayValue: systemInfo.value.memoryUsage || '0%',
+    percent: parsePercent(systemInfo.value.memoryUsage),
+    detail: `${systemInfo.value.memoryUsed || '-'} / ${systemInfo.value.memoryTotal || '-'}`,
+  },
+  {
+    label: '磁盘占用',
+    icon: HardDrive,
+    displayValue: systemInfo.value.diskUsage || '0%',
+    percent: parsePercent(systemInfo.value.diskUsage),
+    detail: `${systemInfo.value.diskUsed || '-'} / ${systemInfo.value.diskTotal || '-'}`,
+  },
+]);
+
+const envSpecs = computed(() => [
+  { label: '系统名称', value: systemInfo.value.systemName, mono: false },
+  { label: '系统版本', value: systemInfo.value.version, mono: true },
+  { label: '操作系统', value: systemInfo.value.os, mono: true },
+  { label: 'Go 版本', value: systemInfo.value.goVersion, mono: true },
+  { label: '数据库版本', value: systemInfo.value.dbVersion, mono: true },
+  { label: '持续运行', value: systemInfo.value.uptime, mono: true },
+  { label: 'CPU 核心数', value: String(systemInfo.value.numCPU || 0), mono: true },
+  { label: 'Goroutines', value: String(systemInfo.value.numGoroutine || 0), mono: true },
 ]);
 
 const chartRef = ref<HTMLElement>();
 let chart: echarts.ECharts | null = null;
+let resizeObserver: ResizeObserver | null = null;
 const collapsed = inject('collapsed', ref(false));
 
-const getThemeColor = (cssVar: string) => {
-  const el = document.documentElement;
-  const varValue = getComputedStyle(el).getPropertyValue(cssVar).trim();
-  return varValue.startsWith('rgb') ? varValue : `rgb(${varValue})`;
-};
+const isDarkTheme = () => document.documentElement.classList.contains('dark');
 
-const getRgbaColor = (cssVar: string, alpha: number) => {
-  const el = document.documentElement;
-  const varValue = getComputedStyle(el).getPropertyValue(cssVar).trim();
-  if (varValue.startsWith('rgb')) {
-    return varValue.replace('rgb', 'rgba').replace(')', `, ${alpha})`);
-  }
-  return `rgba(${varValue}, ${alpha})`;
-};
+const buildChartOption = () => {
+  const dark = isDarkTheme();
+  const successColor = dark ? '#34d399' : '#059669';
+  const failedColor = dark ? '#f87171' : '#dc2626';
+  const axisTextColor = dark ? '#94a3b8' : '#64748b';
+  const splitLineColor = dark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.22)';
+  const axisLineColor = dark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(148, 163, 184, 0.28)';
+  const tooltipBg = dark ? '#181e2c' : '#ffffff';
+  const tooltipBorder = dark ? 'rgba(255, 255, 255, 0.12)' : '#e2e8f0';
+  const tooltipText = dark ? '#f1f5f9' : '#0f172a';
 
-const getCurrentTheme = () => {
-  return document.body.hasAttribute('arco-theme') ? 'dark' : 'light';
-};
+  const maxValue = trendData.value.reduce(
+    (max, item) => Math.max(max, item.successCount, item.failedCount),
+    0
+  );
+  const yAxisMax = Math.max(10, Math.ceil(maxValue * 1.2));
 
-const initChart = () => {
-  if (chartRef.value) {
-    if (chart) {
-      chart.dispose();
-    }
-    chart = echarts.init(chartRef.value, getCurrentTheme(), {
-      renderer: 'canvas',
-      useDirtyRect: true,
-      devicePixelRatio: window.devicePixelRatio
-    });
-
-    // 设置初始配置
-    const initialOption = {
-      color: ['#67c23a', '#f56c6c'],
-      backgroundColor: 'transparent',
-      tooltip: {
-        trigger: 'axis',
-        axisPointer: {
-          type: 'cross'
-        }
-      },
-      legend: {
-        data: ['成功次数', '失败次数'],
-        top: 0
-      },
-      grid: {
-        left: '3%',
-        right: '4%',
-        bottom: '3%',
-        top: '40px',
-        containLabel: true
-      },
-      dataZoom: [
-        {
-          type: 'inside',
-          start: 0,
-          end: 100,
-          zoomOnMouseWheel: 'shift',
-          moveOnMouseMove: true,
-          preventDefaultMouseMove: false
-        }
-      ],
-      xAxis: {
-        type: 'category',
-        boundaryGap: false,
-        data: []
-      },
-      yAxis: {
-        type: 'value',
-        min: 0,
-        max: 10,
-        minInterval: 1,
-        splitNumber: 5,
-        axisLabel: {
-          formatter: '{value}'
-        }
-      },
-      series: [
-        {
-          name: '成功次数',
-          type: 'line',
-          data: [],
-          smooth: true,
-          animation: true,
-          animationDuration: 300,
-          animationEasing: 'cubicInOut',
-          symbol: 'circle',
-          symbolSize: 6,
-          lineStyle: {
-            width: 2
-          },
-          areaStyle: {
-            opacity: 0.1
-          }
-        },
-        {
-          name: '失败次数',
-          type: 'line',
-          data: [],
-          smooth: true,
-          animation: true,
-          animationDuration: 300,
-          animationEasing: 'cubicInOut',
-          symbol: 'circle',
-          symbolSize: 6,
-          lineStyle: {
-            width: 2
-          },
-          areaStyle: {
-            opacity: 0.1
-          }
-        }
-      ]
-    };
-
-    chart.setOption(initialOption);
-    updateChart();
-
-    const resizeHandler = () => {
-      if (chart) {
-        console.log('调整图表大小，容器宽度:', chartRef.value?.offsetWidth);
-        chart.resize();
-      }
-    };
-
-    window.addEventListener('resize', resizeHandler, { passive: true });
-  }
-};
-
-const updateChart = () => {
-  if (!chart) return;
-
-  // 计算最大值，并添加 20% 的缓冲空间
-  const maxValue = Math.max(...trendData.value.map(item => Math.max(item.successCount, item.failedCount)));
-  const yAxisMax = Math.max(10, Math.ceil(maxValue * 1.2)); // 确保最小值为10，并增加20%缓冲
-
-  const option = {
-    color: ['#67c23a', '#f56c6c'],
+  return {
+    color: [successColor, failedColor],
     backgroundColor: 'transparent',
     tooltip: {
       trigger: 'axis',
+      backgroundColor: tooltipBg,
+      borderColor: tooltipBorder,
+      borderWidth: 1,
+      padding: [10, 12],
+      textStyle: {
+        color: tooltipText,
+        fontSize: 12,
+      },
       axisPointer: {
-        type: 'cross'
-      }
-    },
-    legend: {
-      data: ['成功次数', '失败次数'],
-      top: 0
+        type: 'line',
+        lineStyle: {
+          color: dark ? 'rgba(148, 163, 184, 0.3)' : 'rgba(100, 116, 139, 0.3)',
+          type: 'dashed',
+        },
+      },
     },
     grid: {
-      left: '3%',
-      right: '4%',
-      bottom: '3%',
-      top: '40px',
-      containLabel: true
+      left: 10,
+      right: 14,
+      bottom: 6,
+      top: 14,
+      containLabel: true,
     },
+    dataZoom: [
+      {
+        type: 'inside',
+        start: 0,
+        end: 100,
+        zoomOnMouseWheel: 'shift',
+        moveOnMouseMove: true,
+        preventDefaultMouseMove: false,
+      },
+    ],
     xAxis: {
       type: 'category',
       boundaryGap: false,
-      data: trendData.value.map(item => item.date)
+      data: trendData.value.map((item) => item.date),
+      axisLine: {
+        lineStyle: { color: axisLineColor },
+      },
+      axisTick: { show: false },
+      axisLabel: {
+        color: axisTextColor,
+        fontSize: 11,
+        margin: 10,
+      },
     },
     yAxis: {
       type: 'value',
@@ -412,70 +652,104 @@ const updateChart = () => {
       max: yAxisMax,
       minInterval: 1,
       splitNumber: 5,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      splitLine: {
+        lineStyle: {
+          color: splitLineColor,
+          type: 'dashed',
+        },
+      },
       axisLabel: {
-        formatter: '{value}'
-      }
+        color: axisTextColor,
+        fontSize: 11,
+        margin: 10,
+      },
     },
     series: [
       {
         name: '成功次数',
         type: 'line',
-        data: trendData.value.map(item => item.successCount),
-        smooth: true,
-        animation: true,
-        animationDuration: 300,
-        animationEasing: 'cubicInOut',
+        data: trendData.value.map((item) => item.successCount),
+        smooth: 0.32,
+        showSymbol: trendData.value.length <= 1,
         symbol: 'circle',
         symbolSize: 6,
         lineStyle: {
-          width: 2
+          width: 2,
+          color: successColor,
+        },
+        itemStyle: {
+          color: successColor,
+          borderColor: dark ? '#181e2c' : '#ffffff',
+          borderWidth: 1.5,
         },
         areaStyle: {
-          opacity: 0.1
-        }
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: dark ? 'rgba(52, 211, 153, 0.22)' : 'rgba(5, 150, 105, 0.16)' },
+            { offset: 1, color: dark ? 'rgba(52, 211, 153, 0)' : 'rgba(5, 150, 105, 0)' },
+          ]),
+        },
       },
       {
         name: '失败次数',
         type: 'line',
-        data: trendData.value.map(item => item.failedCount),
-        smooth: true,
-        animation: true,
-        animationDuration: 300,
-        animationEasing: 'cubicInOut',
+        data: trendData.value.map((item) => item.failedCount),
+        smooth: 0.32,
+        showSymbol: trendData.value.length <= 1,
         symbol: 'circle',
         symbolSize: 6,
         lineStyle: {
-          width: 2
+          width: 2,
+          color: failedColor,
+        },
+        itemStyle: {
+          color: failedColor,
+          borderColor: dark ? '#181e2c' : '#ffffff',
+          borderWidth: 1.5,
         },
         areaStyle: {
-          opacity: 0.1
-        }
-      }
-    ]
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: dark ? 'rgba(248, 113, 113, 0.2)' : 'rgba(220, 38, 38, 0.14)' },
+            { offset: 1, color: dark ? 'rgba(248, 113, 113, 0)' : 'rgba(220, 38, 38, 0)' },
+          ]),
+        },
+      },
+    ],
   };
+};
 
-  chart.setOption(option, {
-    notMerge: false,
-    lazyUpdate: true,
-    silent: true
-  });
+const ensureChart = () => {
+  if (!chartRef.value) return;
+  if (!chart) {
+    chart = echarts.init(chartRef.value, undefined, {
+      renderer: 'canvas',
+      useDirtyRect: true,
+      devicePixelRatio: window.devicePixelRatio,
+    });
+  }
+  chart.setOption(buildChartOption(), true);
+};
+
+const handleResize = () => {
+  chart?.resize();
 };
 
 // 获取仪表盘数据
 const fetchDashboardData = async () => {
+  refreshing.value = true;
   try {
     const res = await getDashboard();
     stats.value = res.data.stats;
-    recentLogins.value = res.data.recentLogins;
-    trendData.value = res.data.trendData;
+    recentLogins.value = res.data.recentLogins || [];
+    trendData.value = res.data.trendData || [];
     systemInfo.value = res.data.systemInfo;
     await nextTick();
-    // 使用 setTimeout 确保 DOM 完全渲染
-    setTimeout(() => {
-      initChart();
-    }, 300);
-  } catch (error) {
+    ensureChart();
+  } catch {
     // 获取仪表盘数据失败，静默处理
+  } finally {
+    refreshing.value = false;
   }
 };
 
@@ -489,349 +763,55 @@ const handleFailedTaskClick = () => {
   router.push({
     path: '/job/history',
     query: {
-      status: '0' // 0表示失败状态
-    }
+      status: '0',
+    },
   });
 };
 
-// 监听主题变化
-const observer = new MutationObserver(() => {
+// 监听主题变化，无缝重绘图表配色
+const themeObserver = new MutationObserver(() => {
   if (chart) {
-    const theme = getCurrentTheme();
-    chart.dispose();
-    chart = echarts.init(chartRef.value, theme);
-    updateChart();
+    chart.setOption(buildChartOption(), true);
   }
 });
 
-// 监听侧边栏状态变化
-watch(collapsed, (newValue) => {
-  console.log('侧边栏状态变化:', newValue ? '收起' : '展开');
-  const currentChart = chart;
-  if (currentChart && chartRef.value) {
-    currentChart.dispose();
-    setTimeout(() => {
-      chart = echarts.init(chartRef.value, getCurrentTheme(), {
-        renderer: 'canvas',
-        useDirtyRect: true,
-        devicePixelRatio: window.devicePixelRatio
-      });
-      // 设置初始配置
-      const initialOption = {
-        color: ['#67c23a', '#f56c6c'],
-        backgroundColor: 'transparent',
-        tooltip: {
-          trigger: 'axis',
-          axisPointer: {
-            type: 'cross'
-          }
-        },
-        legend: {
-          data: ['成功次数', '失败次数'],
-          top: 0
-        },
-        grid: {
-          left: '3%',
-          right: '4%',
-          bottom: '3%',
-          top: '40px',
-          containLabel: true
-        },
-        dataZoom: [
-          {
-            type: 'inside',
-            start: 0,
-            end: 100,
-            zoomOnMouseWheel: 'shift',
-            moveOnMouseMove: true,
-            preventDefaultMouseMove: false
-          }
-        ],
-        xAxis: {
-          type: 'category',
-          boundaryGap: false,
-          data: []
-        },
-        yAxis: {
-          type: 'value',
-          min: 0,
-          max: 10,
-          minInterval: 1,
-          splitNumber: 5,
-          axisLabel: {
-            formatter: '{value}'
-          }
-        },
-        series: [
-          {
-            name: '成功次数',
-            type: 'line',
-            data: [],
-            smooth: true,
-            animation: true,
-            animationDuration: 300,
-            animationEasing: 'cubicInOut',
-            symbol: 'circle',
-            symbolSize: 6,
-            lineStyle: {
-              width: 2
-            },
-            areaStyle: {
-              opacity: 0.1
-            }
-          },
-          {
-            name: '失败次数',
-            type: 'line',
-            data: [],
-            smooth: true,
-            animation: true,
-            animationDuration: 300,
-            animationEasing: 'cubicInOut',
-            symbol: 'circle',
-            symbolSize: 6,
-            lineStyle: {
-              width: 2
-            },
-            areaStyle: {
-              opacity: 0.1
-            }
-          }
-        ]
-      };
-      chart.setOption(initialOption);
-      // 更新数据
-      updateChart();
-    }, 300);
-  }
-}, { immediate: true });
+// 侧边栏折叠动画结束后自适应图表宽度
+watch(collapsed, () => {
+  window.setTimeout(() => {
+    chart?.resize();
+  }, 240);
+});
 
 onMounted(() => {
-  // 确保在 mounted 后再获取数据和初始化图表
   nextTick(() => {
+    ensureChart();
+    if (chartRef.value && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        chart?.resize();
+      });
+      resizeObserver.observe(chartRef.value);
+    }
     fetchDashboardData();
   });
 
-  // 监听 body 的属性变化
-  observer.observe(document.body, {
+  themeObserver.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ['arco-theme']
+    attributeFilter: ['class'],
   });
 
-  // 添加刷新事件监听
+  window.addEventListener('resize', handleResize, { passive: true });
   window.addEventListener('page-refresh', handlePageRefresh);
 });
 
 onUnmounted(() => {
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+  window.removeEventListener('resize', handleResize);
+  window.removeEventListener('page-refresh', handlePageRefresh);
+  themeObserver.disconnect();
   if (chart) {
-    window.removeEventListener('resize', () => chart?.resize());
     chart.dispose();
     chart = null;
   }
-  // 停止监听
-  observer.disconnect();
-  // 移除刷新事件监听
-  window.removeEventListener('page-refresh', handlePageRefresh);
 });
 </script>
-
-<style scoped>
-.dashboard {
-  padding: 16px;
-  min-height: 100%;
-}
-
-.stat-card {
-  height: 140px;
-  background-color: var(--color-bg-2);
-  transition: all 0.3s;
-  border-radius: 8px;
-  position: relative;
-  overflow: hidden;
-}
-
-.stat-card::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 80px;
-  height: 80px;
-  background: linear-gradient(45deg, transparent, rgba(var(--primary-6), 0.15));
-  border-radius: 0 8px 0 50%;
-}
-
-.stat-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
-  background-color: var(--color-bg-3);
-}
-
-.stat-card.clickable {
-  cursor: pointer;
-  transition: all 0.3s ease;
-}
-
-.stat-card.clickable:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
-  background-color: var(--color-bg-3);
-}
-
-.stat-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 16px;
-  position: relative;
-  z-index: 1;
-}
-
-.stat-title {
-  font-size: 16px;
-  color: var(--color-text-1);
-  font-weight: 500;
-}
-
-.stat-icon {
-  font-size: 24px;
-  color: rgb(var(--primary-6));
-  background-color: rgba(var(--primary-6), 0.1);
-  padding: 8px;
-  border-radius: 8px;
-}
-
-.stat-icon.success {
-  color: rgb(var(--success-6));
-  background-color: rgba(var(--success-6), 0.1);
-}
-
-.stat-icon.error {
-  color: rgb(var(--danger-6));
-  background-color: rgba(var(--danger-6), 0.1);
-}
-
-.stat-content {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  position: relative;
-  z-index: 1;
-}
-
-.stat-value {
-  font-size: 28px;
-  font-weight: 600;
-  color: var(--color-text-1);
-  line-height: 1.2;
-}
-
-.stat-label {
-  font-size: 14px;
-  color: var(--color-text-3);
-}
-
-.list-card,
-.info-card,
-.chart-card {
-  height: 100%;
-  background-color: var(--color-bg-2);
-  border-radius: 8px;
-}
-
-.chart-card {
-  height: 100%;
-  min-height: 420px;
-  background-color: var(--color-bg-2);
-  border-radius: 8px;
-  display: flex;
-  flex-direction: column;
-}
-
-:deep(.arco-card-body) {
-  flex: 1;
-  padding: 16px 16px 16px 16px;
-  height: calc(100% - 52px);
-  display: flex;
-  flex-direction: column;
-}
-
-.chart-container {
-  flex: 1;
-  width: 100%;
-  min-height: 360px;
-}
-
-.list-card {
-  height: 100%;
-  min-height: 420px;
-  background-color: var(--color-bg-2);
-  border-radius: 8px;
-  :deep(.arco-table-container) {
-    height: 360px;
-    overflow: auto;
-  }
-}
-
-.card-title {
-  display: flex;
-  align-items: center;
-  font-size: 16px;
-  font-weight: 500;
-  padding: 4px 0;
-}
-
-.card-title-icon {
-  margin-right: 8px;
-  font-size: 18px;
-  color: rgb(var(--primary-6));
-  background-color: rgba(var(--primary-6), 0.1);
-  padding: 6px;
-  border-radius: 6px;
-}
-
-:deep(.arco-descriptions-item-label) {
-  font-weight: 500;
-  color: var(--color-text-2);
-}
-
-:deep(.arco-descriptions-item-value) {
-  color: var(--color-text-1);
-}
-
-:deep(.arco-table-th) {
-  background-color: var(--color-fill-3) !important;
-  font-weight: 500;
-}
-
-:deep(.arco-table-tr:hover) {
-  background-color: var(--color-fill-3) !important;
-}
-
-:deep(.arco-descriptions) {
-  background-color: var(--color-bg-2);
-}
-
-:deep(.arco-descriptions-bordered) {
-  border-radius: 8px;
-  border: 1px solid var(--color-neutral-4);
-}
-
-:deep(.arco-descriptions-bordered .arco-descriptions-item) {
-  padding: 12px 16px;
-}
-
-:deep(.arco-card) {
-  background-color: var(--color-bg-2);
-  border: 1px solid var(--color-neutral-4);
-}
-
-:deep(.arco-table-container) {
-  border-radius: 8px;
-  border: 1px solid var(--color-neutral-4);
-}
-
-:deep(.arco-table-cell) {
-  padding: 12px 16px;
-}
-</style>

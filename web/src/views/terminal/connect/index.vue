@@ -1,74 +1,239 @@
 <template>
   <div class="terminal-connect" :class="{ 'fullscreen-mode': isFullscreen }">
-    <a-card class="terminal-card">
-      <template #title>
-        <div class="card-title">
-          <icon-link class="icon" />
-          <span class="title">终端连接 - {{ terminalInfo?.name }}</span>
-          <a-tag size="small" :color="terminalInfo?.status === 'online' ? 'green' : 'red'" style="margin-left: 8px">
-            {{ terminalInfo?.status === 'online' ? '在线' : '离线' }}
-          </a-tag>
-        </div>
-      </template>
-      <template #extra>
-        <a-space>
-          <a-button
-            type="primary"
-            status="success"
-            @click="handleConnect"
-            :loading="connecting"
-            :disabled="connecting || !terminalInfo || connected"
+    <div class="flex h-full min-h-0 flex-col overflow-hidden">
+      <!-- 顶部工作台工具栏 -->
+      <header class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/80 bg-card px-4 py-2.5">
+        <div class="flex min-w-0 items-center gap-2.5">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            class="text-muted-foreground hover:text-foreground"
+            title="返回终端列表"
+            aria-label="返回终端列表"
+            @click="handleBack"
           >
-            <template #icon><icon-play-circle /></template>
-            连接
-          </a-button>
-          <a-button type="primary" status="danger" @click="handleDisconnect" v-if="connected">
-            <template #icon><icon-close /></template>
-            关闭连接
-          </a-button>
-          <a-divider direction="vertical" />
-          <a-tooltip content="减小字体">
-            <a-button @click="decreaseFontSize" :disabled="!connected">
-              <template #icon><icon-minus /></template>
-            </a-button>
-          </a-tooltip>
-          <a-tooltip content="增大字体">
-            <a-button @click="increaseFontSize" :disabled="!connected">
-              <template #icon><icon-plus /></template>
-            </a-button>
-          </a-tooltip>
-          <a-tooltip content="减小行高">
-            <a-button @click="decreaseLineHeight" :disabled="!connected">
-              <template #icon><icon-line-height /></template>
-              <template #default>-</template>
-            </a-button>
-          </a-tooltip>
-          <a-tooltip content="增大行高">
-            <a-button @click="increaseLineHeight" :disabled="!connected">
-              <template #icon><icon-line-height /></template>
-              <template #default>+</template>
-            </a-button>
-          </a-tooltip>
-          <a-divider direction="vertical" />
-          <a-button @click="toggleInfoPanel" v-if="connected">
-            <template #icon>
-              <icon-up v-if="showInfoPanel" />
-              <icon-down v-else />
-            </template>
-            {{ showInfoPanel ? '收起信息' : '展开信息' }}
-          </a-button>
-        </a-space>
-      </template>
+            <ArrowLeft class="size-4" />
+          </Button>
+          <span
+            class="flex size-7 shrink-0 items-center justify-center rounded-md border border-border/80 bg-surface-subtle text-primary"
+          >
+            <TerminalIcon class="size-3.5" />
+          </span>
+          <div class="flex min-w-0 flex-wrap items-center gap-2">
+            <span class="truncate text-sm font-semibold text-foreground">
+              {{ terminalInfo?.name || 'SSH 终端' }}
+            </span>
+            <span
+              v-if="terminalInfo"
+              class="code-inline hidden max-w-[260px] truncate tabular-nums text-muted-foreground sm:inline-flex"
+            >
+              {{ terminalInfo.username }}@{{ terminalInfo.host }}:{{ terminalInfo.port }}
+            </span>
+            <Badge
+              :variant="connected ? 'success' : connecting ? 'info' : 'neutral'"
+              class="gap-1.5"
+            >
+              <span
+                class="size-1.5 rounded-full"
+                :class="
+                  connected
+                    ? 'bg-success'
+                    : connecting
+                      ? 'bg-info'
+                      : 'bg-muted-foreground/60'
+                "
+              />
+              {{ connected ? '已连接' : connecting ? '连接中…' : '未连接' }}
+            </Badge>
+          </div>
+        </div>
 
-      <div class="terminal-info" v-if="terminalInfo && showInfoPanel" :class="{ 'fullscreen-info': isFullscreen }">
-        <a-descriptions :column="2" :data="terminalInfoData" />
+        <div class="flex flex-wrap items-center gap-1.5">
+          <!-- 字号控制组 -->
+          <div
+            class="inline-flex items-center rounded-lg border border-border/80 bg-surface-subtle/60 p-0.5"
+            title="字体大小"
+          >
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              title="减小字体"
+              aria-label="减小字体"
+              :disabled="!connected || fontSize <= 8"
+              @click="decreaseFontSize"
+            >
+              <Minus class="size-3" />
+            </Button>
+            <span class="min-w-[40px] px-1 text-center font-mono text-[11px] tabular-nums text-muted-foreground">
+              {{ fontSize }}px
+            </span>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              title="增大字体"
+              aria-label="增大字体"
+              :disabled="!connected || fontSize >= 32"
+              @click="increaseFontSize"
+            >
+              <Plus class="size-3" />
+            </Button>
+          </div>
+
+          <!-- 行高控制组 -->
+          <div
+            class="hidden items-center rounded-lg border border-border/80 bg-surface-subtle/60 p-0.5 sm:inline-flex"
+            title="行高"
+          >
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              title="减小行高"
+              aria-label="减小行高"
+              :disabled="!connected || lineHeight <= 1.0"
+              @click="decreaseLineHeight"
+            >
+              <Minus class="size-3" />
+            </Button>
+            <span class="min-w-[36px] px-1 text-center font-mono text-[11px] tabular-nums text-muted-foreground">
+              {{ lineHeight.toFixed(1) }}×
+            </span>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              title="增大行高"
+              aria-label="增大行高"
+              :disabled="!connected || lineHeight >= 2.0"
+              @click="increaseLineHeight"
+            >
+              <Plus class="size-3" />
+            </Button>
+          </div>
+
+          <!-- 粗体切换 -->
+          <Button
+            :variant="isBold ? 'secondary' : 'outline'"
+            size="icon-sm"
+            title="切换粗体显示"
+            aria-label="切换粗体显示"
+            :disabled="!connected"
+            @click="toggleFontWeight"
+          >
+            <Bold class="size-3.5" />
+          </Button>
+
+          <Separator orientation="vertical" class="mx-1 h-5" />
+
+          <!-- 信息与全屏 -->
+          <Button
+            v-if="terminalInfo"
+            :variant="showInfoPanel ? 'secondary' : 'outline'"
+            size="sm"
+            @click="toggleInfoPanel"
+          >
+            <ChevronUp v-if="showInfoPanel" class="size-3.5" />
+            <ChevronDown v-else class="size-3.5" />
+            <span class="hidden sm:inline">{{ showInfoPanel ? '收起详情' : '主机详情' }}</span>
+          </Button>
+
+          <Button
+            variant="outline"
+            size="icon-sm"
+            :title="isFullscreen ? '退出全屏 (F11)' : '全屏模式 (F11)'"
+            :aria-label="isFullscreen ? '退出全屏' : '全屏模式'"
+            @click="toggleFullscreen"
+          >
+            <Minimize2 v-if="isFullscreen" class="size-3.5" />
+            <Maximize2 v-else class="size-3.5" />
+          </Button>
+
+          <Separator orientation="vertical" class="mx-1 h-5" />
+
+          <!-- 连接控制 -->
+          <Button
+            v-if="!connected"
+            size="sm"
+            :disabled="connecting || !terminalInfo"
+            @click="handleConnect"
+          >
+            <Loader2 v-if="connecting" class="size-3.5 animate-spin" />
+            <CirclePlay v-else class="size-3.5" />
+            {{ connecting ? '连接中…' : '连接' }}
+          </Button>
+          <Button
+            v-else
+            variant="destructive-soft"
+            size="sm"
+            @click="handleDisconnect"
+          >
+            <X class="size-3.5" />
+            断开连接
+          </Button>
+        </div>
+      </header>
+
+      <!-- 主机元信息条 -->
+      <div
+        v-if="terminalInfo && showInfoPanel"
+        class="terminal-info shrink-0 border-b border-border/70 bg-surface-subtle/70 px-4 py-2.5"
+      >
+        <dl class="grid grid-cols-2 gap-x-6 gap-y-2 text-xs sm:grid-cols-3 lg:grid-cols-6">
+          <div v-for="item in terminalInfoData" :key="item.label" class="min-w-0">
+            <dt class="text-[11px] text-muted-foreground">{{ item.label }}</dt>
+            <dd
+              class="mt-0.5 truncate font-medium text-foreground"
+              :class="{ 'font-mono tabular-nums': item.mono }"
+            >
+              {{ item.value }}
+            </dd>
+          </div>
+        </dl>
       </div>
 
-      <div ref="terminalContainer" class="terminal-container" :class="{ connected }" @click="handleTerminalClick" @contextmenu.prevent="handleRightClick" tabindex="0" @focus="handleTerminalFocus">
+      <!-- 终端画布：保持 ref 与 DOM 层级不变，避免影响 FitAddon -->
+      <div
+        ref="terminalContainer"
+        class="terminal-container"
+        :class="{ connected }"
+        tabindex="0"
+        @click="handleTerminalClick"
+        @contextmenu.prevent="handleRightClick"
+        @focus="handleTerminalFocus"
+      >
         <template v-if="!connected">
           <div class="terminal-placeholder">
-            <icon-robot :style="{ fontSize: '48px', marginBottom: '16px' }" />
-            <p>点击上方"连接"按钮开始连接终端</p>
+            <div class="mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-zinc-300">
+              <TerminalIcon class="size-6" />
+            </div>
+            <h2 class="text-base font-medium text-zinc-100">
+              {{ terminalInfo?.name || '准备建立 SSH 会话' }}
+            </h2>
+            <p
+              v-if="terminalInfo"
+              class="mt-1.5 font-mono text-xs tabular-nums text-zinc-400"
+            >
+              ssh {{ terminalInfo.username }}@{{ terminalInfo.host }} -p {{ terminalInfo.port }}
+            </p>
+            <p v-else class="mt-1.5 text-xs text-zinc-400">
+              正在读取主机配置…
+            </p>
+            <div class="mt-5 flex items-center justify-center gap-2">
+              <Button
+                size="sm"
+                :disabled="connecting || !terminalInfo"
+                @click.stop="handleConnect"
+              >
+                <Loader2 v-if="connecting" class="size-3.5 animate-spin" />
+                <CirclePlay v-else class="size-3.5" />
+                {{ connecting ? '正在连接…' : '连接终端' }}
+              </Button>
+            </div>
+            <div class="mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-zinc-500">
+              <span>选中即自动复制</span>
+              <span>·</span>
+              <span>右键快速粘贴</span>
+              <span>·</span>
+              <span>F11 切换全屏</span>
+            </div>
           </div>
         </template>
         <template v-else>
@@ -76,33 +241,65 @@
         </template>
 
         <!-- 操作提示 -->
-        <div class="action-feedback copy-feedback" v-if="showCopyTip">
-          <icon-check-circle class="icon" /> 已复制到剪贴板
+        <div v-if="showCopyTip" class="action-feedback copy-feedback">
+          <CircleCheck class="size-3.5 text-emerald-400" />
+          <span>已复制到剪贴板</span>
         </div>
-        <div class="action-feedback paste-feedback" v-if="showPasteTip">
-          <icon-check-circle class="icon" /> 已粘贴
+        <div v-if="showPasteTip" class="action-feedback paste-feedback">
+          <CircleCheck class="size-3.5 text-emerald-400" />
+          <span>已粘贴</span>
         </div>
       </div>
-    </a-card>
+
+      <!-- 底部终端状态栏 -->
+      <footer class="flex h-7 shrink-0 items-center justify-between gap-4 border-t border-white/10 bg-[#090b10] px-4 font-mono text-[11px] text-zinc-400">
+        <div class="flex min-w-0 items-center gap-2.5">
+          <span class="inline-flex items-center gap-1.5">
+            <span
+              class="size-1.5 rounded-full"
+              :class="connected ? 'bg-emerald-400' : connecting ? 'bg-sky-400' : 'bg-zinc-500'"
+            />
+            <span class="text-zinc-300">{{ connected ? 'SSH CONNECTED' : connecting ? 'CONNECTING' : 'DISCONNECTED' }}</span>
+          </span>
+          <span class="text-zinc-600">|</span>
+          <span v-if="terminalInfo" class="truncate tabular-nums">
+            {{ terminalInfo.username }}@{{ terminalInfo.host }}:{{ terminalInfo.port }}
+          </span>
+        </div>
+        <div class="hidden shrink-0 items-center gap-3 tabular-nums sm:flex">
+          <span>UTF-8</span>
+          <span class="text-zinc-600">·</span>
+          <span>{{ fontSize }}px / {{ lineHeight.toFixed(1) }}×</span>
+          <span class="text-zinc-600">·</span>
+          <span class="text-zinc-500">选中复制 · 右键粘贴</span>
+        </div>
+      </footer>
+    </div>
   </div>
 </template>
 
 <script lang="ts" setup>
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Message } from '@arco-design/web-vue';
+import { toast } from 'vue-sonner';
 import {
-  IconLink,
-  IconPlayCircle,
-  IconRobot,
-  IconUp,
-  IconDown,
-  IconClose,
-  IconMinus,
-  IconPlus,
-  IconLineHeight,
-  IconCheckCircle,
-} from '@arco-design/web-vue/es/icon';
+  ArrowLeft,
+  Bold,
+  CirclePlay,
+  Terminal as TerminalIcon,
+  ChevronUp,
+  ChevronDown,
+  X,
+  Minus,
+  Plus,
+  Maximize2,
+  Minimize2,
+  CircleCheck,
+  Loader2,
+} from '@lucide/vue';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Separator } from '@/components/ui/separator';
 import type { TerminalInfo } from '@/types/terminal';
 import terminalApi from '@/api/terminal';
 import { Terminal } from '@xterm/xterm';
@@ -127,6 +324,8 @@ let terminal: Terminal | null = null;
 let socket: WebSocket | null = null;
 let resizeTimer: number | null = null;
 let reconnectTimer: number | null = null;
+let resizeObserver: ResizeObserver | null = null;
+let isUnmounted = false;
 
 const RECONNECT_INTERVAL = 3000; // 3秒后尝试重连
 const MAX_RECONNECT_ATTEMPTS = 3; // 最大重连次数
@@ -240,26 +439,32 @@ const terminalInfoData = computed(() => {
     {
       label: '终端名称',
       value: terminalInfo.value.name,
+      mono: false,
     },
     {
       label: '主机地址',
       value: terminalInfo.value.host,
+      mono: true,
     },
     {
-      label: 'SSH端口',
+      label: 'SSH 端口',
       value: terminalInfo.value.port.toString(),
+      mono: true,
     },
     {
       label: '用户名',
       value: terminalInfo.value.username,
+      mono: true,
     },
     {
       label: '最后在线',
       value: formatDate(terminalInfo.value.lastSeen),
+      mono: true,
     },
     {
       label: '创建时间',
       value: formatDate(terminalInfo.value.createdAt),
+      mono: true,
     },
   ];
 });
@@ -280,11 +485,13 @@ const formatDate = (date: string) => {
 
 // 获取终端信息
 const fetchTerminalInfo = async () => {
+  if (!Number.isFinite(terminalId.value) || terminalId.value <= 0) return;
   try {
     const res = await terminalApi.getTerminalById(terminalId.value);
     terminalInfo.value = res.data;
   } catch (error) {
-    Message.error('获取终端信息失败');
+    if (isUnmounted) return;
+    toast.error('获取终端信息失败');
     router.push('/terminal/list');
   }
 };
@@ -303,16 +510,35 @@ const initTerminal = () => {
   terminal = new Terminal({
     cursorBlink: true,
     theme: {
-      background: '#1e1e1e',
-      foreground: '#ffffff',
+      background: '#0c0f16',
+      foreground: '#e4e8f1',
+      cursor: '#60a5fa',
+      cursorAccent: '#0c0f16',
+      selectionBackground: 'rgba(96, 165, 250, 0.28)',
+      black: '#1e2433',
+      red: '#f87171',
+      green: '#4ade80',
+      yellow: '#facc15',
+      blue: '#60a5fa',
+      magenta: '#c084fc',
+      cyan: '#22d3ee',
+      white: '#e4e8f1',
+      brightBlack: '#64748b',
+      brightRed: '#fca5a5',
+      brightGreen: '#86efac',
+      brightYellow: '#fde047',
+      brightBlue: '#93c5fd',
+      brightMagenta: '#d8b4fe',
+      brightCyan: '#67e8f9',
+      brightWhite: '#f8fafc',
     },
     fontSize: fontSize.value,
-    fontFamily: 'Consolas, Menlo, Monaco, "Courier New", monospace',
+    fontFamily: '"JetBrains Mono", "SF Mono", Menlo, Monaco, Consolas, "Courier New", monospace',
     fontWeight: isBold.value ? 'bold' : 'normal',
     scrollback: 1000,
     convertEol: true,
     lineHeight: lineHeight.value,
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
     allowTransparency: true,
     rightClickSelectsWord: true, // 右键选中单词
   });
@@ -355,13 +581,15 @@ const initTerminal = () => {
   }
 
   // 监听窗口大小变化
-  const resizeObserver = new ResizeObserver(() => {
+  resizeObserver?.disconnect();
+  resizeObserver = new ResizeObserver(() => {
     // 防抖动处理
     if (resizeTimer) {
       clearTimeout(resizeTimer);
     }
 
     resizeTimer = window.setTimeout(() => {
+      if (isUnmounted) return;
       if (fitAddon) {
         fitAddon.fit();
       }
@@ -415,7 +643,7 @@ const initTerminal = () => {
 
 // 连接终端
 const handleConnect = async () => {
-  if (!terminalInfo.value) {
+  if (!terminalInfo.value || !Number.isFinite(terminalId.value) || terminalId.value <= 0) {
     return;
   }
 
@@ -463,7 +691,7 @@ const handleConnect = async () => {
 
     socket.onopen = () => {
       connected.value = true;
-      Message.success('终端连接成功');
+      toast.success('终端连接成功');
       terminal?.focus();
 
       // 发送终端大小
@@ -487,7 +715,7 @@ const handleConnect = async () => {
             terminal?.write(data.data);
             break;
           case 'error':
-            Message.error(data.data);
+            toast.error(data.data);
             break;
           default:
             // 收到未知类型的消息，静默处理
@@ -499,26 +727,28 @@ const handleConnect = async () => {
     };
 
     socket.onclose = (event) => {
+      if (isUnmounted) return;
       // 只有在非用户主动关闭的情况下才处理重连
       if (event.code !== 1000) {
         connected.value = false;
-        Message.warning('终端连接已断开，正在尝试重新连接...');
+        toast.warning('终端连接已断开，正在尝试重新连接...');
         handleReconnect();
       } else {
         connected.value = false;
         if (event.reason !== '用户主动关闭连接') {
-          Message.warning('终端连接已断开');
+          toast.warning('终端连接已断开');
         }
       }
     };
 
-    socket.onerror = (error) => {
+    socket.onerror = () => {
+      if (isUnmounted) return;
       connected.value = false;
-      Message.error('终端连接失败');
+      toast.error('终端连接失败');
     };
 
   } catch (error) {
-    Message.error('连接终端失败');
+    toast.error('连接终端失败');
     connected.value = false;  // 连接失败时重置状态
   } finally {
     connecting.value = false;
@@ -606,16 +836,22 @@ const handleDisconnect = () => {
     terminal = null;
   }
   connected.value = false;
-  Message.success('终端连接已关闭');
+  toast.success('终端连接已关闭');
 };
 
 // 添加重连机制
 const handleReconnect = () => {
+  if (isUnmounted || !Number.isFinite(terminalId.value) || terminalId.value <= 0) {
+    return;
+  }
   let reconnectAttempts = 0;
 
   const attemptReconnect = () => {
+    if (isUnmounted || !Number.isFinite(terminalId.value) || terminalId.value <= 0) {
+      return;
+    }
     if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
-      Message.error('重连失败，请手动重新连接');
+      toast.error('重连失败，请手动重新连接');
       return;
     }
 
@@ -630,16 +866,21 @@ const handleReconnect = () => {
     socket = new WebSocket(wsUrl);
 
     socket.onopen = () => {
+      if (isUnmounted) {
+        socket?.close(1000, '组件卸载');
+        return;
+      }
       connected.value = true;
       reconnectAttempts = 0;
-      Message.success('终端重新连接成功');
+      toast.success('终端重新连接成功');
       terminal?.focus();
     };
 
     socket.onclose = (event) => {
+      if (isUnmounted) return;
       if (event.code !== 1000) {
         // 如果不是主动关闭，继续尝试重连
-        setTimeout(attemptReconnect, RECONNECT_INTERVAL);
+        reconnectTimer = window.setTimeout(attemptReconnect, RECONNECT_INTERVAL);
       }
     };
 
@@ -698,10 +939,10 @@ function fallbackCopyTextToClipboard(text: string) {
     if (successful) {
       showCopiedFeedback();
     } else {
-      Message.error('复制失败，请手动复制');
+      toast.error('复制失败，请手动复制');
     }
   } catch (err) {
-    Message.error('复制失败，请手动复制');
+    toast.error('复制失败，请手动复制');
   }
   document.body.removeChild(textArea);
 }
@@ -728,7 +969,7 @@ const handleRightClick = async (e: MouseEvent) => {
         showPasteTip.value = true;
         setTimeout(() => { showPasteTip.value = false; }, 1000);
       } else {
-        Message.warning('剪贴板为空，请先复制内容');
+        toast.warning('剪贴板为空，请先复制内容');
       }
       return;
     } catch (err) {
@@ -760,7 +1001,7 @@ const handleRightClick = async (e: MouseEvent) => {
 
   if (!pasted) {
     // 3. 最终提示用户手动粘贴
-    Message.warning('浏览器限制，无法自动粘贴，请使用快捷键 shift+insert 粘贴');
+    toast.warning('浏览器限制，无法自动粘贴，请使用快捷键 shift+insert 粘贴');
     terminal.focus();
   }
 };
@@ -768,19 +1009,19 @@ const handleRightClick = async (e: MouseEvent) => {
 // 粘贴事件处理
 const handlePasteEvent = async (event: ClipboardEvent) => {
   if (!connected.value || !terminal) return;
-  
+
   event.preventDefault();
   event.stopPropagation();
-  
+
   try {
     // 优先从事件中获取数据
     let text = event.clipboardData?.getData('text') || '';
-    
+
     // 如果事件中没有数据，尝试其他方法
     if (!text || !text.trim()) {
       text = await readClipboard();
     }
-    
+
     if (text && text.trim()) {
       if (socket?.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ type: 'input', data: text }));
@@ -788,14 +1029,14 @@ const handlePasteEvent = async (event: ClipboardEvent) => {
         setTimeout(() => { showPasteTip.value = false; }, 1000);
         console.log('右键粘贴成功:', text.length, '个字符');
       } else {
-        Message.warning('终端连接已断开');
+        toast.warning('终端连接已断开');
       }
     } else {
-      Message.warning('剪贴板内容为空');
+      toast.warning('剪贴板内容为空');
     }
   } catch (e) {
     console.error('粘贴事件处理失败:', e);
-    Message.warning('粘贴失败');
+    toast.warning('粘贴失败');
   }
 };
 
@@ -816,7 +1057,7 @@ const requestClipboardPermission = async () => {
 // 更可靠的剪贴板读取函数
 const readClipboard = async (): Promise<string> => {
   let text = '';
-  
+
   try {
     // 方法1: 现代剪贴板API（需要HTTPS或localhost）
     if (navigator.clipboard && navigator.clipboard.readText) {
@@ -830,7 +1071,7 @@ const readClipboard = async (): Promise<string> => {
   } catch (e) {
     console.warn('现代剪贴板API失败:', e);
   }
-  
+
   try {
     // 方法2: 使用execCommand降级方案
     const textArea = document.createElement('textarea');
@@ -840,23 +1081,23 @@ const readClipboard = async (): Promise<string> => {
     textArea.style.opacity = '0';
     textArea.style.pointerEvents = 'none';
     document.body.appendChild(textArea);
-    
+
     textArea.focus();
     textArea.select();
-    
+
     // 尝试执行粘贴命令
     const success = document.execCommand('paste');
     if (success && textArea.value) {
       text = textArea.value;
     }
-    
+
     document.body.removeChild(textArea);
-    
+
     if (text) return text;
   } catch (e) {
     console.warn('execCommand粘贴失败:', e);
   }
-  
+
   // 方法3: 尝试从事件中获取（如果有的话）
   try {
     // 创建一个隐藏的可编辑元素来捕获粘贴事件
@@ -868,7 +1109,7 @@ const readClipboard = async (): Promise<string> => {
     hiddenInput.style.opacity = '0';
     hiddenInput.style.pointerEvents = 'none';
     document.body.appendChild(hiddenInput);
-    
+
     return new Promise((resolve) => {
       const pasteHandler = (e: ClipboardEvent) => {
         e.preventDefault();
@@ -877,10 +1118,10 @@ const readClipboard = async (): Promise<string> => {
         document.body.removeChild(hiddenInput);
         resolve(clipboardText);
       };
-      
+
       hiddenInput.addEventListener('paste', pasteHandler);
       hiddenInput.focus();
-      
+
       // 模拟Ctrl+V
       const pasteEvent = new KeyboardEvent('keydown', {
         key: 'v',
@@ -888,7 +1129,7 @@ const readClipboard = async (): Promise<string> => {
         bubbles: true
       });
       hiddenInput.dispatchEvent(pasteEvent);
-      
+
       // 超时处理
       setTimeout(() => {
         hiddenInput.removeEventListener('paste', pasteHandler);
@@ -901,7 +1142,7 @@ const readClipboard = async (): Promise<string> => {
   } catch (e) {
     console.warn('事件捕获粘贴失败:', e);
   }
-  
+
   return '';
 };
 
@@ -913,10 +1154,10 @@ const handleKeyDown = async (event: KeyboardEvent) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') {
     event.preventDefault();
     event.stopPropagation();
-    
+
     try {
       const text = await readClipboard();
-      
+
       if (text && text.trim()) {
         if (socket?.readyState === WebSocket.OPEN) {
           socket.send(JSON.stringify({ type: 'input', data: text }));
@@ -924,22 +1165,22 @@ const handleKeyDown = async (event: KeyboardEvent) => {
           setTimeout(() => { showPasteTip.value = false; }, 1000);
           console.log('粘贴成功:', text.length, '个字符');
         } else {
-          Message.warning('终端连接已断开');
+          toast.warning('终端连接已断开');
         }
       } else {
-        Message.warning('剪贴板内容为空或无法访问，请尝试右键粘贴');
+        toast.warning('剪贴板内容为空或无法访问，请尝试右键粘贴');
       }
     } catch (e) {
       console.error('粘贴失败:', e);
-      Message.warning('粘贴失败，请尝试右键粘贴或检查浏览器权限');
+      toast.warning('粘贴失败，请尝试右键粘贴或检查浏览器权限');
     }
   }
-  
+
   // 支持 Shift+Insert 粘贴（Linux/Windows 传统快捷键）
   if (event.shiftKey && event.key === 'Insert') {
     event.preventDefault();
     event.stopPropagation();
-    
+
     try {
       const text = await readClipboard();
       if (text && text.trim() && socket?.readyState === WebSocket.OPEN) {
@@ -947,11 +1188,11 @@ const handleKeyDown = async (event: KeyboardEvent) => {
         showPasteTip.value = true;
         setTimeout(() => { showPasteTip.value = false; }, 1000);
       } else if (!text || !text.trim()) {
-        Message.warning('剪贴板内容为空');
+        toast.warning('剪贴板内容为空');
       }
     } catch (e) {
       console.error('Shift+Insert 粘贴失败:', e);
-      Message.warning('无法读取剪贴板内容，请检查浏览器权限');
+      toast.warning('无法读取剪贴板内容，请检查浏览器权限');
     }
   }
 };
@@ -966,11 +1207,12 @@ onMounted(async () => {
     handleConnect();
   }
 
-  // 监听粘贴事件
+  // 监听粘贴与快捷键事件
   if (terminalContainer.value) {
     terminalContainer.value.addEventListener('paste', handlePasteEvent);
     terminalContainer.value.addEventListener('keydown', handleKeyDown);
   }
+  window.addEventListener('keydown', handleF11KeyDown);
 });
 
 // 处理终端容器点击事件
@@ -993,75 +1235,57 @@ const handleTerminalFocus = () => {
 
 // 组件卸载前清理
 onBeforeUnmount(() => {
-  // 清除重连定时器
+  isUnmounted = true;
+
+  // 清除重连与尺寸定时器
   if (reconnectTimer) {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
   }
+  if (resizeTimer) {
+    clearTimeout(resizeTimer);
+    resizeTimer = null;
+  }
+  resizeObserver?.disconnect();
+  resizeObserver = null;
 
   if (socket) {
+    socket.onclose = null;
+    socket.onerror = null;
     socket.close(1000, '组件卸载');
+    socket = null;
   }
   if (terminal) {
     terminal.dispose();
+    terminal = null;
   }
-  // 移除粘贴事件监听
+  // 移除事件监听
   if (terminalContainer.value) {
     terminalContainer.value.removeEventListener('paste', handlePasteEvent);
     terminalContainer.value.removeEventListener('keydown', handleKeyDown);
   }
+  window.removeEventListener('keydown', handleF11KeyDown);
 });
 </script>
 
-<style lang="less">
-// 全局样式
-:global(html.terminal-fullscreen) {
+<style>
+html.terminal-fullscreen,
+body.terminal-fullscreen-body {
   overflow: hidden !important;
   margin: 0 !important;
   padding: 0 !important;
 }
 
-:global(body.terminal-fullscreen-body) {
-  overflow: hidden !important;
-  margin: 0 !important;
-  padding: 0 !important;
+body.terminal-fullscreen-body {
   height: 100vh !important;
   width: 100vw !important;
-
-  .arco-layout {
-    height: 100vh !important;
-    margin: 0 !important;
-    padding: 0 !important;
-  }
-
-  .layout-content {
-    padding: 0 !important;
-    margin: 0 !important;
-  }
-
-  .content-wrapper {
-    padding: 0 !important;
-    margin: 0 !important;
-    min-height: 100vh !important;
-  }
-
-  // 隐藏顶部栏和左侧导航栏
-  .arco-layout-header,
-  .arco-layout-sider {
-    display: none !important;
-  }
-
-  .arco-layout-content {
-    margin-left: 0 !important;
-    margin-top: 0 !important;
-  }
 }
 </style>
 
 <style lang="less" scoped>
 .terminal-connect {
   padding: 0;
-  height: 100vh;
+  height: 100dvh;
   width: 100vw;
   position: fixed;
   top: 0;
@@ -1069,168 +1293,88 @@ onBeforeUnmount(() => {
   right: 0;
   bottom: 0;
   z-index: 1000;
-  background-color: var(--color-bg-1);
+  background-color: var(--background);
   margin: 0;
   border: none;
   border-radius: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
 
-  :deep(.arco-card) {
-    height: 100vh;
-    border-radius: 0;
-    box-shadow: none;
-    margin: 0;
-    border: none;
-    overflow: hidden;
+.terminal-container {
+  flex: 1;
+  position: relative;
+  background-color: #0c0f16;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+
+  &.connected {
+    padding: 10px 12px;
+  }
+
+  .terminal-placeholder {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(440px, calc(100% - 32px));
+    text-align: center;
+  }
+
+  .terminal-content {
+    width: 100%;
+    height: 100%;
     display: flex;
     flex-direction: column;
+    overflow: hidden;
+    background-color: #0c0f16;
 
-    .arco-card-header {
-      border-bottom-color: var(--color-border-2);
-      background-color: var(--color-bg-2);
-      padding: 12px 20px;
-      flex-shrink: 0;
-    }
-
-    .arco-card-body {
-      padding: 0;
-      flex: 1;
+    :deep(.xterm) {
+      height: 100% !important;
       display: flex;
       flex-direction: column;
-      overflow: hidden;
-    }
-  }
+      padding-left: 6px;
 
-  .terminal-info {
-    padding: 12px 20px;
-    background-color: var(--color-fill-2);
-    border-bottom: 1px solid var(--color-border);
-    flex-shrink: 0;
-
-    :deep(.arco-descriptions) {
-      .arco-descriptions-item {
-        padding: 8px 0;
-
-        .arco-descriptions-item-label {
-          color: var(--color-text-2);
-          font-weight: 500;
-        }
-
-        .arco-descriptions-item-value {
-          color: var(--color-text-1);
-        }
-      }
-    }
-  }
-
-  .terminal-container {
-    flex: 1;
-    position: relative;
-    background-color: #1e1e1e;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-
-    &.connected {
-      padding: 8px;
-    }
-
-    .terminal-placeholder {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      text-align: center;
-      color: rgba(255, 255, 255, 0.5);
-
-      .icon {
-        font-size: 48px;
-        margin-bottom: 16px;
+      .xterm-viewport {
+        flex: 1;
       }
 
-      p {
-        font-size: 16px;
+      canvas {
+        padding: 0;
         margin: 0;
       }
     }
-
-    .terminal-content {
-      width: 100%;
-      height: 100%;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      background-color: #1e1e1e;
-
-      :deep(.xterm) {
-        height: 100% !important;
-        display: flex;
-        flex-direction: column;
-        padding-left: 8px;
-
-        .xterm-viewport {
-          flex: 1;
-        }
-
-        canvas {
-          padding: 0;
-          margin: 0;
-        }
-      }
-    }
   }
 }
 
-.card-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-
-  .icon {
-    font-size: 20px;
-    color: rgb(var(--primary-6));
-  }
-
-  .title {
-    font-size: 16px;
-    font-weight: 500;
-  }
-}
-
-// 添加字体控制按钮样式
-:deep(.arco-btn) {
-  &[disabled] {
-    opacity: 0.5;
-  }
-}
-
-// 添加复制粘贴操作反馈的样式
+// 复制粘贴操作反馈
 .action-feedback {
   position: absolute;
-  background-color: rgba(0, 0, 0, 0.75);
-  color: #fff;
-  padding: 8px 16px;
-  border-radius: 4px;
-  font-size: 14px;
+  background-color: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(8px);
+  color: #f8fafc;
+  padding: 6px 12px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 500;
   display: flex;
   align-items: center;
   gap: 6px;
   z-index: 100;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 
   &.copy-feedback {
-    top: 20px;
-    right: 20px;
+    top: 16px;
+    right: 16px;
   }
 
   &.paste-feedback {
-    bottom: 20px;
-    right: 20px;
-  }
-
-  .icon {
-    color: #52c41a;
+    bottom: 16px;
+    right: 16px;
   }
 }
 </style>

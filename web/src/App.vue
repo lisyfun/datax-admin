@@ -1,23 +1,11 @@
 <template>
-  <router-view></router-view>
+  <TooltipProvider :delay-duration="250">
+    <router-view />
+    <Toaster position="top-center" :duration="3500" />
+  </TooltipProvider>
 </template>
 
 <script lang="ts" setup>
-// App root component
+import { Toaster } from '@/components/ui/sonner'
+import { TooltipProvider } from '@/components/ui/tooltip'
 </script>
-
-<style>
-html,
-body {
-  margin: 0;
-  padding: 0;
-  height: 100%;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
-    'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
-    'Noto Color Emoji';
-}
-
-#app {
-  height: 100%;
-}
-</style>

@@ -1,37 +1,63 @@
 <template>
-  <div class="json-form-wrapper">
+  <div class="w-full">
     <template v-if="!value || typeof value !== 'object'">
-      <a-input
-        :model-value="String(value)"
-        @update:model-value="(val: any) => $emit('update', { path: [], value: val })"
+      <Input
+        :model-value="String(value ?? '')"
         placeholder="请输入值"
+        class="font-mono text-xs"
+        @update:model-value="(val) => $emit('update', { path: [], value: val })"
       />
     </template>
 
     <template v-else-if="Array.isArray(value)">
-      <div class="json-array">
-        <div v-for="(item, index) in value" :key="index" class="json-array-item">
-          <JsonForm
-            :value="item"
-            :path="[...currentPath, String(index)]"
-            @update="({ value: val }) => handleArrayUpdate(index, val)"
-          />
-          <a-button type="text" status="danger" @click="handleArrayDelete(index)">
-            <template #icon><icon-delete /></template>
-          </a-button>
+      <div class="flex flex-col gap-2 py-1.5">
+        <div
+          v-for="(item, index) in value"
+          :key="index"
+          class="flex items-center gap-2 rounded-md transition-colors"
+        >
+          <span class="w-5 shrink-0 text-right font-mono text-[11px] text-muted-foreground tabular-nums">
+            {{ index }}
+          </span>
+          <div class="min-w-0 flex-1">
+            <JsonForm
+              :value="item"
+              :path="[...currentPath, String(index)]"
+              @update="({ value: val }) => handleArrayUpdate(index, val)"
+            />
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            class="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+            @click="handleArrayDelete(index)"
+          >
+            <Trash2 class="size-3.5" />
+          </Button>
         </div>
-        <a-button type="dashed" long @click="handleArrayAdd">
-          <template #icon><icon-plus /></template>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          class="w-full border-dashed"
+          @click="handleArrayAdd"
+        >
+          <Plus class="size-3.5" />
           添加项
-        </a-button>
+        </Button>
       </div>
     </template>
 
     <template v-else>
-      <div class="json-object">
-        <div v-for="(val, key) in value" :key="key" class="json-field">
-          <div class="json-field-label">{{ key }}</div>
-          <div class="json-field-value">
+      <div class="py-1.5">
+        <div
+          v-for="(val, key) in value"
+          :key="key"
+          class="mb-3 border-l border-border/80 pl-3.5 last:mb-0"
+        >
+          <div class="mb-1 font-mono text-xs font-medium text-muted-foreground">{{ key }}</div>
+          <div class="flex flex-col gap-2">
             <JsonForm
               :value="val"
               :path="[...currentPath, String(key)]"
@@ -45,7 +71,9 @@
 </template>
 
 <script lang="ts" setup>
-import { IconDelete, IconPlus } from '@arco-design/web-vue/es/icon';
+import { Plus, Trash2 } from '@lucide/vue';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 interface JsonFormProps {
   value: any;
@@ -85,52 +113,3 @@ const handleObjectUpdate = (key: string, value: any) => {
   emit('update', { path: currentPath, value: newObject });
 };
 </script>
-
-<style scoped>
-.json-form-wrapper {
-  width: 100%;
-}
-
-.json-object {
-  padding: 8px 0;
-}
-
-.json-field {
-  margin-bottom: 16px;
-  padding-left: 16px;
-  border-left: 2px solid var(--color-neutral-3);
-}
-
-.json-field:last-child {
-  margin-bottom: 0;
-}
-
-.json-field-label {
-  font-size: 14px;
-  color: var(--color-text-2);
-  margin-bottom: 4px;
-}
-
-.json-field-value {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.json-array {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 8px 0;
-}
-
-.json-array-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.json-array-item :deep(.arco-input-wrapper) {
-  flex: 1;
-}
-</style>

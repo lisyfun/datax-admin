@@ -21,5 +21,7 @@ func RegisterJobRoutes(authenticated *gin.RouterGroup) {
 	authenticated.GET("/jobs", middleware.RequirePermission("job.list.query", "job.list", "job.list.create", "job.list.update", "job.list.delete", "job.list.execute"), jobController.GetJobList)
 	authenticated.GET("/jobs/history", middleware.RequirePermission("job.history.query", "job.history"), jobController.GetJobHistoryList)
 	authenticated.GET("/jobs/history/:id", middleware.RequirePermission("job.history.detail", "job.history.query", "job.history"), jobController.GetJobHistoryDetail)
+	authenticated.GET("/jobs/history/:id/stream", middleware.RequirePermission("job.history.detail", "job.history.query", "job.history"), jobController.StreamJobHistoryLog)
+	authenticated.POST("/jobs/history/:id/cancel", middleware.RequirePermission("job.list.execute"), jobController.CancelJobHistory)
 	authenticated.POST("/jobs/history/clean", middleware.RequirePermission("job.history.query"), jobController.CleanJobHistory)
 }

@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import tailwindcss from '@tailwindcss/vite'
 import path from 'path'
 import viteCompression from 'vite-plugin-compression';
 
@@ -10,6 +11,7 @@ export default defineConfig(({ mode }) => ({
   },
   plugins: [
     vue(),
+    tailwindcss(),
     viteCompression({
       verbose: true,
       disable: false,
@@ -27,12 +29,12 @@ export default defineConfig(({ mode }) => ({
     port: 3000,
     proxy: {
       '/datax/api': {
-        target: 'http://localhost:28080',
+        target: 'http://127.0.0.1:28080',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/datax/, ''),
       },
       '/datax/ws': {
-        target: 'ws://localhost:28080',
+        target: 'ws://127.0.0.1:28080',
         ws: true,
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/datax/, ''),
@@ -55,7 +57,6 @@ export default defineConfig(({ mode }) => ({
       output: {
         manualChunks: {
           'vue-vendor': ['vue', 'vue-router', 'pinia'],
-          'arco-vendor': ['@arco-design/web-vue'],
         },
       },
     },

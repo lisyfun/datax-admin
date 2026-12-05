@@ -1,177 +1,268 @@
 <template>
-  <div class="json-formatter">
-    <!-- 顶部工具栏 -->
-    <div class="toolbar">
-      <div class="toolbar-left">
-        <h2 class="title">JSON 格式化工具</h2>
-        <div class="status-info">
-          <a-tag v-if="isValidJson" color="green">
-            <template #icon><icon-check-circle /></template>
-            有效 JSON
-          </a-tag>
-          <a-tag v-else-if="jsonContent && !isValidJson" color="red">
-            <template #icon><icon-close-circle /></template>
-            无效 JSON
-          </a-tag>
-          <span v-if="jsonStats.size" class="stats">
-            {{ jsonStats.lines }} 行 · {{ jsonStats.size }} 字符
-          </span>
-        </div>
-      </div>
-      <div class="toolbar-right">
-        <a-space>
-          <a-button-group>
-            <a-button
-              :type="viewMode === 'tree' ? 'primary' : 'outline'"
-              @click="viewMode = 'tree'"
-            >
-              <template #icon><icon-mind-mapping /></template>
-              树形视图
-            </a-button>
-            <a-button
-              :type="viewMode === 'text' ? 'primary' : 'outline'"
-              @click="viewMode = 'text'"
-            >
-              <template #icon><icon-code /></template>
-              文本视图
-            </a-button>
-          </a-button-group>
-          <a-divider direction="vertical" />
-          <a-button @click="formatJson" :disabled="!jsonContent">
-            <template #icon><icon-code-square /></template>
-            格式化
-          </a-button>
-          <a-button @click="compressJson" :disabled="!jsonContent">
-            <template #icon><icon-safe /></template>
-            压缩
-          </a-button>
-          <a-button @click="copyContent" :disabled="!jsonContent">
-            <template #icon><icon-copy /></template>
-            复制
-          </a-button>
-          <a-button @click="clearContent">
-            <template #icon><icon-delete /></template>
-            清空
-          </a-button>
-        </a-space>
-      </div>
-    </div>
+  <div class="flex h-full min-h-0 flex-1 flex-col gap-4 lg:overflow-hidden">
+    <PageHeader title="JSON 格式化" description="支持实时语法校验、树形检索、格式化压缩与本地文件导入导出" class="shrink-0">
+      <template #badge>
+        <Badge v-if="isValidJson" variant="success" class="gap-1">
+          <CircleCheck class="size-3" />
+          有效 JSON
+        </Badge>
+        <Badge v-else-if="jsonContent && !isValidJson" variant="danger" class="gap-1">
+          <CircleX class="size-3" />
+          语法错误
+        </Badge>
+        <span
+          v-if="jsonStats.size"
+          class="font-mono text-xs tabular-nums text-muted-foreground"
+        >
+          {{ jsonStats.lines }} 行 · {{ jsonStats.size }} 字符
+        </span>
+      </template>
+      <template #actions>
+        <Button variant="outline" :disabled="!jsonContent" @click="compressJson">
+          <Minimize2 class="size-4" />
+          压缩
+        </Button>
+        <Button variant="outline" :disabled="!jsonContent" @click="copyContent">
+          <Copy class="size-4" />
+          复制
+        </Button>
+        <Button variant="outline" :disabled="!jsonContent" @click="clearContent">
+          <Trash2 class="size-4" />
+          清空
+        </Button>
+        <Button :disabled="!jsonContent" @click="formatJson">
+          <Braces class="size-4" />
+          格式化
+        </Button>
+      </template>
+    </PageHeader>
 
-    <!-- 主要内容区域 -->
-    <div class="main-content">
-      <!-- 左侧编辑器 -->
-      <div class="editor-panel" :style="{ width: leftWidth + '%' }">
-        <div class="panel-header">
-          <span class="panel-title">JSON 编辑器</span>
-          <a-space size="small">
-            <a-button size="mini" @click="uploadFile">
-              <template #icon><icon-upload /></template>
-              上传文件
-            </a-button>
-            <a-button size="mini" @click="downloadFile" :disabled="!isValidJson">
-              <template #icon><icon-download /></template>
-              下载
-            </a-button>
-          </a-space>
-        </div>
-        <div class="editor-container">
-          <a-textarea
-            v-model="jsonContent"
-            :auto-size="false"
-            placeholder="请输入或粘贴 JSON 内容..."
-            allow-clear
-            @input="handleInput"
-            @paste="handlePaste"
-            class="json-editor"
-          />
-          <div v-if="errorMessage" class="error-message">
-            <icon-exclamation-circle />
-            {{ errorMessage }}
+    <!-- 分栏工作台 -->
+    <Card class="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0">
+      <div class="main-content relative flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
+        <!-- 左侧编辑器 -->
+        <div
+          class="editor-panel flex min-h-0 flex-col overflow-hidden max-md:h-1/2 max-md:w-full! max-md:border-b max-md:border-border/70"
+          :class="{ 'bg-primary/[0.03]': isDraggingFile }"
+          :style="{ width: leftWidth + '%' }"
+          @dragover.prevent="isDraggingFile = true"
+          @dragleave.prevent="isDraggingFile = false"
+          @drop.prevent="handleFileDrop"
+        >
+          <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-surface-subtle/70 px-3.5">
+            <div class="flex items-center gap-2">
+              <Code class="size-3.5 text-muted-foreground" />
+              <span class="text-xs font-medium text-foreground">源码输入</span>
+            </div>
+            <div class="flex items-center gap-1">
+              <Button variant="ghost" size="xs" @click="loadSample">
+                <Braces class="size-3" />
+                示例
+              </Button>
+              <Button variant="ghost" size="xs" @click="uploadFile">
+                <Upload class="size-3" />
+                上传
+              </Button>
+              <Button variant="ghost" size="xs" :disabled="!isValidJson" @click="downloadFile">
+                <Download class="size-3" />
+                下载
+              </Button>
+            </div>
           </div>
-        </div>
-      </div>
 
-      <!-- 可拖动的分割线 -->
-      <div
-        class="resizer"
-        @mousedown="startResize"
-        @dblclick="resetSplit"
-      >
-        <div class="resizer-line"></div>
-      </div>
-
-      <!-- 右侧预览面板 -->
-      <div class="preview-panel" :style="{ width: rightWidth + '%' }">
-        <div class="panel-header">
-          <span class="panel-title">
-            {{ viewMode === 'tree' ? '树形结构' : '格式化预览' }}
-          </span>
-          <a-space size="small" v-if="viewMode === 'tree' && jsonData">
-            <a-input-search
-              v-model="searchText"
-              placeholder="搜索键或值..."
-              size="mini"
-              style="width: 200px"
-              @search="handleSearch"
-              @clear="clearSearch"
-              allow-clear
+          <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+            <Textarea
+              v-model="jsonContent"
+              placeholder="在此输入、粘贴或拖入 .json 文件…"
+              spellcheck="false"
+              class="h-full min-h-0 flex-1 resize-none overflow-y-auto rounded-none border-0 bg-surface-subtle/30 px-4 py-3.5 font-mono text-[13px] leading-relaxed text-foreground shadow-none field-sizing-fixed placeholder:text-muted-foreground/60 focus-visible:border-0 focus-visible:ring-0 dark:bg-[#0d1017]"
+              @update:model-value="handleInput"
+              @paste="handlePaste"
             />
-            <a-button size="mini" @click="expandAll">
-              <template #icon><icon-expand /></template>
-              展开
-            </a-button>
-            <a-button size="mini" @click="collapseAll">
-              <template #icon><icon-shrink /></template>
-              收起
-            </a-button>
-          </a-space>
-        </div>
-        <div class="preview-container">
-          <!-- 空状态 -->
-          <div v-if="!jsonData" class="empty-state">
-            <icon-file />
-            <p>在左侧输入 JSON 内容</p>
-            <p class="empty-tip">支持拖拽文件上传</p>
-          </div>
-
-          <!-- 树形视图 -->
-          <div v-else-if="viewMode === 'tree'" class="tree-view">
-            <a-tree
-              :data="filteredTreeData"
-              v-model:expanded-keys="expandedKeys"
-              :show-line="true"
-              :show-icon="false"
-              block-node
+            <div
+              v-if="errorMessage"
+              class="flex shrink-0 items-center gap-2 border-t border-destructive/25 bg-destructive/10 px-3.5 py-2 font-mono text-xs text-destructive"
             >
-              <template #title="nodeData">
-                <div class="tree-node" :class="{ 'highlight': nodeData.highlight }">
-                  <span class="node-key">{{ nodeData.title }}</span>
-                  <span v-if="!isObject(nodeData.value)" class="node-separator">:</span>
-                  <span v-if="!isObject(nodeData.value)">
-                    {{ formatValue(nodeData.value) }}
-                  </span>
-                  <span v-if="isObject(nodeData.value)" class="node-type">
-                    {{ getObjectTypeLabel(nodeData.value) }}
-                  </span>
-                </div>
-              </template>
-            </a-tree>
+              <CircleX class="size-3.5 shrink-0" />
+              <span class="truncate" :title="errorMessage">{{ errorMessage }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 极细可拖动分割线 -->
+        <div
+          class="group relative w-px shrink-0 cursor-col-resize bg-border/80 transition-colors duration-150 hover:bg-primary/70 max-md:hidden"
+          title="拖动调整分栏宽度，双击重置"
+          @mousedown="startResize"
+          @dblclick="resetSplit"
+        >
+          <div class="absolute inset-y-0 -inset-x-1.5 z-10" />
+          <div
+            class="pointer-events-none absolute left-1/2 top-1/2 h-8 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-border opacity-0 transition-opacity duration-150 group-hover:bg-primary group-hover:opacity-100"
+          />
+        </div>
+
+        <!-- 右侧预览面板 -->
+        <div
+          class="preview-panel flex min-h-0 flex-col overflow-hidden max-md:h-1/2 max-md:w-full!"
+          :style="{ width: rightWidth + '%' }"
+        >
+          <div class="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-surface-subtle/70 px-3.5 py-1.5">
+            <div class="flex items-center gap-2">
+              <div class="inline-flex items-center rounded-md border border-border/80 bg-background p-0.5">
+                <Button
+                  :variant="viewMode === 'tree' ? 'secondary' : 'ghost'"
+                  size="xs"
+                  class="h-6 rounded-sm px-2 text-xs"
+                  @click="viewMode = 'tree'"
+                >
+                  <ListTree class="size-3" />
+                  树形
+                </Button>
+                <Button
+                  :variant="viewMode === 'text' ? 'secondary' : 'ghost'"
+                  size="xs"
+                  class="h-6 rounded-sm px-2 text-xs"
+                  @click="viewMode = 'text'"
+                >
+                  <Code class="size-3" />
+                  文本
+                </Button>
+              </div>
+            </div>
+
+            <div v-if="viewMode === 'tree' && jsonData" class="flex flex-wrap items-center gap-1.5">
+              <div class="relative w-[172px] max-w-full">
+                <Search
+                  class="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+                />
+                <Input
+                  v-model="searchText"
+                  placeholder="搜索键或值…"
+                  class="h-7 pl-7 pr-6 text-xs"
+                  @keyup.enter="handleSearch(searchText)"
+                />
+                <button
+                  v-if="searchText"
+                  type="button"
+                  class="absolute right-1.5 top-1/2 flex size-4 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground"
+                  aria-label="清除搜索"
+                  @click="clearSearch"
+                >
+                  <X class="size-3" />
+                </button>
+              </div>
+              <Button variant="ghost" size="xs" title="展开全部" @click="expandAll">
+                <ChevronsUpDown class="size-3.5" />
+                展开
+              </Button>
+              <Button variant="ghost" size="xs" title="收起全部" @click="collapseAll">
+                <ChevronsDownUp class="size-3.5" />
+                收起
+              </Button>
+            </div>
           </div>
 
-          <!-- 文本视图 -->
-          <div v-else class="text-view">
-            <pre class="formatted-json">{{ formattedJson }}</pre>
+          <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <!-- 空状态 -->
+            <div v-if="!jsonData" class="flex flex-1 items-center justify-center p-6">
+              <EmptyState
+                title="等待输入 JSON"
+                description="在左侧输入、粘贴或拖入 .json 文件，右侧将实时渲染树形结构与格式化文本"
+                compact
+              >
+                <template #icon>
+                  <FileJson class="size-5 text-muted-foreground" />
+                </template>
+                <template #action>
+                  <Button variant="outline" size="sm" @click="loadSample">
+                    <Braces class="size-3.5" />
+                    加载示例 JSON
+                  </Button>
+                </template>
+              </EmptyState>
+            </div>
+
+            <!-- 树形视图 -->
+            <div v-else-if="viewMode === 'tree'" class="min-h-0 flex-1 overflow-auto p-3.5">
+              <div
+                v-if="visibleTreeNodes.length === 0"
+                class="py-12 text-center text-xs text-muted-foreground"
+              >
+                未找到匹配「{{ searchText }}」的节点
+              </div>
+              <div
+                v-for="node in visibleTreeNodes"
+                :key="node.key"
+                class="group flex items-start gap-1.5 rounded-md py-0.5 pr-2 font-mono text-[13px] leading-relaxed transition-colors duration-100 hover:bg-muted/60"
+                :class="{ 'bg-primary/10 ring-1 ring-primary/20': node.highlight }"
+                :style="{ paddingLeft: node.depth * 18 + 6 + 'px' }"
+              >
+                <button
+                  v-if="node.children && node.children.length"
+                  type="button"
+                  class="mt-1 flex size-3.5 shrink-0 items-center justify-center rounded-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  :aria-label="isExpanded(node.key) ? '收起节点' : '展开节点'"
+                  @click="toggleNode(node.key)"
+                >
+                  <ChevronRight
+                    class="size-3.5 transition-transform duration-150"
+                    :class="{ 'rotate-90': isExpanded(node.key) }"
+                  />
+                </button>
+                <span v-else class="mt-1 size-3.5 shrink-0" />
+                <span class="shrink-0 font-medium text-primary dark:text-sky-300">{{ node.title }}</span>
+                <template v-if="!isObject(node.value)">
+                  <span class="text-muted-foreground/70">:</span>
+                  <span
+                    class="min-w-0 flex-1 whitespace-pre-wrap break-words"
+                    :class="getValueClass(node.value)"
+                  >
+                    {{ formatValue(node.value) }}
+                  </span>
+                  <button
+                    type="button"
+                    class="ml-auto shrink-0 rounded px-1 py-0.5 text-[11px] text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground group-hover:opacity-100"
+                    title="复制值"
+                    @click.stop="copyNodeValue(node.value)"
+                  >
+                    <Copy class="size-3" />
+                  </button>
+                </template>
+                <span
+                  v-else
+                  class="ml-1 mt-0.5 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground"
+                >
+                  {{ getObjectTypeLabel(node.value) }}
+                </span>
+              </div>
+            </div>
+
+            <!-- 文本视图 -->
+            <div v-else class="min-h-0 flex-1 overflow-auto bg-surface-subtle/30 dark:bg-[#0d1017]">
+              <pre class="m-0 min-h-full whitespace-pre-wrap p-4 font-mono text-[13px] leading-relaxed text-foreground">{{ formattedJson }}</pre>
+            </div>
           </div>
         </div>
       </div>
-    </div>
+
+      <!-- 底部工作台状态栏 -->
+      <div class="flex h-7 shrink-0 items-center justify-between gap-4 border-t border-border/70 bg-surface-subtle/50 px-3.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+        <div class="flex items-center gap-2.5">
+          <span>UTF-8</span>
+          <span class="text-border">·</span>
+          <span>{{ jsonStats.lines }} 行 / {{ jsonStats.size }} 字符</span>
+        </div>
+        <span class="hidden sm:inline">拖动中线调整分栏比例 · 双击重置 50/50</span>
+      </div>
+    </Card>
 
     <!-- 隐藏的文件输入 -->
     <input
       ref="fileInput"
       type="file"
       accept=".json,.txt"
-      style="display: none"
+      class="hidden"
       @change="handleFileUpload"
     />
   </div>
@@ -179,12 +270,32 @@
 
 <script lang="ts" setup>
 import { ref, computed, watch, nextTick } from 'vue'
-import { Message } from '@arco-design/web-vue'
+import { toast } from 'vue-sonner'
 import {
-  IconFile, IconExpand, IconShrink, IconCheckCircle, IconCloseCircle,
-  IconExclamationCircle, IconMindMapping, IconCode, IconCodeSquare,
-  IconSafe, IconCopy, IconDelete, IconUpload, IconDownload
-} from '@arco-design/web-vue/es/icon'
+  Braces,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  CircleCheck,
+  CircleX,
+  Code,
+  Copy,
+  Download,
+  FileJson,
+  ListTree,
+  Minimize2,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from '@lucide/vue'
+import PageHeader from '@/components/common/PageHeader.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 
 // 响应式数据
 const jsonContent = ref('')
@@ -194,6 +305,7 @@ const viewMode = ref<'tree' | 'text'>('tree')
 const searchText = ref('')
 const errorMessage = ref('')
 const fileInput = ref<HTMLInputElement>()
+const isDraggingFile = ref(false)
 
 // 分割线拖拽相关
 const leftWidth = ref(50)
@@ -285,8 +397,47 @@ const filterTreeData = (nodes: any[], searchTerm: string): any[] => {
   }, [])
 }
 
+interface JsonTreeNode {
+  key: string
+  title: string
+  value: unknown
+  children?: JsonTreeNode[]
+  highlight?: boolean
+  path?: string
+}
+
+interface FlatJsonNode extends JsonTreeNode {
+  depth: number
+}
+
+// 将树形数据按展开状态拍平用于渲染（保持原有 expandedKeys 逻辑）
+const flattenNodes = (nodes: JsonTreeNode[], expanded: string[], depth = 0): FlatJsonNode[] => {
+  return nodes.reduce((acc: FlatJsonNode[], node: JsonTreeNode) => {
+    acc.push({ ...node, depth })
+    if (node.children && node.children.length > 0 && expanded.includes(node.key)) {
+      acc.push(...flattenNodes(node.children, expanded, depth + 1))
+    }
+    return acc
+  }, [])
+}
+
+const visibleTreeNodes = computed(() =>
+  flattenNodes(filteredTreeData.value, expandedKeys.value)
+)
+
+const isExpanded = (key: string) => expandedKeys.value.includes(key)
+
+const toggleNode = (key: string) => {
+  expandedKeys.value = isExpanded(key)
+    ? expandedKeys.value.filter((k) => k !== key)
+    : [...expandedKeys.value, key]
+}
+
 // 事件处理方法
-const handleInput = () => {
+const handleInput = (value?: string | number) => {
+  if (typeof value === 'string') {
+    jsonContent.value = value
+  }
   errorMessage.value = ''
   try {
     if (!jsonContent.value.trim()) {
@@ -326,23 +477,62 @@ const uploadFile = () => {
 const handleFileUpload = (event: Event) => {
   const file = (event.target as HTMLInputElement).files?.[0]
   if (!file) return
+  readJsonFile(file)
+}
 
+const handleFileDrop = (event: DragEvent) => {
+  isDraggingFile.value = false
+  const file = event.dataTransfer?.files?.[0]
+  if (!file) return
+  readJsonFile(file)
+}
+
+const readJsonFile = (file: File) => {
   const reader = new FileReader()
   reader.onload = (e) => {
     const content = e.target?.result as string
     jsonContent.value = content
     handleInput()
-    Message.success('文件上传成功')
+    toast.success('文件加载成功')
   }
   reader.onerror = () => {
-    Message.error('文件读取失败')
+    toast.error('文件读取失败')
   }
   reader.readAsText(file)
 }
 
+const loadSample = () => {
+  const sample = {
+    service: 'datax-admin',
+    version: '2.4.0',
+    active: true,
+    nodes: [
+      { id: 1, host: '10.0.1.12', port: 6379, role: 'primary' },
+      { id: 2, host: '10.0.1.13', port: 6379, role: 'replica' },
+    ],
+    metrics: {
+      qps: 12840,
+      latencyMs: 3.4,
+      lastError: null,
+    },
+  }
+  jsonContent.value = JSON.stringify(sample, null, 2)
+  handleInput()
+}
+
+const copyNodeValue = async (value: unknown) => {
+  try {
+    const text = value === null ? 'null' : String(value)
+    await navigator.clipboard.writeText(text)
+    toast.success('已复制节点值')
+  } catch {
+    toast.error('复制失败')
+  }
+}
+
 const downloadFile = () => {
   if (!isValidJson.value) {
-    Message.warning('请确保 JSON 格式正确')
+    toast.warning('请确保 JSON 格式正确')
     return
   }
 
@@ -355,7 +545,7 @@ const downloadFile = () => {
   a.click()
   document.body.removeChild(a)
   URL.revokeObjectURL(url)
-  Message.success('文件下载成功')
+  toast.success('文件下载成功')
 }
 
 const handlePaste = (e: ClipboardEvent) => {
@@ -368,11 +558,11 @@ const handlePaste = (e: ClipboardEvent) => {
     const obj = JSON.parse(pastedText)
     jsonContent.value = JSON.stringify(obj, null, 2)
     jsonData.value = obj
-    Message.success('格式化成功')
+    toast.success('格式化成功')
     expandAll()
   } catch (error) {
     jsonContent.value = pastedText
-    Message.error('无效的 JSON 格式')
+    toast.error('无效的 JSON 格式')
   }
 }
 
@@ -380,34 +570,34 @@ const handlePaste = (e: ClipboardEvent) => {
 const formatJson = () => {
   try {
     if (!jsonContent.value.trim()) {
-      Message.warning('请输入 JSON 内容')
+      toast.warning('请输入 JSON 内容')
       return
     }
     const obj = JSON.parse(jsonContent.value)
     jsonContent.value = JSON.stringify(obj, null, 2)
     jsonData.value = obj
     errorMessage.value = ''
-    Message.success('格式化成功')
+    toast.success('格式化成功')
   } catch (error: any) {
     errorMessage.value = `JSON 解析错误: ${error.message}`
-    Message.error('无效的 JSON 格式')
+    toast.error('无效的 JSON 格式')
   }
 }
 
 const compressJson = () => {
   try {
     if (!jsonContent.value.trim()) {
-      Message.warning('请输入 JSON 内容')
+      toast.warning('请输入 JSON 内容')
       return
     }
     const obj = JSON.parse(jsonContent.value)
     jsonContent.value = JSON.stringify(obj)
     jsonData.value = obj
     errorMessage.value = ''
-    Message.success('压缩成功')
+    toast.success('压缩成功')
   } catch (error: any) {
     errorMessage.value = `JSON 解析错误: ${error.message}`
-    Message.error('无效的 JSON 格式')
+    toast.error('无效的 JSON 格式')
   }
 }
 
@@ -416,20 +606,20 @@ const clearContent = () => {
   jsonData.value = null
   errorMessage.value = ''
   searchText.value = ''
-  Message.success('已清空')
+  toast.success('已清空')
 }
 
 const copyContent = async () => {
   if (!jsonContent.value) {
-    Message.warning('没有可复制的内容')
+    toast.warning('没有可复制的内容')
     return
   }
   try {
     const textToCopy = viewMode.value === 'text' ? formattedJson.value : jsonContent.value
     await navigator.clipboard.writeText(textToCopy)
-    Message.success('复制成功')
+    toast.success('复制成功')
   } catch (error) {
-    Message.error('复制失败')
+    toast.error('复制失败')
   }
 }
 
@@ -518,6 +708,14 @@ const formatValue = (value: any): string => {
   return String(value)
 }
 
+const getValueClass = (value: unknown): string => {
+  if (value === null) return 'italic text-rose-600 dark:text-rose-400'
+  if (typeof value === 'string') return 'text-emerald-600 dark:text-emerald-400'
+  if (typeof value === 'number') return 'text-sky-600 dark:text-sky-400'
+  if (typeof value === 'boolean') return 'text-amber-600 dark:text-amber-400'
+  return 'text-muted-foreground'
+}
+
 const getObjectTypeLabel = (value: any): string => {
   if (Array.isArray(value)) {
     return `Array(${value.length})`
@@ -554,438 +752,3 @@ watch(searchText, (newValue) => {
   }
 })
 </script>
-
-<style scoped>
-.json-formatter {
-  height: calc(100vh - 60px); /* 减去顶部导航栏高度 */
-  display: flex;
-  flex-direction: column;
-  background: var(--color-bg-1);
-}
-
-/* 工具栏样式 */
-.toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 16px 20px;
-  background: var(--color-bg-2);
-  border-bottom: 1px solid var(--color-border-2);
-  flex-shrink: 0;
-}
-
-.toolbar-left {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--color-text-1);
-}
-
-.status-info {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.stats {
-  font-size: 12px;
-  color: var(--color-text-3);
-}
-
-.toolbar-right {
-  display: flex;
-  align-items: center;
-}
-
-/* 主要内容区域 */
-.main-content {
-  flex: 1;
-  display: flex;
-  min-height: 0;
-  position: relative;
-}
-
-/* 面板样式 */
-.editor-panel,
-.preview-panel {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.editor-panel {
-  border-right: none;
-}
-
-/* 可拖动分割线 */
-.resizer {
-  width: 8px;
-  background: var(--color-border-2);
-  cursor: col-resize;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  flex-shrink: 0;
-  transition: background-color 0.2s ease;
-}
-
-.resizer:hover {
-  background: var(--color-primary-light-4);
-}
-
-.resizer-line {
-  width: 2px;
-  height: 40px;
-  background: var(--color-border-3);
-  border-radius: 1px;
-  transition: all 0.2s ease;
-}
-
-.resizer:hover .resizer-line {
-  background: var(--color-primary-6);
-  height: 60px;
-}
-
-.panel-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 12px 16px;
-  background: var(--color-bg-2);
-  border-bottom: 1px solid var(--color-border-2);
-  flex-shrink: 0;
-}
-
-.panel-title {
-  font-weight: 500;
-  color: var(--color-text-1);
-}
-
-/* 编辑器容器 */
-.editor-container {
-  flex: 1;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-}
-
-.json-editor {
-  flex: 1;
-  border: none !important;
-  border-radius: 0 !important;
-}
-
-.json-editor :deep(.arco-textarea-wrapper) {
-  height: 100%;
-  border: none;
-  border-radius: 0;
-}
-
-.json-editor :deep(.arco-textarea) {
-  height: 100%;
-  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-  font-size: 14px;
-  line-height: 1.5;
-  border: none;
-  resize: none;
-  padding: 16px;
-}
-
-.error-message {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  background: var(--color-danger-light-1);
-  color: var(--color-danger-6);
-  padding: 8px 16px;
-  font-size: 12px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border-top: 1px solid var(--color-danger-3);
-}
-
-/* 预览容器 */
-.preview-container {
-  flex: 1;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-/* 空状态 */
-.empty-state {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  color: var(--color-text-3);
-  gap: 8px;
-}
-
-.empty-state svg {
-  font-size: 48px;
-  opacity: 0.5;
-}
-
-.empty-tip {
-  font-size: 12px;
-  opacity: 0.7;
-}
-
-/* 树形视图 */
-.tree-view {
-  flex: 1;
-  overflow: auto;
-  padding: 8px;
-  height: 100%;
-  min-height: 0;
-  width: 100%;
-}
-
-.tree-node {
-  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-  font-size: 13px;
-  display: flex;
-  align-items: flex-start;
-  gap: 4px;
-  width: 100%;
-  line-height: 1.4;
-
-  /* 默认单行显示 */
-  white-space: nowrap;
-  overflow: hidden;
-
-  /* 包含长文本时允许换行 */
-  &:has(.long-text) {
-    white-space: normal;
-    overflow: visible;
-    align-items: flex-start;
-  }
-}
-
-.tree-node.highlight {
-  background: var(--color-primary-light-1);
-  border-radius: 2px;
-  padding: 0 4px;
-}
-
-.node-key {
-  color: var(--color-primary-6);
-  font-weight: 500;
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.node-separator {
-  color: var(--color-text-3);
-}
-
-.node-value {
-  &.string {
-    color: #22863a;
-    /* 短文本：单行显示，超出显示省略号 */
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 400px;
-
-    /* 长文本：多行显示，允许换行，充分利用可用空间 */
-    &.long-text {
-      white-space: pre-wrap;
-      word-break: break-word;
-      max-width: calc(100% - 100px); /* 使用calc计算，减去缩进和图标空间 */
-      min-width: 300px; /* 降低最小宽度 */
-      width: auto;
-      overflow: visible;
-      text-overflow: unset;
-    }
-  }
-  &.number {
-    color: #005cc5;
-    white-space: nowrap;
-  }
-  &.boolean {
-    color: #e36209;
-    white-space: nowrap;
-  }
-  &.null {
-    color: #b31d28;
-    font-style: italic;
-    white-space: nowrap;
-  }
-}
-
-.node-type {
-  color: var(--color-text-3);
-  font-size: 11px;
-  background: var(--color-fill-2);
-  padding: 1px 4px;
-  border-radius: 2px;
-  margin-left: 4px;
-}
-
-/* 文本视图 */
-.text-view {
-  flex: 1;
-  overflow: auto;
-  padding: 16px;
-  height: 100%;
-  min-height: 0;
-}
-
-.formatted-json {
-  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-  font-size: 13px;
-  line-height: 1.5;
-  margin: 0;
-  white-space: pre-wrap;
-  color: var(--color-text-1);
-  min-height: 100%;
-}
-
-/* 树形组件样式覆盖 */
-:deep(.arco-tree) {
-  height: 100%;
-  overflow: auto;
-}
-
-:deep(.arco-tree-node) {
-  width: 100%;
-}
-
-:deep(.arco-tree-node-title) {
-  width: 100%;
-  line-height: 1.4;
-  min-height: auto;
-
-  /* 默认单行显示 */
-  overflow: hidden;
-  white-space: nowrap;
-
-  /* 包含长文本时允许换行 */
-  &:has(.long-text) {
-    overflow: visible;
-    white-space: normal;
-  }
-}
-
-:deep(.arco-tree-node-content) {
-  padding: 2px 0;
-  width: 100%;
-  align-items: flex-start;
-}
-
-:deep(.arco-tree-node-switcher) {
-  color: var(--color-text-3);
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-:deep(.arco-tree-node-indent) {
-  flex-shrink: 0;
-}
-
-/* 预览容器样式优化 */
-.preview-container {
-  flex: 1;
-  overflow: auto;
-  width: 100%;
-}
-
-.tree-view {
-  padding: 16px;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-/* 确保树形节点能够充分利用宽度 */
-:deep(.arco-tree-node) {
-  width: 100%;
-}
-
-:deep(.arco-tree-node-title) {
-  width: 100%;
-  max-width: none;
-}
-
-/* 处理短文本 - 使用省略号 */
-:deep(.arco-tree-node-title .node-value.string:not(.long-text)) {
-  max-width: 400px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 处理长文本 - 允许换行，充分利用可用空间 */
-:deep(.arco-tree-node-title .node-value.string.long-text) {
-  max-width: calc(100% - 100px); /* 使用calc计算，减去缩进和图标空间 */
-  min-width: 300px; /* 降低最小宽度 */
-  width: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
-  overflow: visible;
-  text-overflow: unset;
-  line-height: 1.4;
-}
-
-/* 树节点标题容器 */
-:deep(.arco-tree-node-title) {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 4px 0;
-  min-height: 24px;
-  width: 100%; /* 确保容器占满可用宽度 */
-  flex: 1; /* 允许容器伸缩 */
-}
-
-/* 树节点容器 */
-:deep(.arco-tree-node) {
-  width: 100%; /* 确保节点占满可用宽度 */
-}
-
-/* 响应式设计 */
-@media (max-width: 768px) {
-  .main-content {
-    flex-direction: column;
-  }
-
-  .editor-panel {
-    border-right: none;
-    border-bottom: 1px solid var(--color-border-2);
-  }
-
-  .toolbar {
-    flex-direction: column;
-    gap: 12px;
-    align-items: stretch;
-  }
-
-  .toolbar-left,
-  .toolbar-right {
-    justify-content: center;
-  }
-
-  /* 移动端调整文本宽度 */
-  :deep(.arco-tree-node-title .node-value.string.long-text) {
-    max-width: calc(100vw - 100px);
-    min-width: 200px;
-  }
-
-  :deep(.arco-tree-node-title .node-value.string:not(.long-text)) {
-    max-width: calc(100vw - 100px);
-  }
-}
-</style>

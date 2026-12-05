@@ -1,574 +1,799 @@
 <template>
-  <div class="terminals">
-    <a-card>
-      <template #title>终端管理</template>
-      <template #extra>
-        <a-space>
-          <a-input-search
-            v-model="searchForm.name"
-            placeholder="请输入终端名称"
-            style="width: 200px"
-            allow-clear
-            @search="handleSearch"
-            @press-enter="handleSearch"
-          />
-          <a-input-search
-            v-model="searchForm.host"
-            placeholder="请输入主机地址"
-            style="width: 200px"
-            allow-clear
-            @search="handleSearch"
-            @press-enter="handleSearch"
-          />
-          <a-select
-            v-model="searchForm.status"
-            placeholder="请选择状态"
-            style="width: 120px"
-            allow-clear
-            @change="handleSearch"
-          >
-            <a-option value="online">
-              <template #icon>
-                <icon-check-circle-fill style="color: #00b42a" />
-              </template>
-              在线
-            </a-option>
-            <a-option value="offline">
-              <template #icon>
-                <icon-close-circle-fill style="color: #f53f3f" />
-              </template>
-              离线
-            </a-option>
-          </a-select>
-          <a-button type="primary" @click="handleAdd" v-permission="'terminal.list.create'">
-            <template #icon><icon-plus /></template>
-            新建终端
-          </a-button>
-          <a-button
-            type="primary"
-            status="success"
-            @click="handleBatchUpload"
-            v-permission="'terminal.list.create'"
-          >
-            <template #icon><icon-upload /></template>
-            批量上传 {{ selectedKeys.length ? `(${selectedKeys.length})` : '' }}
-          </a-button>
-          <a-button @click="() => fetchData()">
-            <template #icon><icon-refresh /></template>
-            刷新
-          </a-button>
-        </a-space>
+  <div class="flex h-full min-h-0 flex-1 flex-col gap-4 lg:overflow-hidden">
+    <PageHeader title="终端管理" description="管理 SSH 终端连接，支持在线终端会话、批量文件上传与远程目录浏览" class="shrink-0">
+      <template #badge>
+        <Badge v-if="pagination.total > 0" variant="neutral" class="font-mono tabular-nums">
+          {{ pagination.total }} 台
+        </Badge>
       </template>
+      <template #actions>
+        <Button variant="outline" @click="() => fetchData(pagination.current)">
+          <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" />
+          刷新
+        </Button>
+        <Button
+          v-permission="'terminal.list.create'"
+          variant="outline"
+          @click="handleBatchUpload"
+        >
+          <Upload class="size-4" />
+          批量上传
+          <span
+            v-if="selectedKeys.length"
+            class="ml-0.5 rounded-full bg-primary/12 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-primary"
+          >
+            {{ selectedKeys.length }}
+          </span>
+        </Button>
+        <Button v-permission="'terminal.list.create'" @click="handleAdd">
+          <Plus class="size-4" />
+          新建终端
+        </Button>
+      </template>
+    </PageHeader>
 
-      <a-table
-        row-key="id"
-        :loading="loading"
-        :data="tableData"
-        :pagination="pagination"
-        :bordered="true"
-        :stripe="true"
-        :fixedHeader="true"
-        :hover="true"
-        :scroll="{ x: '100%', y: '100%' }"
-        :row-selection="{
-          type: 'checkbox',
-          showCheckedAll: true
-        }"
-        v-model:selected-keys="selectedKeys"
-        @selection-change="onSelectionChange"
-        @page-change="onPageChange"
-        @page-size-change="onPageSizeChange"
-      >
-        <template #columns>
-          <a-table-column title="终端ID" data-index="id" :width="70" align="center">
-            <template #cell="{ record }">
-              <a-tag size="small" class="id-tag">{{ record.id }}</a-tag>
-            </template>
-          </a-table-column>
-          <a-table-column title="终端名称" data-index="name" :width="120">
-            <template #cell="{ record }">
-              <div class="name-cell">
-                <icon-robot class="icon" />
-                <span>{{ record.name }}</span>
-              </div>
-            </template>
-          </a-table-column>
-          <a-table-column title="主机地址" data-index="host" :width="160">
-            <template #cell="{ record }">
-              <div class="host-cell">
-                <icon-cloud class="icon" />
-                <span>{{ record.host }}</span>
-              </div>
-            </template>
-          </a-table-column>
-          <a-table-column title="端口" data-index="port" :width="80" align="center">
-            <template #cell="{ record }">
-              <a-tag size="small" color="arcoblue">{{ record.port }}</a-tag>
-            </template>
-          </a-table-column>
-          <a-table-column title="用户名" data-index="username" :width="100">
-            <template #cell="{ record }">
-              <div class="username-cell">
-                <icon-user class="icon" />
-                <span>{{ record.username }}</span>
-              </div>
-            </template>
-          </a-table-column>
-          <a-table-column title="状态" data-index="status" :width="80" align="center">
-            <template #cell="{ record }">
-              <a-badge
-                :status="record.status === 'online' ? 'success' : 'danger'"
-                :text="record.status === 'online' ? '在线' : '离线'"
-              />
-            </template>
-          </a-table-column>
-          <a-table-column title="最后在线" data-index="lastSeen" :width="150">
-            <template #cell="{ record }">
-              <div class="time-cell">
-                <icon-clock-circle class="icon" />
-                <span>{{ formatDate(record.lastSeen) }}</span>
-              </div>
-            </template>
-          </a-table-column>
-          <a-table-column title="创建时间" data-index="createdAt" :width="150">
-            <template #cell="{ record }">
-              <div class="time-cell">
-                <icon-calendar class="icon" />
-                <span>{{ formatDate(record.createdAt) }}</span>
-              </div>
-            </template>
-          </a-table-column>
-          <a-table-column title="操作" align="center" :width="140">
-            <template #cell="{ record }">
-              <a-space size="mini">
-                <a-tooltip content="连接终端">
-                  <a-button
-                    type="primary"
-                    size="mini"
-                    shape="circle"
-                    @click="handleConnect(record)"
-                    class="action-button"
-                    v-permission="'terminal.list.connect'"
+    <Card class="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0">
+      <CardHeader class="flex shrink-0 flex-col gap-3 border-b border-border/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="relative w-full sm:w-44 lg:w-48">
+            <Search
+              class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              v-model="searchForm.name"
+              class="pl-8"
+              placeholder="搜索终端名称"
+              @keyup.enter="handleSearch"
+            />
+          </div>
+          <div class="relative w-full sm:w-44 lg:w-48">
+            <Server
+              class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              v-model="searchForm.host"
+              class="pl-8 font-mono text-xs"
+              placeholder="筛选主机地址"
+              @keyup.enter="handleSearch"
+            />
+          </div>
+          <Select :model-value="searchForm.status || 'all'" @update:model-value="handleStatusChange">
+            <SelectTrigger class="w-[116px]">
+              <SelectValue placeholder="全部状态" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">全部状态</SelectItem>
+              <SelectItem value="online">在线</SelectItem>
+              <SelectItem value="offline">离线</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button variant="secondary" @click="handleSearch">
+            <Search class="size-4" />
+            搜索
+          </Button>
+          <Button
+            v-if="hasActiveFilters"
+            variant="ghost"
+            size="sm"
+            class="text-muted-foreground hover:text-foreground"
+            @click="handleResetFilters"
+          >
+            <RotateCcw class="size-3.5" />
+            重置
+          </Button>
+        </div>
+
+        <div class="flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
+          <div
+            v-if="selectedKeys.length"
+            class="inline-flex items-center gap-2 rounded-md border border-primary/20 bg-primary/8 px-2.5 py-1 text-primary"
+          >
+            <span class="tabular-nums font-medium">已选 {{ selectedKeys.length }} 项</span>
+            <button
+              type="button"
+              class="text-primary/70 transition-colors hover:text-primary"
+              aria-label="取消选择"
+              @click="onSelectionChange([])"
+            >
+              清空
+            </button>
+          </div>
+          <span class="hidden tabular-nums sm:inline">共 {{ pagination.total }} 条记录</span>
+        </div>
+      </CardHeader>
+
+      <CardContent class="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
+        <Table>
+          <TableHeader class="sticky top-0 z-10">
+            <TableRow class="hover:bg-transparent">
+                <TableHead class="w-10 pl-4">
+                  <Checkbox
+                    :model-value="someSelected ? 'indeterminate' : allSelected"
+                    aria-label="全选"
+                    @update:model-value="toggleAll"
+                  />
+                </TableHead>
+                <TableHead class="w-[56px]">ID</TableHead>
+                <TableHead class="min-w-[128px]">终端名称</TableHead>
+                <TableHead class="min-w-[155px]">主机 / 端口</TableHead>
+                <TableHead class="w-[96px]">用户名</TableHead>
+                <TableHead class="w-[82px]">状态</TableHead>
+                <TableHead class="w-[150px]">最后在线</TableHead>
+                <TableHead class="hidden w-[150px] 2xl:table-cell">创建时间</TableHead>
+                <TableHead class="w-[176px] pr-4 text-right">操作</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-if="loading">
+                <TableCell :colspan="9" class="h-32 text-center">
+                  <div class="inline-flex items-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 class="size-4 animate-spin" />
+                    <span>正在加载终端列表…</span>
+                  </div>
+                </TableCell>
+              </TableRow>
+              <TableRow v-else-if="tableData.length === 0" class="hover:bg-transparent">
+                <TableCell :colspan="9" class="p-0">
+                  <EmptyState
+                    :title="hasActiveFilters ? '未找到匹配的终端' : '暂无 SSH 终端'"
+                    :description="
+                      hasActiveFilters
+                        ? '请调整名称、主机地址或状态筛选条件后重试'
+                        : '添加第一台 SSH 服务器后即可直接发起在线终端连接或传输文件'
+                    "
+                    compact
                   >
                     <template #icon>
-                      <icon-link />
+                      <Terminal class="size-5 text-muted-foreground" />
                     </template>
-                  </a-button>
-                </a-tooltip>
-                <a-tooltip content="上传文件">
-                  <a-button
-                    type="primary"
-                    size="mini"
-                    shape="circle"
-                    status="success"
-                    @click="handleUpload(record)"
-                    class="action-button"
-                    v-permission="'terminal.list.upload'"
-                  >
-                    <template #icon>
-                      <icon-upload />
+                    <template #action>
+                      <Button v-if="hasActiveFilters" variant="outline" size="sm" @click="handleResetFilters">
+                        <RotateCcw class="size-3.5" />
+                        重置筛选
+                      </Button>
+                      <Button v-else v-permission="'terminal.list.create'" size="sm" @click="handleAdd">
+                        <Plus class="size-3.5" />
+                        新建终端
+                      </Button>
                     </template>
-                  </a-button>
-                </a-tooltip>
-                <a-tooltip content="下载文件">
-                  <a-button
-                    type="primary"
-                    size="mini"
-                    shape="circle"
-                    status="warning"
-                    @click="handleDownload(record)"
-                    class="action-button"
-                    v-permission="'terminal.list.download'"
-                  >
-                    <template #icon>
-                      <icon-download />
-                    </template>
-                  </a-button>
-                </a-tooltip>
-                <a-tooltip content="编辑信息">
-                  <a-button
-                    type="primary"
-                    size="mini"
-                    shape="circle"
-                    status="warning"
-                    @click="handleEdit(record)"
-                    class="action-button"
-                    v-permission="'terminal.list.update'"
-                  >
-                    <template #icon>
-                      <icon-edit />
-                    </template>
-                  </a-button>
-                </a-tooltip>
-                <a-tooltip content="删除终端">
-                  <a-popconfirm
-                    content="确定要删除这个终端吗？"
-                    type="warning"
-                    position="left"
-                    @ok="handleDelete(record)"
-                  >
-                    <a-button
-                      type="primary"
-                      size="mini"
-                      shape="circle"
-                      status="danger"
-                      class="action-button"
-                      v-permission="'terminal.list.delete'"
+                  </EmptyState>
+                </TableCell>
+              </TableRow>
+              <template v-else>
+                <TableRow
+                  v-for="record in tableData"
+                  :key="record.id"
+                  :data-state="selectedKeys.includes(record.id) ? 'selected' : undefined"
+                  class="group transition-colors duration-150"
+                >
+                  <TableCell class="pl-4">
+                    <Checkbox
+                      :model-value="selectedKeys.includes(record.id)"
+                      :aria-label="`选择 ${record.name}`"
+                      @update:model-value="() => toggleRow(record.id)"
+                    />
+                  </TableCell>
+                  <TableCell class="font-mono text-xs tabular-nums text-muted-foreground">
+                    #{{ record.id }}
+                  </TableCell>
+                  <TableCell>
+                    <div class="flex min-w-0 items-center gap-2">
+                      <span
+                        class="flex size-6.5 shrink-0 items-center justify-center rounded-md border border-border/70 bg-surface-subtle text-muted-foreground transition-colors group-hover:border-primary/30 group-hover:text-primary"
+                      >
+                        <Terminal class="size-3.5" />
+                      </span>
+                      <span class="max-w-[160px] truncate font-medium text-foreground" :title="record.name">
+                        {{ record.name }}
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <span
+                      class="code-inline inline-flex max-w-[190px] items-center gap-0.5 truncate tabular-nums"
+                      :title="`${record.host}:${record.port}`"
                     >
-                      <template #icon>
-                        <icon-delete />
-                      </template>
-                    </a-button>
-                  </a-popconfirm>
-                </a-tooltip>
-              </a-space>
-            </template>
-          </a-table-column>
-        </template>
-      </a-table>
-    </a-card>
+                      <span class="truncate text-foreground">{{ record.host }}</span>
+                      <span class="text-muted-foreground/60">:</span>
+                      <span class="text-muted-foreground">{{ record.port }}</span>
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <span class="inline-flex max-w-[90px] items-center gap-1 font-mono text-xs text-foreground/85">
+                      <User class="size-3 shrink-0 text-muted-foreground" />
+                      <span class="truncate" :title="record.username">{{ record.username }}</span>
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <Badge :variant="record.status === 'online' ? 'success' : 'neutral'" class="gap-1.5">
+                      <span
+                        class="size-1.5 rounded-full"
+                        :class="record.status === 'online' ? 'bg-success' : 'bg-muted-foreground/50'"
+                      />
+                      {{ record.status === 'online' ? '在线' : '离线' }}
+                    </Badge>
+                  </TableCell>
+                  <TableCell class="whitespace-nowrap font-mono text-xs tabular-nums text-muted-foreground">
+                    {{ formatDate(record.lastSeen) }}
+                  </TableCell>
+                  <TableCell class="hidden whitespace-nowrap font-mono text-xs tabular-nums text-muted-foreground 2xl:table-cell">
+                    {{ formatDate(record.createdAt) }}
+                  </TableCell>
+                  <TableCell class="pr-4">
+                    <div class="flex items-center justify-end gap-0.5">
+                      <Button
+                        v-permission="'terminal.list.connect'"
+                        size="xs"
+                        variant="outline"
+                        class="mr-0.5 border-primary/25 text-primary hover:bg-primary/10 hover:text-primary"
+                        title="连接终端"
+                        @click="handleConnect(record)"
+                      >
+                        <Terminal class="size-3" />
+                        连接
+                      </Button>
+                      <Button
+                        v-permission="'terminal.list.upload'"
+                        size="icon-xs"
+                        variant="ghost"
+                        class="text-muted-foreground hover:text-foreground"
+                        title="上传文件"
+                        aria-label="上传文件"
+                        @click="handleUpload(record)"
+                      >
+                        <Upload class="size-3.5" />
+                      </Button>
+                      <Button
+                        v-permission="'terminal.list.download'"
+                        size="icon-xs"
+                        variant="ghost"
+                        class="text-muted-foreground hover:text-foreground"
+                        title="浏览/下载文件"
+                        aria-label="下载文件"
+                        @click="handleDownload(record)"
+                      >
+                        <Download class="size-3.5" />
+                      </Button>
+                      <Button
+                        v-permission="'terminal.list.update'"
+                        size="icon-xs"
+                        variant="ghost"
+                        class="text-muted-foreground hover:text-foreground"
+                        title="编辑信息"
+                        aria-label="编辑信息"
+                        @click="handleEdit(record)"
+                      >
+                        <Pencil class="size-3.5" />
+                      </Button>
+                      <Button
+                        v-permission="'terminal.list.delete'"
+                        size="icon-xs"
+                        variant="ghost"
+                        class="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                        title="删除终端"
+                        aria-label="删除终端"
+                        @click="openDeleteConfirm(record)"
+                      >
+                        <Trash2 class="size-3.5" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              </template>
+            </TableBody>
+          </Table>
+        <Separator class="shrink-0" />
+        <DataPagination
+          class="shrink-0"
+          :page="pagination.current"
+          :page-size="pagination.pageSize"
+          :total="pagination.total"
+          :page-size-options="pagination.pageSizeOptions"
+          @update:page="onPageChange"
+          @update:page-size="onPageSizeChange"
+        />
+      </CardContent>
+    </Card>
 
     <!-- 终端表单对话框 -->
-    <a-modal
-      v-model:visible="visible"
-      :title="formTitle"
-      @ok="handleSubmit"
-      @cancel="handleCancel"
-      :mask-closable="false"
-      :unmount-on-close="true"
-      :width="480"
-    >
-      <a-form
-        ref="formRef"
-        :model="formData"
-        :rules="rules"
-        label-position="right"
-        :label-col-props="{ span: 5 }"
-        :wrapper-col-props="{ span: 19 }"
-      >
-        <a-form-item field="name" label="终端名称" :rules="[{ required: true, message: '请输入终端名称' }]">
-          <a-input
-            v-model="formData.name"
-            placeholder="请输入终端名称"
-            allow-clear
-          >
-            <template #prefix>
-              <icon-tag />
-            </template>
-          </a-input>
-        </a-form-item>
-        <a-form-item field="host" label="主机地址" :rules="[{ required: true, message: '请输入主机地址' }]">
-          <a-input
-            v-model="formData.host"
-            placeholder="请输入主机地址"
-            allow-clear
-          >
-            <template #prefix>
-              <icon-cloud />
-            </template>
-          </a-input>
-        </a-form-item>
-        <a-form-item field="port" label="SSH端口" :rules="[{ required: true, message: '请输入SSH端口' }]">
-          <a-input-number
-            v-model="formData.port"
-            placeholder="请输入SSH端口"
-            :min="1"
-            :max="65535"
-            :default-value="22"
-            style="width: 100%"
-            mode="button"
-          />
-        </a-form-item>
-        <a-form-item field="username" label="用户名" :rules="[{ required: true, message: '请输入用户名' }]">
-          <a-input
-            v-model="formData.username"
-            placeholder="请输入用户名"
-            allow-clear
-          >
-            <template #prefix>
-              <icon-user />
-            </template>
-          </a-input>
-        </a-form-item>
-        <a-form-item field="authType" label="认证方式" :rules="[{ required: true, message: '请选择认证方式' }]">
-          <a-radio-group v-model="formData.authType">
-            <a-radio value="password">密码认证</a-radio>
-            <a-radio value="key">密钥文件认证</a-radio>
-          </a-radio-group>
-        </a-form-item>
-        <a-form-item
-          v-if="formData.authType === 'password'"
-          field="password"
-          label="密码"
-        >
-          <a-input-password
-            v-model="formData.password"
-            :placeholder="formData.id ? '不修改请留空' : '请输入密码'"
-            allow-clear
-          >
-            <template #prefix>
-              <icon-lock />
-            </template>
-          </a-input-password>
-          <template #extra>
-            <span class="form-extra-tip">{{ formData.id ? '如不修改密码请留空' : '请输入SSH登录密码' }}</span>
-          </template>
-        </a-form-item>
-        <a-form-item
-          v-if="formData.authType === 'key'"
-          field="keyFile"
-          label="密钥文件"
-        >
-          <a-upload
-            :file-list="keyFileList"
-            :show-file-list="false"
-            :auto-upload="false"
-            @change="handleKeyFileChange"
-            accept=".pem,.key,.ppk"
-          >
-            <template #upload-button>
-              <a-button>
-                <template #icon>
-                  <icon-upload />
-                </template>
-                选择密钥文件
-              </a-button>
-            </template>
-          </a-upload>
-          <div v-if="keyFileName" style="margin-top: 8px; color: #165dff;">
-            {{ keyFileName }}
+    <Dialog :open="visible" @update:open="handleFormOpenChange">
+      <DialogContent class="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[500px]">
+        <DialogHeader class="shrink-0 border-b border-border/70 px-6 py-4">
+          <DialogTitle>{{ formTitle }}</DialogTitle>
+          <DialogDescription>配置 SSH 主机连接参数与登录认证凭据</DialogDescription>
+        </DialogHeader>
+
+        <form ref="formRef" class="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4" @submit.prevent="handleSubmit">
+          <div class="space-y-2">
+            <Label for="terminal-form-name">终端名称 <span class="text-destructive">*</span></Label>
+            <div class="relative">
+              <Tag class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input id="terminal-form-name" v-model="formData.name" class="pl-8" placeholder="例如：生产集群主节点" />
+            </div>
+            <p v-if="formErrors.name" class="text-xs text-destructive">{{ formErrors.name }}</p>
           </div>
-          <template #extra>
-            <span class="form-extra-tip">{{ formData.id ? '不修改密钥请留空' : '请选择私钥文件' }}</span>
-          </template>
-        </a-form-item>
-        <a-form-item
-          v-if="formData.authType === 'key'"
-          field="keyPassphrase"
-          label="密钥密码"
-        >
-          <a-input-password
-            v-model="formData.keyPassphrase"
-            :placeholder="formData.id ? '不修改请留空' : '如果密钥文件有密码请输入'"
-            allow-clear
-          >
-            <template #prefix>
-              <icon-lock />
+
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_112px]">
+            <div class="space-y-2">
+              <Label for="terminal-form-host">主机地址 <span class="text-destructive">*</span></Label>
+              <div class="relative">
+                <Server class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="terminal-form-host"
+                  v-model="formData.host"
+                  class="pl-8 font-mono text-xs"
+                  placeholder="192.168.1.100 或域名"
+                />
+              </div>
+              <p v-if="formErrors.host" class="text-xs text-destructive">{{ formErrors.host }}</p>
+            </div>
+
+            <div class="space-y-2">
+              <Label for="terminal-form-port">SSH 端口 <span class="text-destructive">*</span></Label>
+              <Input
+                id="terminal-form-port"
+                type="number"
+                min="1"
+                max="65535"
+                class="font-mono text-xs tabular-nums"
+                :model-value="formData.port"
+                placeholder="22"
+                @update:model-value="(value) => (formData.port = Number(value))"
+              />
+              <p v-if="formErrors.port" class="text-xs text-destructive">{{ formErrors.port }}</p>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <Label for="terminal-form-username">用户名 <span class="text-destructive">*</span></Label>
+            <div class="relative">
+              <User class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                id="terminal-form-username"
+                v-model="formData.username"
+                class="pl-8 font-mono text-xs"
+                placeholder="例如：root"
+              />
+            </div>
+            <p v-if="formErrors.username" class="text-xs text-destructive">{{ formErrors.username }}</p>
+          </div>
+
+          <div class="space-y-3 border-t border-border/70 pt-4">
+            <div class="space-y-2">
+              <Label>认证方式 <span class="text-destructive">*</span></Label>
+              <RadioGroup v-model="authTypeModel" class="grid grid-cols-2 gap-2.5">
+                <label
+                  for="terminal-form-auth-password"
+                  class="flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors duration-150"
+                  :class="
+                    formData.authType === 'password'
+                      ? 'border-primary/50 bg-primary/5 text-foreground'
+                      : 'border-border/80 bg-background text-muted-foreground hover:bg-muted/40'
+                  "
+                >
+                  <RadioGroupItem id="terminal-form-auth-password" value="password" />
+                  <Lock class="size-3.5 shrink-0" />
+                  <span class="font-medium">密码认证</span>
+                </label>
+                <label
+                  for="terminal-form-auth-key"
+                  class="flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors duration-150"
+                  :class="
+                    formData.authType === 'key'
+                      ? 'border-primary/50 bg-primary/5 text-foreground'
+                      : 'border-border/80 bg-background text-muted-foreground hover:bg-muted/40'
+                  "
+                >
+                  <RadioGroupItem id="terminal-form-auth-key" value="key" />
+                  <KeyRound class="size-3.5 shrink-0" />
+                  <span class="font-medium">密钥认证</span>
+                </label>
+              </RadioGroup>
+            </div>
+
+            <div v-if="formData.authType === 'password'" class="space-y-2">
+              <Label for="terminal-form-password">登录密码</Label>
+              <div class="relative">
+                <Lock class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="terminal-form-password"
+                  v-model="formData.password"
+                  :type="showFormPassword ? 'text' : 'password'"
+                  class="px-8"
+                  :placeholder="formData.id ? '不修改请留空' : '请输入 SSH 登录密码'"
+                />
+                <button
+                  type="button"
+                  class="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+                  :aria-label="showFormPassword ? '隐藏密码' : '显示密码'"
+                  @click="showFormPassword = !showFormPassword"
+                >
+                  <EyeOff v-if="showFormPassword" class="size-4" />
+                  <Eye v-else class="size-4" />
+                </button>
+              </div>
+              <p class="text-xs text-muted-foreground">
+                {{ formData.id ? '留空将保留当前已保存的凭据' : '凭据将以加密形式存储' }}
+              </p>
+            </div>
+
+            <template v-if="formData.authType === 'key'">
+              <div class="space-y-2">
+                <Label>私钥文件</Label>
+                <input
+                  ref="keyFileInput"
+                  type="file"
+                  class="hidden"
+                  accept=".pem,.key,.ppk"
+                  @change="handleKeyFileInputChange"
+                />
+                <div class="flex flex-wrap items-center gap-2.5">
+                  <Button type="button" variant="outline" @click="keyFileInput?.click()">
+                    <Upload class="size-4" />
+                    选择密钥文件
+                  </Button>
+                  <span
+                    v-if="keyFileName"
+                    class="code-inline inline-flex max-w-[260px] items-center gap-1.5 truncate text-primary"
+                  >
+                    <KeyRound class="size-3 shrink-0" />
+                    <span class="truncate">{{ keyFileName }}</span>
+                  </span>
+                </div>
+                <p class="text-xs text-muted-foreground">
+                  {{ formData.id ? '支持 .pem / .key / .ppk，不修改请留空' : '支持 .pem / .key / .ppk 私钥文件' }}
+                </p>
+              </div>
+
+              <div class="space-y-2">
+                <Label for="terminal-form-key-passphrase">密钥密码（可选）</Label>
+                <div class="relative">
+                  <Lock class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="terminal-form-key-passphrase"
+                    v-model="formData.keyPassphrase"
+                    :type="showKeyPassphrase ? 'text' : 'password'"
+                    class="px-8"
+                    :placeholder="formData.id ? '不修改请留空' : '若私钥设置了密码短语请输入'"
+                  />
+                  <button
+                    type="button"
+                    class="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+                    :aria-label="showKeyPassphrase ? '隐藏密码' : '显示密码'"
+                    @click="showKeyPassphrase = !showKeyPassphrase"
+                  >
+                    <EyeOff v-if="showKeyPassphrase" class="size-4" />
+                    <Eye v-else class="size-4" />
+                  </button>
+                </div>
+              </div>
             </template>
-          </a-input-password>
-        </a-form-item>
-      </a-form>
-      <template #footer>
-        <div class="modal-footer">
-          <a-space>
-            <a-button @click="handleCancel">取消</a-button>
-            <a-button type="primary" :loading="submitLoading" @click="handleSubmit">
-              {{ formData.id ? '更新' : '创建' }}
-            </a-button>
-          </a-space>
-        </div>
-      </template>
-    </a-modal>
+          </div>
+        </form>
+
+        <DialogFooter class="m-0 shrink-0 px-6 py-3">
+          <Button variant="outline" type="button" @click="handleCancel">取消</Button>
+          <Button type="button" :disabled="submitLoading" @click="handleSubmit">
+            <Loader2 v-if="submitLoading" class="size-4 animate-spin" />
+            {{ formData.id ? '保存修改' : '创建终端' }}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
 
     <!-- 上传对话框 -->
-    <a-modal
-      v-model:visible="uploadVisible"
-      title="上传文件"
-      @cancel="handleUploadCancel"
-      :mask-closable="false"
-      :unmount-on-close="true"
-      :footer="false"
-      :width="520"
-    >
-      <a-form :model="{ path: uploadPath }" layout="vertical">
-        <a-form-item field="path" label="上传路径">
-          <a-input
-            v-model="uploadPath"
-            placeholder="请输入上传路径"
-            allow-clear
-          >
-            <template #prefix>
-              <icon-folder />
-            </template>
-          </a-input>
-        </a-form-item>
-        <a-form-item field="files" label="选择文件">
-          <a-upload
-            v-model:file-list="fileList"
-            :custom-request="customRequest"
-            :drag="true"
-            multiple
-            @success="handleUploadSuccess"
-            @error="handleUploadError"
-            @progress="handleUploadProgress"
-          >
-          </a-upload>
-        </a-form-item>
-        <a-divider v-if="uploadRecords.length > 0">上传记录</a-divider>
-        <div v-if="uploadRecords.length > 0" class="upload-records">
-          <a-list :data="uploadRecords">
-            <template #item="{ item }">
-              <a-list-item>
-                <div class="upload-record-item">
-                  <span class="terminal-name">{{ item.terminalName }}</span>
-                  <span class="file-name">{{ item.fileName }}</span>
-                  <span class="upload-status">
-                    <a-tag :color="getStatusColor(item.status)">
-                      {{ getStatusText(item.status) }}
-                    </a-tag>
+    <Dialog :open="uploadVisible" @update:open="handleUploadOpenChange">
+      <DialogContent class="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[540px]">
+        <DialogHeader class="shrink-0 border-b border-border/70 px-6 py-4">
+          <DialogTitle>上传文件到终端</DialogTitle>
+          <DialogDescription>
+            将本地文件传输至已选的 {{ selectedKeys.length }} 台目标终端指定目录
+          </DialogDescription>
+        </DialogHeader>
+
+        <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+          <div class="space-y-2">
+            <Label for="terminal-upload-path">远程目标路径</Label>
+            <div class="relative">
+              <Folder class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                id="terminal-upload-path"
+                v-model="uploadPath"
+                class="pl-8 font-mono text-xs"
+                placeholder="/tmp"
+              />
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <Label>选择上传文件</Label>
+            <input ref="uploadInput" type="file" class="hidden" multiple @change="handleFilesSelected" />
+            <button
+              type="button"
+              class="flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-surface-subtle/60 px-4 py-7 text-sm text-muted-foreground transition-colors duration-150 hover:border-primary/50 hover:bg-muted/50 hover:text-foreground"
+              @click="uploadInput?.click()"
+            >
+              <span class="flex size-10 items-center justify-center rounded-full border border-border/80 bg-background">
+                <Upload class="size-4 text-primary" />
+              </span>
+              <span class="font-medium text-foreground">点击选择文件，支持多选</span>
+              <span class="text-xs text-muted-foreground">选择后将立即上传至远程路径 {{ uploadPath || '/tmp' }}</span>
+            </button>
+            <div v-if="fileList.length > 0" class="flex flex-wrap gap-1.5 pt-1">
+              <span
+                v-for="(file, index) in fileList"
+                :key="`${file.name}-${index}`"
+                class="code-inline inline-flex max-w-[220px] items-center gap-1.5 truncate text-muted-foreground"
+              >
+                <File class="size-3 shrink-0" />
+                <span class="truncate">{{ file.name }}</span>
+              </span>
+            </div>
+          </div>
+
+          <template v-if="uploadRecords.length > 0">
+            <div class="space-y-2 border-t border-border/70 pt-4">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-medium text-muted-foreground">传输记录</span>
+                <span class="font-mono text-xs tabular-nums text-muted-foreground">
+                  {{ uploadRecords.length }} 项
+                </span>
+              </div>
+              <div class="max-h-[200px] divide-y divide-border/70 overflow-y-auto rounded-lg border border-border/80">
+                <div
+                  v-for="(item, index) in uploadRecords"
+                  :key="`${item.terminalId}-${item.fileName}-${index}`"
+                  class="flex items-center gap-3 px-3 py-2 text-xs"
+                >
+                  <span class="w-[110px] shrink-0 truncate font-medium text-foreground">{{ item.terminalName }}</span>
+                  <span class="flex-1 truncate font-mono text-muted-foreground">{{ item.fileName }}</span>
+                  <Badge :variant="getStatusBadgeVariant(item.status)">
+                    {{ getStatusText(item.status) }}
+                  </Badge>
+                  <span v-if="item.message" class="max-w-[120px] shrink-0 truncate text-destructive" :title="item.message">
+                    {{ item.message }}
                   </span>
-                  <span v-if="item.message" class="upload-message">{{ item.message }}</span>
                 </div>
-              </a-list-item>
-            </template>
-          </a-list>
+              </div>
+            </div>
+          </template>
         </div>
-      </a-form>
-    </a-modal>
+
+        <DialogFooter class="m-0 shrink-0 px-6 py-3">
+          <Button variant="outline" type="button" @click="handleUploadCancel">关闭</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
 
     <!-- 文件列表对话框 -->
-    <a-modal
-      v-model:visible="fileListVisible"
-      title="选择要下载的文件"
-      @cancel="handleFileListCancel"
-      :mask-closable="false"
-      :unmount-on-close="true"
-      :width="800"
-      :modal-style="{ height: '80vh' }"
-      :body-style="{ height: 'calc(80vh - 120px)', padding: '0' }"
-    >
-      <div class="file-list-container">
-        <div class="file-list-header">
-          <a-space>
-            <a-button type="outline" @click="handleNavigateUp" :disabled="currentPath === '.'">
-              <template #icon><icon-arrow-up /></template>
-              返回上级
-            </a-button>
-            <a-input
-              v-model="currentPath"
-              placeholder="当前路径"
-              style="width: 300px"
-              @press-enter="handlePathChange"
-            >
-              <template #prefix>
-                <icon-folder />
-              </template>
-            </a-input>
-          </a-space>
-        </div>
-        <div class="file-list-content" @scroll="handleScroll" ref="fileListContentRef">
-          <div class="file-list-info" v-if="totalFiles > 0">
-            <span>共 {{ totalFiles }} 个文件，已显示 {{ serverFileList.length }} 个</span>
+    <Dialog :open="fileListVisible" @update:open="handleFileListOpenChange">
+      <DialogContent class="flex h-[80vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[820px]">
+        <DialogHeader class="shrink-0 border-b border-border/70 px-5 py-3.5">
+          <div class="flex flex-wrap items-center gap-2 pr-8">
+            <DialogTitle>远程文件浏览</DialogTitle>
+            <Badge v-if="currentTerminal" variant="neutral" class="font-mono text-[11px]">
+              {{ currentTerminal.name }} · {{ currentTerminal.host }}
+            </Badge>
           </div>
-          <a-table
-            :data="serverFileList"
-            :loading="fileListLoading"
-            :pagination="false"
-            :bordered="false"
-          >
-            <template #columns>
-              <a-table-column title="文件名" data-index="name" :width="300">
-                <template #cell="{ record }">
-                  <a-space>
-                    <icon-folder v-if="record.isDir" />
-                    <icon-file v-else />
-                    <a-button
-                      type="text"
-                      @click="handleFileClick(record)"
-                      class="file-name-button"
+          <DialogDescription>浏览远程服务器目录并按需下载文件</DialogDescription>
+        </DialogHeader>
+
+        <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-surface-subtle/60 px-5 py-2.5">
+          <div class="flex flex-1 flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" :disabled="currentPath === '.'" @click="handleNavigateUp">
+              <CornerUpLeft class="size-3.5" />
+              上级目录
+            </Button>
+            <div class="relative flex-1 sm:max-w-[360px]">
+              <Folder class="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                v-model="currentPath"
+                class="h-8 pl-8 font-mono text-xs"
+                placeholder="输入路径并按回车跳转"
+                @keyup.enter="handlePathChange"
+              />
+            </div>
+            <Button variant="secondary" size="sm" @click="handlePathChange">
+              跳转
+            </Button>
+          </div>
+          <span v-if="totalFiles > 0" class="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+            已显示 {{ serverFileList.length }} / {{ totalFiles }}
+          </span>
+        </div>
+
+        <div ref="fileListContentRef" class="flex-1 overflow-auto" @scroll="handleScroll">
+          <Table>
+            <TableHeader>
+              <TableRow class="bg-surface-subtle/40 hover:bg-surface-subtle/40">
+                <TableHead class="pl-5">名称</TableHead>
+                <TableHead class="w-[112px] text-right">大小</TableHead>
+                <TableHead class="w-[172px]">修改时间</TableHead>
+                <TableHead class="w-[96px] pr-5 text-right">操作</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-if="fileListLoading">
+                <TableCell :colspan="4" class="h-32 text-center">
+                  <div class="inline-flex items-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 class="size-4 animate-spin" />
+                    <span>正在读取目录…</span>
+                  </div>
+                </TableCell>
+              </TableRow>
+              <TableRow v-else-if="serverFileList.length === 0" class="hover:bg-transparent">
+                <TableCell :colspan="4" class="p-0">
+                  <EmptyState title="当前目录为空" description="切换其他路径或返回上级目录继续浏览" compact>
+                    <template #icon>
+                      <FolderOpen class="size-5 text-muted-foreground" />
+                    </template>
+                  </EmptyState>
+                </TableCell>
+              </TableRow>
+              <template v-else>
+                <TableRow
+                  v-for="record in serverFileList"
+                  :key="record.path"
+                  class="transition-colors duration-150"
+                  :class="record.isDir ? 'cursor-pointer' : ''"
+                  @click="record.isDir && handleFileClick(record)"
+                >
+                  <TableCell class="pl-5">
+                    <div class="flex min-w-0 items-center gap-2">
+                      <Folder v-if="record.isDir" class="size-4 shrink-0 text-warning" />
+                      <File v-else class="size-4 shrink-0 text-muted-foreground" />
+                      <button
+                        v-if="record.isDir"
+                        type="button"
+                        class="max-w-[340px] truncate text-left font-mono text-xs font-medium text-foreground transition-colors hover:text-primary"
+                        :title="record.name"
+                        @click.stop="handleFileClick(record)"
+                      >
+                        {{ record.name }}/
+                      </button>
+                      <span v-else class="max-w-[340px] truncate font-mono text-xs text-foreground/90" :title="record.name">
+                        {{ record.name }}
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell class="text-right font-mono text-xs tabular-nums text-muted-foreground">
+                    {{ record.isDir ? '-' : formatFileSize(record.size) }}
+                  </TableCell>
+                  <TableCell class="font-mono text-xs tabular-nums text-muted-foreground">
+                    {{ formatDate(record.modTime) }}
+                  </TableCell>
+                  <TableCell class="pr-5 text-right">
+                    <Button
+                      v-if="!record.isDir"
+                      size="xs"
+                      variant="outline"
+                      @click.stop="handleDownloadFile(record)"
                     >
-                      <span class="file-name-text" :title="record.name">{{ record.name }}</span>
-                    </a-button>
-                  </a-space>
-                </template>
-              </a-table-column>
-              <a-table-column title="大小" data-index="size" :width="120">
-                <template #cell="{ record }">
-                  {{ formatFileSize(record.size) }}
-                </template>
-              </a-table-column>
-              <a-table-column title="修改时间" data-index="modTime" :width="180">
-                <template #cell="{ record }">
-                  {{ formatDate(record.modTime) }}
-                </template>
-              </a-table-column>
-              <a-table-column title="操作" :width="120" align="center">
-                <template #cell="{ record }">
-                  <a-button
-                    v-if="!record.isDir"
-                    type="primary"
-                    size="mini"
-                    @click="handleDownloadFile(record)"
-                  >
-                    下载
-                  </a-button>
-                </template>
-              </a-table-column>
-            </template>
-          </a-table>
+                      <Download class="size-3" />
+                      下载
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              </template>
+            </TableBody>
+          </Table>
 
           <!-- 加载更多指示器 -->
-          <div v-if="loadingMore" class="loading-more">
-            <a-spin size="small" />
-            <span style="margin-left: 8px;">加载更多文件...</span>
+          <div v-if="loadingMore" class="flex items-center justify-center gap-2 py-4 text-xs text-muted-foreground">
+            <Loader2 class="size-3.5 animate-spin" />
+            <span>正在加载更多文件…</span>
           </div>
 
           <!-- 手动加载更多按钮 -->
-          <div v-else-if="hasMore && !loadingMore" class="load-more-button">
-            <a-button type="outline" @click="loadMoreFiles" :loading="loadingMore">
-              加载更多 (剩余 {{ totalFiles - serverFileList.length }} 个文件)
-            </a-button>
+          <div v-else-if="hasMore && !loadingMore" class="flex items-center justify-center py-4">
+            <Button variant="outline" size="sm" :disabled="loadingMore" @click="loadMoreFiles">
+              加载更多（剩余 {{ totalFiles - serverFileList.length }} 个）
+            </Button>
           </div>
 
           <!-- 没有更多数据提示 -->
-          <div v-else-if="!hasMore && serverFileList.length > 0" class="no-more-data">
-            <span>已显示全部文件</span>
+          <div
+            v-else-if="!hasMore && serverFileList.length > 0"
+            class="flex items-center justify-center py-3 text-xs text-muted-foreground"
+          >
+            已显示全部 {{ serverFileList.length }} 项
           </div>
         </div>
-      </div>
-    </a-modal>
+      </DialogContent>
+    </Dialog>
+
+    <!-- 删除确认 -->
+    <ConfirmDialog
+      v-model:open="deleteOpen"
+      title="删除终端"
+      :description="deleteTarget ? `确定要删除终端「${deleteTarget.name}」吗？此操作不可撤销。` : '确定要删除这个终端吗？'"
+      confirm-text="删除"
+      destructive
+      :loading="deleteLoading"
+      @confirm="confirmDelete"
+    />
   </div>
 </template>
 
 <script lang="ts" setup>
 import { ref, reactive, computed } from 'vue';
-import { Message } from '@arco-design/web-vue';
-import type { FileItem, RequestOption, UploadRequest } from '@arco-design/web-vue/es/upload/interfaces';
+import { toast } from 'vue-sonner';
+import type { AcceptableValue } from 'reka-ui';
 import {
-  IconPlus,
-  IconEdit,
-  IconDelete,
-  IconLink,
-  IconSearch,
-  IconRefresh,
-  IconTag,
-  IconCloud,
-  IconUser,
-  IconLock,
-  IconCalendar,
-  IconClockCircle,
-  IconRobot,
-  IconCheckCircleFill,
-  IconCloseCircleFill,
-  IconUpload,
-  IconFolder,
-  IconDownload,
-  IconArrowUp,
-  IconFile,
-} from '@arco-design/web-vue/es/icon';
+  Plus,
+  RefreshCw,
+  Search,
+  Upload,
+  Download,
+  Pencil,
+  Trash2,
+  Folder,
+  FolderOpen,
+  File,
+  CornerUpLeft,
+  Server,
+  Terminal,
+  KeyRound,
+  RotateCcw,
+  User,
+  Loader2,
+  Tag,
+  Lock,
+  Eye,
+  EyeOff,
+} from '@lucide/vue';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Separator } from '@/components/ui/separator';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import PageHeader from '@/components/common/PageHeader.vue';
+import DataPagination from '@/components/common/DataPagination.vue';
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
+import EmptyState from '@/components/common/EmptyState.vue';
 import type { TerminalInfo } from '@/types/terminal';
 import type { FileInfo } from '@/api/terminal';
-import type { TreeNodeData } from '@arco-design/web-vue/es/tree/interface';
 import terminalApi from '@/api/terminal';
 import { useRouter } from 'vue-router';
+
+interface KeyFileItem {
+  name: string;
+  file: File;
+}
 
 const loading = ref(false);
 const submitLoading = ref(false);
 const uploadVisible = ref(false);
 const uploadLoading = ref(false);
 const currentTerminal = ref<TerminalInfo | null>(null);
-const fileList = ref<FileItem[]>([]);
-const keyFileList = ref<FileItem[]>([]);
+const fileList = ref<File[]>([]);
+const keyFileList = ref<KeyFileItem[]>([]);
 const keyFileName = ref('');
 const uploadPath = ref('/tmp');
 const tableData = ref<TerminalInfo[]>([]);
@@ -605,6 +830,11 @@ const searchForm = reactive({
 const visible = ref(false);
 const formTitle = ref('新建终端');
 const formRef = ref();
+const keyFileInput = ref<HTMLInputElement>();
+const uploadInput = ref<HTMLInputElement>();
+const showFormPassword = ref(false);
+const showKeyPassphrase = ref(false);
+const formErrors = reactive<Record<string, string>>({});
 const formData = reactive({
   id: undefined as number | undefined,
   name: '',
@@ -625,6 +855,18 @@ const rules = {
   username: [{ required: true, message: '请输入用户名' }],
 };
 
+const authTypeModel = computed({
+  get: () => formData.authType,
+  set: (value: string) => {
+    formData.authType = value === 'key' ? 'key' : 'password';
+  },
+});
+
+// 删除确认
+const deleteOpen = ref(false);
+const deleteLoading = ref(false);
+const deleteTarget = ref<TerminalInfo | null>(null);
+
 // 获取终端列表
 const fetchData = async (page = 1, pageSize = pagination.pageSize) => {
   loading.value = true;
@@ -637,16 +879,34 @@ const fetchData = async (page = 1, pageSize = pagination.pageSize) => {
     tableData.value = res.data.list;
     pagination.total = res.data.total;
   } catch (error) {
-    Message.error('获取终端列表失败');
+    toast.error('获取终端列表失败');
   } finally {
     loading.value = false;
   }
 };
 
 // 搜索
+const hasActiveFilters = computed(
+  () => Boolean(searchForm.name.trim() || searchForm.host.trim() || searchForm.status),
+);
+
 const handleSearch = () => {
   pagination.current = 1;
   fetchData();
+};
+
+const handleResetFilters = () => {
+  searchForm.name = '';
+  searchForm.host = '';
+  searchForm.status = '';
+  pagination.current = 1;
+  fetchData();
+};
+
+const handleStatusChange = (value: AcceptableValue) => {
+  const next = value === null ? '' : String(value);
+  searchForm.status = next === 'all' ? '' : next;
+  handleSearch();
 };
 
 // 分页变化
@@ -657,7 +917,34 @@ const onPageChange = (current: number) => {
 
 const onPageSizeChange = (pageSize: number) => {
   pagination.pageSize = pageSize;
+  pagination.current = 1;
   fetchData(1, pageSize);
+};
+
+// 全选 / 单选
+const allSelected = computed(
+  () => tableData.value.length > 0 && tableData.value.every(record => selectedKeys.value.includes(record.id)),
+);
+const someSelected = computed(
+  () => tableData.value.some(record => selectedKeys.value.includes(record.id)) && !allSelected.value,
+);
+
+const toggleAll = () => {
+  if (allSelected.value) {
+    onSelectionChange([]);
+  } else {
+    onSelectionChange(tableData.value.map(record => record.id));
+  }
+};
+
+const toggleRow = (id: number) => {
+  const next = new Set(selectedKeys.value.map(Number));
+  if (next.has(id)) {
+    next.delete(id);
+  } else {
+    next.add(id);
+  }
+  onSelectionChange(Array.from(next));
 };
 
 // 格式化日期
@@ -675,7 +962,7 @@ const formatDate = (date: string) => {
 };
 
 // 处理密钥文件上传
-const handleKeyFileChange = (fileList: FileItem[]) => {
+const handleKeyFileChange = (fileList: KeyFileItem[]) => {
   if (fileList.length > 0) {
     const file = fileList[0];
     keyFileName.value = file.name || '';
@@ -690,6 +977,17 @@ const handleKeyFileChange = (fileList: FileItem[]) => {
     keyFileName.value = '';
     formData.keyFile = '';
   }
+};
+
+const handleKeyFileInputChange = (event: Event) => {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (file) {
+    handleKeyFileChange([{ name: file.name, file }]);
+  } else {
+    handleKeyFileChange([]);
+  }
+  input.value = '';
 };
 
 // 新建终端
@@ -730,13 +1028,29 @@ const handleEdit = (record: TerminalInfo) => {
 const handleDelete = async (record: TerminalInfo) => {
   try {
     await terminalApi.deleteTerminal(record.id);
-    Message.success('删除成功');
+    toast.success('删除成功');
     if (tableData.value.length === 1 && pagination.current > 1) {
       pagination.current -= 1;
     }
     fetchData(pagination.current);
   } catch (error) {
-    Message.error('删除失败');
+    toast.error('删除失败');
+  }
+};
+
+const openDeleteConfirm = (record: TerminalInfo) => {
+  deleteTarget.value = record;
+  deleteOpen.value = true;
+};
+
+const confirmDelete = async () => {
+  if (!deleteTarget.value) return;
+  deleteLoading.value = true;
+  try {
+    await handleDelete(deleteTarget.value);
+  } finally {
+    deleteLoading.value = false;
+    deleteOpen.value = false;
   }
 };
 
@@ -769,7 +1083,7 @@ const onSelectionChange = (keys: (string | number)[]) => {
 // 打开批量上传对话框
 const handleBatchUpload = () => {
   if (!selectedKeys.value.length) {
-    Message.warning('请先选择要上传的终端');
+    toast.warning('请先选择要上传的终端');
     return;
   }
   uploadPath.value = '/tmp';
@@ -787,16 +1101,10 @@ interface UploadRecord {
 }
 
 // 处理文件上传请求
-const customRequest = (option: RequestOption): UploadRequest => {
-  const { fileItem, onProgress, onSuccess, onError } = option;
-  if (!fileItem.file) {
-    onError();
-    return {
-      abort: () => {}
-    };
+const customRequest = (file: File) => {
+  if (!file) {
+    return;
   }
-
-  const file = fileItem.file;
 
   // 为每个选中的终端创建上传记录
   selectedKeys.value.forEach(terminalId => {
@@ -825,7 +1133,7 @@ const customRequest = (option: RequestOption): UploadRequest => {
       if (record) {
         record.status = 'success';
       }
-      onSuccess();
+      handleUploadSuccess(file);
     } catch (error) {
       // 更新上传记录状态为失败
       const record = uploadRecords.value.find(
@@ -835,31 +1143,35 @@ const customRequest = (option: RequestOption): UploadRequest => {
         record.status = 'error';
         record.message = error instanceof Error ? error.message : '上传失败';
       }
-      onError();
+      handleUploadError(file);
     }
   });
+};
 
-  return {
-    abort: () => {
-      console.log('上传被取消');
-    }
-  };
+const handleFilesSelected = (event: Event) => {
+  const input = event.target as HTMLInputElement;
+  const files = Array.from(input.files || []);
+  files.forEach((file) => {
+    fileList.value.push(file);
+    customRequest(file);
+  });
+  input.value = '';
 };
 
 // 处理上传成功
-const handleUploadSuccess = (fileItem: FileItem) => {
-  console.log('上传成功:', fileItem);
+const handleUploadSuccess = (file: File) => {
+  console.log('上传成功:', file);
 };
 
 // 处理上传失败
-const handleUploadError = (fileItem: FileItem) => {
-  console.log('上传失败:', fileItem);
+const handleUploadError = (file: File) => {
+  console.log('上传失败:', file);
 };
 
 // 处理上传进度
-const handleUploadProgress = (fileItem: FileItem, ev?: ProgressEvent) => {
+const handleUploadProgress = (file: File, ev?: ProgressEvent) => {
   if (ev) {
-    console.log('上传进度:', fileItem, ev);
+    console.log('上传进度:', file, ev);
   }
 };
 
@@ -869,6 +1181,10 @@ const handleUploadCancel = () => {
   fileList.value = [];
   uploadPath.value = '/tmp';
   uploadRecords.value = [];
+};
+
+const handleUploadOpenChange = (open: boolean) => {
+  if (!open) handleUploadCancel();
 };
 
 // 获取状态颜色
@@ -895,10 +1211,37 @@ const getStatusText = (status: 'uploading' | 'success' | 'error') => {
   }
 };
 
+const getStatusBadgeVariant = (status: 'uploading' | 'success' | 'error') => {
+  switch (status) {
+    case 'uploading':
+      return 'info' as const;
+    case 'success':
+      return 'success' as const;
+    case 'error':
+      return 'danger' as const;
+  }
+};
+
+// 表单校验
+const validateForm = () => {
+  Object.keys(formErrors).forEach((key) => delete formErrors[key]);
+
+  if (!formData.name.trim()) formErrors.name = '请输入终端名称';
+  if (!formData.host.trim()) formErrors.host = '请输入主机地址';
+  if (!formData.port) {
+    formErrors.port = '请输入SSH端口';
+  } else if (formData.port < 1 || formData.port > 65535) {
+    formErrors.port = '端口范围为1-65535';
+  }
+  if (!formData.username.trim()) formErrors.username = '请输入用户名';
+
+  return Object.keys(formErrors).length === 0;
+};
+
 // 提交表单
 const handleSubmit = async () => {
+  if (!validateForm()) return;
   try {
-    await formRef.value.validate();
     submitLoading.value = true;
 
     if (formData.id) {
@@ -912,7 +1255,7 @@ const handleSubmit = async () => {
         keyFile: formData.keyFile,
         keyPassphrase: formData.keyPassphrase,
       });
-      Message.success('更新成功');
+      toast.success('更新成功');
     } else {
       await terminalApi.createTerminal({
         name: formData.name,
@@ -924,7 +1267,7 @@ const handleSubmit = async () => {
         keyFile: formData.keyFile,
         keyPassphrase: formData.keyPassphrase,
       });
-      Message.success('创建成功');
+      toast.success('创建成功');
     }
     visible.value = false;
     fetchData(pagination.current);
@@ -933,7 +1276,7 @@ const handleSubmit = async () => {
     if (error && typeof error === 'object' && 'name' in error && error.name === 'FormValidateError') {
       return;
     }
-    Message.error(formData.id ? '更新失败' : '创建失败');
+    toast.error(formData.id ? '更新失败' : '创建失败');
   } finally {
     submitLoading.value = false;
   }
@@ -942,12 +1285,24 @@ const handleSubmit = async () => {
 // 取消表单
 const handleCancel = () => {
   visible.value = false;
-  formRef.value.resetFields();
-  keyFileList.value = [];
-  keyFileName.value = '';
+  Object.keys(formErrors).forEach((key) => delete formErrors[key]);
+  formData.id = undefined;
+  formData.name = '';
+  formData.host = '';
+  formData.port = 22;
+  formData.username = '';
+  formData.password = '';
   formData.authType = 'password';
   formData.keyFile = '';
   formData.keyPassphrase = '';
+  keyFileList.value = [];
+  keyFileName.value = '';
+  showFormPassword.value = false;
+  showKeyPassphrase.value = false;
+};
+
+const handleFormOpenChange = (open: boolean) => {
+  if (!open) handleCancel();
 };
 
 // 文件列表相关
@@ -989,7 +1344,7 @@ const fetchFileList = async (path: string) => {
     currentPage.value = res.data.page || 1;
   } catch (error) {
     console.error('获取文件列表失败:', error);
-    Message.error('获取文件列表失败');
+    toast.error('获取文件列表失败');
     serverFileList.value = [];
     totalFiles.value = 0;
     hasMore.value = false;
@@ -1016,7 +1371,7 @@ const loadMoreFiles = async () => {
     console.log(`加载第${nextPage}页，新增${res.data.data?.length || 0}个文件`);
   } catch (error) {
     console.error('加载更多文件失败:', error);
-    Message.error('加载更多文件失败');
+    toast.error('加载更多文件失败');
   } finally {
     loadingMore.value = false;
   }
@@ -1066,10 +1421,7 @@ const handleDownloadFile = async (file: FileInfo) => {
   if (!currentTerminal.value) return;
 
   try {
-    Message.info({
-      content: `开始下载文件: ${file.name}`,
-      position: 'top'
-    });
+    toast.info(`开始下载文件: ${file.name}`);
 
     const response = await terminalApi.downloadFile(currentTerminal.value.id, file.path);
 
@@ -1090,16 +1442,10 @@ const handleDownloadFile = async (file: FileInfo) => {
     window.URL.revokeObjectURL(downloadUrl);
     document.body.removeChild(link);
 
-    Message.success({
-      content: `文件 ${file.name} 下载成功`,
-      position: 'top'
-    });
+    toast.success(`文件 ${file.name} 下载成功`);
   } catch (error) {
     console.error('下载文件失败:', error);
-    Message.error({
-      content: `下载失败: ${error instanceof Error ? error.message : '未知错误'}`,
-      position: 'top'
-    });
+    toast.error(`下载失败: ${error instanceof Error ? error.message : '未知错误'}`);
   }
 };
 
@@ -1116,283 +1462,10 @@ const handleFileListCancel = () => {
   loadingMore.value = false;
 };
 
+const handleFileListOpenChange = (open: boolean) => {
+  if (!open) handleFileListCancel();
+};
+
 // 初始加载数据
 fetchData();
 </script>
-
-<style lang="less" scoped>
-.terminals {
-  padding: 16px;
-  height: calc(100vh - 80px); /* 减去header和padding的高度 */
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-
-  :deep(.arco-card) {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-
-    .arco-card-header {
-      border-bottom: 1px solid var(--color-border);
-      flex-shrink: 0;
-      padding: 16px 20px;
-    }
-  }
-
-  :deep(.arco-card-body) {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    min-height: 0; /* 重要：允许flex子项收缩 */
-  }
-
-  /* 表格容器样式 */
-  :deep(.arco-table-container) {
-    flex: 1;
-    overflow: auto;
-    min-height: 0; /* 重要：允许flex子项收缩 */
-  }
-
-  /* 表格主体区域可以直接滚动 */
-  :deep(.arco-table-body) {
-    overflow: auto;
-  }
-
-  :deep(.arco-table-tbody) {
-    overflow: visible;
-  }
-
-  /* 表格包装器 */
-  :deep(.arco-table-wrapper) {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-  }
-
-  /* 表格主体 */
-  :deep(.arco-table) {
-    flex: 1;
-    overflow: hidden;
-  }
-
-  /* 分页器固定在底部 */
-  :deep(.arco-pagination) {
-    margin-top: 16px;
-    flex-shrink: 0;
-    padding: 8px 0;
-  }
-
-  .id-tag {
-    background-color: var(--color-fill-2);
-    border: none;
-    border-radius: 10px;
-  }
-
-  .name-cell,
-  .host-cell,
-  .username-cell,
-  .time-cell {
-    display: flex;
-    align-items: center;
-
-    .icon {
-      margin-right: 8px;
-      font-size: 16px;
-      color: rgb(var(--primary-6));
-    }
-  }
-
-  .action-button {
-    transition: all 0.2s ease-in-out;
-
-    &:hover {
-      transform: scale(1.1);
-    }
-  }
-}
-
-.modal-footer {
-  display: flex;
-  justify-content: flex-end;
-  padding: 16px 20px;
-  border-top: 1px solid var(--color-border);
-  background-color: var(--color-bg-2);
-}
-
-:deep(.arco-modal) {
-  .arco-form-item-label-col {
-    opacity: 0.8;
-  }
-
-  .arco-input-wrapper,
-  .arco-select-view,
-  .arco-input-number {
-    transition: all 0.2s ease-in-out;
-
-    &:hover {
-      border-color: rgb(var(--primary-6));
-    }
-
-    &:focus-within {
-      border-color: rgb(var(--primary-6));
-      box-shadow: 0 0 0 2px rgba(var(--primary-6), 0.2);
-    }
-  }
-
-  .form-extra-tip {
-    color: var(--color-text-3);
-    font-size: 12px;
-  }
-}
-
-.upload-records {
-  max-height: 200px;
-  overflow-y: auto;
-  margin: 0 -20px;
-  padding: 0 20px;
-
-  :deep(.arco-list-item) {
-    padding: 8px 0;
-  }
-}
-
-.upload-record-item {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  gap: 12px;
-
-  .terminal-name {
-    flex: 0 0 120px;
-    font-weight: 500;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .file-name {
-    flex: 1;
-    color: var(--color-text-2);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .upload-status {
-    flex: 0 0 auto;
-  }
-
-  .upload-message {
-    flex: 0 0 auto;
-    color: var(--color-text-3);
-    font-size: 12px;
-  }
-}
-
-.arco-upload-slide {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 150px;
-  border: 2px dashed var(--color-border);
-  border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.2s ease-in-out;
-
-  &:hover {
-    border-color: rgb(var(--primary-6));
-    background-color: var(--color-fill-2);
-  }
-
-  .arco-upload-slide-text {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    color: var(--color-text-3);
-
-    .icon {
-      font-size: 24px;
-      margin-bottom: 8px;
-    }
-
-    p {
-      margin: 0;
-    }
-  }
-}
-
-.file-list-container {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-
-  .file-list-header {
-    padding: 16px;
-    border-bottom: 1px solid var(--color-border);
-  }
-
-  .file-list-content {
-    flex: 1;
-    overflow: auto;
-    padding: 16px;
-
-    :deep(.arco-table) {
-      .arco-table-th {
-        background-color: var(--color-fill-2);
-      }
-    }
-
-    .file-list-info {
-      padding: 8px 16px;
-      background-color: var(--color-fill-1);
-      border-radius: 4px;
-      margin-bottom: 16px;
-      font-size: 12px;
-      color: var(--color-text-3);
-    }
-
-    .loading-more {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      color: var(--color-text-3);
-    }
-
-    .load-more-button {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-    }
-
-    .no-more-data {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      color: var(--color-text-4);
-      font-size: 12px;
-    }
-
-    .file-name-button {
-      width: 100%;
-      text-align: left;
-      padding: 0;
-
-      .file-name-text {
-        display: block;
-        width: 100%;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        max-width: 240px; /* 留出图标和间距的空间 */
-      }
-    }
-  }
-}
-</style>
