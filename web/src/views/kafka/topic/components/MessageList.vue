@@ -1,251 +1,389 @@
 <template>
-  <div class="container">
-    <a-card>
-      <template #title>
-        <div class="card-title">
-          <div class="title-left">
-            <div class="topic-name">
-              <icon-message class="topic-icon" />
-              <span>{{ topicName }}</span>
-            </div>
-            <a-space class="topic-stats">
-              <span class="stat-item">
-                <span class="stat-label">起始偏移量:</span>
-                <span class="stat-value">{{ topicInfo.beginningOffset || '-' }}</span>
-              </span>
-              <span class="stat-item">
-                <span class="stat-label">结束偏移量:</span>
-                <span class="stat-value">{{ topicInfo.endOffset || '-' }}</span>
-              </span>
-              <span class="stat-item">
-                <span class="stat-label">消息数量:</span>
-                <span class="stat-value">{{ topicInfo.size || '-' }}</span>
-              </span>
-            </a-space>
-          </div>
-          <a-button @click="handleBack">
-            <template #icon>
-              <icon-left />
-            </template>
-            返回
-          </a-button>
-        </div>
+  <div class="flex flex-col gap-4">
+    <PageHeader :title="topicName" description="浏览、筛选、格式化并复制 Kafka 分区消息" class="shrink-0">
+      <template #badge>
+        <Badge v-if="clusterName" variant="neutral" class="font-mono">
+          {{ clusterName }}
+        </Badge>
+        <Badge variant="info" class="font-mono tabular-nums">
+          Partition {{ searchForm.partition }}
+        </Badge>
       </template>
+      <template #actions>
+        <Button variant="outline" @click="handleBack">
+          <ArrowLeft class="size-4" />
+          返回主题
+        </Button>
+      </template>
+    </PageHeader>
 
-      <!-- 筛选条件 -->
-      <div class="search-container">
-        <div class="search-header">
-          <div class="search-title">
-            <icon-filter />
-            <span>消息筛选</span>
+    <!-- 主题偏移量概览 -->
+    <div class="grid shrink-0 gap-3 sm:grid-cols-3">
+      <Card class="gap-0 py-0">
+        <CardContent class="flex items-center justify-between px-4 py-3">
+          <div class="space-y-0.5">
+            <span class="text-xs font-medium text-muted-foreground">起始偏移量</span>
+            <div class="font-mono text-xl font-semibold tracking-tight text-foreground tabular-nums">
+              {{ topicInfoLoaded ? topicInfo.beginningOffset.toLocaleString() : '-' }}
+            </div>
           </div>
-          <a-tooltip position="left">
-            <template #content>
-              <div class="tooltip-content">
-                <p>- 分区：选择要查询的Kafka分区</p>
-                <p>- 偏移量模式：选择从最新或最早的消息开始</p>
-                <p>- 偏移量：指定具体的偏移量位置</p>
-                <p>- 消息数量：限制返回的消息数量（最大100条）</p>
-                <p>- 消息键/值：根据关键字过滤消息</p>
-              </div>
-            </template>
-            <icon-question-circle style="cursor: pointer; color: var(--color-text-3);" />
-          </a-tooltip>
+          <div class="flex size-8 items-center justify-center rounded-lg border border-border/70 bg-surface-subtle text-muted-foreground">
+            <ArrowRightFromLine class="size-4" />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card class="gap-0 py-0">
+        <CardContent class="flex items-center justify-between px-4 py-3">
+          <div class="space-y-0.5">
+            <span class="text-xs font-medium text-muted-foreground">结束偏移量</span>
+            <div class="font-mono text-xl font-semibold tracking-tight text-foreground tabular-nums">
+              {{ topicInfoLoaded ? topicInfo.endOffset.toLocaleString() : '-' }}
+            </div>
+          </div>
+          <div class="flex size-8 items-center justify-center rounded-lg border border-border/70 bg-surface-subtle text-muted-foreground">
+            <ArrowRightToLine class="size-4" />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card class="gap-0 py-0">
+        <CardContent class="flex items-center justify-between px-4 py-3">
+          <div class="space-y-0.5">
+            <span class="text-xs font-medium text-muted-foreground">消息总数</span>
+            <div class="font-mono text-xl font-semibold tracking-tight text-foreground tabular-nums">
+              {{ topicInfoLoaded ? topicInfo.size.toLocaleString() : '-' }}
+            </div>
+          </div>
+          <div class="flex size-8 items-center justify-center rounded-lg border border-border/70 bg-surface-subtle text-primary">
+            <MessageSquareText class="size-4" />
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+
+    <!-- 消息筛选与结果列表 -->
+    <Card class="flex flex-col gap-0 overflow-hidden py-0">
+      <CardHeader class="shrink-0 border-b border-border/70 py-3">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <Filter class="size-4 text-primary" />
+            <span class="text-sm font-medium text-foreground">消息筛选</span>
+          </div>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <button
+                  type="button"
+                  class="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  aria-label="筛选说明"
+                >
+                  <HelpCircle class="size-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent class="flex-col items-start gap-1 text-left">
+                <p>分区：选择要查询的 Kafka 分区</p>
+                <p>偏移量模式：选择从最新或最早的消息开始</p>
+                <p>偏移量：指定具体的偏移量位置</p>
+                <p>消息数量：限制返回的消息数量（最大 100 条）</p>
+                <p>消息键/值：根据关键字过滤消息</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         </div>
+      </CardHeader>
 
-        <div class="search-content">
-          <div class="search-row">
-            <div class="filter-group">
-              <div class="filter-label">分区:</div>
-              <a-select
-                v-model="searchForm.partition"
-                placeholder="请选择分区"
-                allow-clear
-                @change="handlePartitionChange"
-                style="width: 120px"
+      <CardContent class="flex flex-col p-0">
+        <!-- 筛选工作区 -->
+        <div class="shrink-0 space-y-3 border-b border-border/70 bg-surface-subtle/60 px-4 py-3.5">
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="space-y-1">
+              <Label class="text-xs text-muted-foreground">分区</Label>
+              <Select
+                :model-value="String(searchForm.partition)"
+                @update:model-value="handlePartitionSelectChange"
               >
-                <a-option v-for="p in partitions" :key="p" :value="p">{{ p }}</a-option>
-              </a-select>
+                <SelectTrigger class="w-full font-mono text-xs tabular-nums">
+                  <SelectValue placeholder="请选择分区" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="p in partitions" :key="p" :value="String(p)">
+                    Partition {{ p }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
-            <div class="filter-group">
-              <div class="filter-label">偏移量模式:</div>
-              <div class="offset-mode-switch">
-                <span
-                  class="mode-label"
-                  :class="{ active: offsetReset === 'earliest' }"
+            <div class="space-y-1">
+              <Label class="text-xs text-muted-foreground">偏移量模式</Label>
+              <div
+                class="grid h-8 grid-cols-2 items-center rounded-lg border border-border/80 bg-background p-0.5"
+              >
+                <button
+                  type="button"
+                  class="h-full rounded-md text-xs font-medium transition-colors"
+                  :class="
+                    offsetReset === 'earliest'
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-muted-foreground hover:text-foreground'
+                  "
                   @click="handleOffsetSwitchChange(false)"
-                >最早</span>
-                <a-switch
-                  :model-value="offsetReset === 'latest'"
-                  @change="handleOffsetSwitchChange"
-                  type="round"
-                />
-                <span
-                  class="mode-label"
-                  :class="{ active: offsetReset === 'latest' }"
+                >
+                  最早
+                </button>
+                <button
+                  type="button"
+                  class="h-full rounded-md text-xs font-medium transition-colors"
+                  :class="
+                    offsetReset === 'latest'
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-muted-foreground hover:text-foreground'
+                  "
                   @click="handleOffsetSwitchChange(true)"
-                >最新</span>
+                >
+                  最新
+                </button>
               </div>
             </div>
 
-            <div class="filter-group">
-              <div class="filter-label">偏移量:</div>
-              <a-input-number
-                :model-value="searchForm.offset"
-                placeholder="偏移量"
-                style="width: 150px"
-                @change="(val: number | undefined) => { searchForm.offset = val }"
+            <div class="space-y-1">
+              <Label class="text-xs text-muted-foreground">起始偏移量</Label>
+              <Input
+                type="number"
+                class="font-mono text-xs tabular-nums"
+                :model-value="searchForm.offset ?? ''"
+                placeholder="自动计算"
+                @update:model-value="handleOffsetInputChange"
               />
             </div>
 
-            <div class="filter-group">
-              <div class="filter-label">消息数量:</div>
-              <a-input-number
-                v-model="searchForm.count"
+            <div class="space-y-1">
+              <Label class="text-xs text-muted-foreground">消息数量 (1-100)</Label>
+              <Input
+                type="number"
+                class="font-mono text-xs tabular-nums"
                 :min="1"
                 :max="100"
-                placeholder="消息数量"
-                style="width: 120px"
+                :model-value="searchForm.count"
+                placeholder="10"
+                @update:model-value="handleCountInputChange"
               />
             </div>
           </div>
 
-          <div class="search-row">
-            <div class="filter-group">
-              <div class="filter-label">消息键:</div>
-              <a-input
-                v-model="searchForm.keyFilter"
-                placeholder="输入关键字过滤消息键"
-                style="width: 220px"
-                allow-clear
-              >
-                <template #prefix>
-                  <icon-search />
-                </template>
-              </a-input>
+          <div class="grid gap-3 lg:grid-cols-[1fr_1fr_auto]">
+            <div class="space-y-1">
+              <Label class="text-xs text-muted-foreground">消息键过滤</Label>
+              <div class="relative">
+                <Search
+                  class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+                <Input
+                  v-model="searchForm.keyFilter"
+                  placeholder="输入关键字过滤消息 Key..."
+                  class="pl-8 pr-8 font-mono text-xs"
+                  @keyup.enter="handleSearch"
+                />
+                <button
+                  v-if="searchForm.keyFilter"
+                  type="button"
+                  class="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+                  aria-label="清空消息键过滤"
+                  @click="searchForm.keyFilter = ''"
+                >
+                  <XIcon class="size-3.5" />
+                </button>
+              </div>
             </div>
 
-            <div class="filter-group">
-              <div class="filter-label">消息值:</div>
-              <a-input
-                v-model="searchForm.valueFilter"
-                placeholder="输入关键字过滤消息内容"
-                style="width: 220px"
-                allow-clear
-              >
-                <template #prefix>
-                  <icon-search />
-                </template>
-              </a-input>
+            <div class="space-y-1">
+              <Label class="text-xs text-muted-foreground">消息内容过滤</Label>
+              <div class="relative">
+                <Search
+                  class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+                <Input
+                  v-model="searchForm.valueFilter"
+                  placeholder="输入关键字过滤消息内容..."
+                  class="pl-8 pr-8 font-mono text-xs"
+                  @keyup.enter="handleSearch"
+                />
+                <button
+                  v-if="searchForm.valueFilter"
+                  type="button"
+                  class="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+                  aria-label="清空消息内容过滤"
+                  @click="searchForm.valueFilter = ''"
+                >
+                  <XIcon class="size-3.5" />
+                </button>
+              </div>
             </div>
 
-            <div class="filter-actions">
-              <a-tooltip content="拉取符合条件的消息">
-                <a-button type="primary" @click="handleSearch" status="normal">
-                  <template #icon>
-                    <icon-search />
-                  </template>
-                  拉取消息
-                </a-button>
-              </a-tooltip>
-              <a-tooltip content="重置筛选条件">
-                <a-button @click="handleReset">
-                  <template #icon>
-                    <icon-refresh />
-                  </template>
-                  重置
-                </a-button>
-              </a-tooltip>
+            <div class="flex items-end gap-2">
+              <Button :disabled="loading" title="拉取符合条件的消息" @click="handleSearch">
+                <Loader2 v-if="loading" class="size-4 animate-spin" />
+                <Search v-else class="size-4" />
+                拉取消息
+              </Button>
+              <Button variant="outline" :disabled="loading" title="重置筛选条件" @click="handleReset">
+                <RotateCcw class="size-3.5" />
+                重置
+              </Button>
             </div>
           </div>
         </div>
-      </div>
 
-      <!-- 消息列表 -->
-      <div class="message-container">
-        <div v-for="(message, index) in messages" :key="index" class="message-item">
-          <div class="message-meta">
-            <span class="meta-item">
-              <icon-apps class="meta-icon" />
-              partition: <b>{{ message.partition }}</b>
-            </span>
-            <span class="meta-item">
-              <icon-file class="meta-icon" />
-              key: <b>{{ message.key || '-' }}</b>
-            </span>
-            <span class="meta-item">
-              <icon-code class="meta-icon" />
-              offset: <b>{{ message.offset }}</b>
-            </span>
-            <span class="meta-item">
-              <icon-calendar class="meta-icon" />
-              timestamp: <b>{{ formatDateTime(String(message.timestamp)) }}</b>
-            </span>
+        <!-- 结果统计条 -->
+        <div
+          v-if="!loading && messages.length > 0"
+          class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-2 text-xs text-muted-foreground"
+        >
+          <div class="flex flex-wrap items-center gap-2 font-mono tabular-nums">
+            <span>共拉取 <strong class="text-foreground">{{ messages.length }}</strong> 条消息</span>
+            <span class="text-border">·</span>
+            <span>Offset {{ offsetRangeLabel }}</span>
           </div>
-          <div class="message-content">
-            <div v-if="!expandedMessages[index]" class="message-preview">
-              <div class="toggle-button" @click="toggleMessageExpand(index)">
-                <icon-expand />
-              </div>
-              <div class="content-container">
-                <div class="content-actions">
-                  <div class="copy-button" @click="copyMessageContent(message.value)" title="复制内容">
-                    <icon-copy />
-                  </div>
+          <Button variant="ghost" size="xs" @click="toggleExpandAll">
+            <ChevronsDownUp v-if="allExpanded" class="size-3.5" />
+            <ChevronsUpDown v-else class="size-3.5" />
+            {{ allExpanded ? '全部收起' : '全部展开' }}
+          </Button>
+        </div>
+
+        <!-- 消息列表 -->
+        <div>
+          <div v-if="loading" class="flex flex-col items-center justify-center gap-2 py-16 text-muted-foreground">
+            <Loader2 class="size-5 animate-spin" />
+            <span class="text-xs">正在拉取分区消息...</span>
+          </div>
+
+          <EmptyState
+            v-else-if="messages.length === 0"
+            title="暂无匹配消息"
+            description="请尝试调整分区、起始偏移量或关键字过滤条件后点击「拉取消息」"
+            compact
+          >
+            <template #icon>
+              <Inbox class="size-5 text-muted-foreground" />
+            </template>
+            <template #action>
+              <Button variant="outline" size="sm" @click="handleReset">重置并重新拉取</Button>
+            </template>
+          </EmptyState>
+
+          <div v-else class="divide-y divide-border/70">
+            <div
+              v-for="(message, index) in messages"
+              :key="`${message.partition}-${message.offset}-${index}`"
+              class="space-y-2.5 px-4 py-3.5 transition-colors hover:bg-muted/25"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <Badge variant="info" class="font-mono tabular-nums">
+                    <Layers class="size-3" />
+                    P{{ message.partition }}
+                  </Badge>
+                  <Badge variant="neutral" class="font-mono tabular-nums">
+                    <Hash class="size-3" />
+                    {{ message.offset }}
+                  </Badge>
+                  <span class="inline-flex items-center gap-1 font-mono">
+                    <KeyRound class="size-3 text-muted-foreground" />
+                    <span class="max-w-[200px] truncate text-foreground" :title="message.key || '-'">
+                      {{ message.key || '-' }}
+                    </span>
+                  </span>
+                  <span class="inline-flex items-center gap-1 font-mono tabular-nums">
+                    <Calendar class="size-3" />
+                    {{ formatDateTime(String(message.timestamp)) }}
+                  </span>
                 </div>
-                <pre class="preview-content">{{ getPreviewContent(message.value) }}</pre>
-              </div>
-            </div>
-            <div v-else class="message-full">
-              <div class="toggle-button" @click="toggleMessageExpand(index)">
-                <icon-shrink />
-              </div>
-              <div class="content-container">
-                <div class="content-actions">
-                  <div class="copy-button" @click="copyMessageContent(message.value)" title="复制内容">
-                    <icon-copy />
-                  </div>
+
+                <div class="flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    @click="toggleMessageExpand(index)"
+                  >
+                    <ChevronUp v-if="expandedMessages[index]" class="size-3.5" />
+                    <ChevronDown v-else class="size-3.5" />
+                    {{ expandedMessages[index] ? '收起' : '展开' }}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    @click="copyMessageContent(message.value, index)"
+                  >
+                    <Check v-if="copiedIndex === index" class="size-3.5 text-success" />
+                    <Copy v-else class="size-3.5" />
+                    {{ copiedIndex === index ? '已复制' : '复制' }}
+                  </Button>
                 </div>
-                <pre>{{ formatValue(message.value) }}</pre>
               </div>
+
+              <pre
+                v-if="!expandedMessages[index]"
+                class="code-block max-h-11 cursor-pointer overflow-x-auto whitespace-nowrap px-3.5 py-2.5 text-foreground"
+                @click="toggleMessageExpand(index)"
+              >{{ getPreviewContent(message.value) }}</pre>
+              <pre
+                v-else
+                class="code-block max-h-96 overflow-auto px-3.5 py-3 leading-relaxed text-foreground"
+              >{{ formatValue(message.value) }}</pre>
             </div>
           </div>
         </div>
-
-        <div v-if="messages.length === 0 && !loading" class="empty-message">
-          没有找到符合条件的消息
-        </div>
-
-        <div v-if="loading" class="loading-container">
-          <a-spin />
-        </div>
-      </div>
-    </a-card>
+      </CardContent>
+    </Card>
   </div>
 </template>
 
 <script lang="ts" setup>
-import { ref, reactive, onMounted } from 'vue';
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Message } from '@arco-design/web-vue';
+import { toast } from 'vue-sonner';
+import type { AcceptableValue } from 'reka-ui';
+import {
+  ArrowLeft,
+  ArrowRightFromLine,
+  ArrowRightToLine,
+  Calendar,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Copy,
+  Filter,
+  Hash,
+  HelpCircle,
+  Inbox,
+  KeyRound,
+  Layers,
+  Loader2,
+  MessageSquareText,
+  RotateCcw,
+  Search,
+  XIcon,
+} from '@lucide/vue';
 import { consumeMessages, getTopicPartitions, getTopicInfo, getPartitionOffset } from '@/api/kafka';
 import { formatDateTime } from '@/utils/date';
+import PageHeader from '@/components/common/PageHeader.vue';
+import EmptyState from '@/components/common/EmptyState.vue';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import {
-  IconLeft,
-  IconSearch,
-  IconRefresh,
-  IconFilter,
-  IconQuestionCircle,
-  IconApps,
-  IconExpand,
-  IconShrink,
-  IconFile,
-  IconCode,
-  IconCalendar,
-  IconCopy,
-  IconInfoCircle,
-} from '@arco-design/web-vue/es/icon';
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 const route = useRoute();
 const router = useRouter();
@@ -254,10 +392,30 @@ const messages = ref<KafkaMessage[]>([]);
 const partitions = ref<number[]>([]);
 const offsetReset = ref('latest');
 const expandedMessages = ref<boolean[]>([]);
+const topicInfoLoaded = ref(false);
+const copiedIndex = ref<number | null>(null);
+let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
 // 从路由参数中获取信息
 const clusterId = parseInt(route.params.clusterId as string, 10);
 const topicName = route.params.topicName as string;
+const clusterName = computed(() => (route.query.clusterName as string) || '');
+
+const allExpanded = computed(
+  () => messages.value.length > 0 && expandedMessages.value.every(Boolean),
+);
+
+const offsetRangeLabel = computed(() => {
+  if (messages.value.length === 0) return '-';
+  const first = messages.value[0].offset;
+  const last = messages.value[messages.value.length - 1].offset;
+  return first === last ? `${first}` : `${first} ~ ${last}`;
+});
+
+const toggleExpandAll = () => {
+  const next = !allExpanded.value;
+  expandedMessages.value = new Array(messages.value.length).fill(next);
+};
 
 // 主题信息
 const topicInfo = reactive({
@@ -324,13 +482,13 @@ const fetchPartitions = async () => {
         // 获取消息
         fetchMessages();
       } else {
-        Message.error(offsetRes.data.message || '获取最新偏移量失败');
+        toast.error(offsetRes.data.message || '获取最新偏移量失败');
       }
     } else {
-      Message.error(res.data.message || '获取分区信息失败');
+      toast.error(res.data.message || '获取分区信息失败');
     }
   } catch (err: any) {
-    Message.error(err.response?.data?.message || '获取分区信息失败');
+    toast.error(err.response?.data?.message || '获取分区信息失败');
   }
 };
 
@@ -345,12 +503,13 @@ const fetchTopicInfo = async () => {
       topicInfo.beginningOffset = data.beginningOffset;
       topicInfo.endOffset = data.endOffset;
       topicInfo.size = data.size;
+      topicInfoLoaded.value = true;
     } else {
-      Message.error(res.data.message || '获取主题信息失败');
+      toast.error(res.data.message || '获取主题信息失败');
     }
   } catch (err: any) {
     console.error('获取主题信息失败:', err);
-    Message.error(err.response?.data?.message || '获取主题信息失败');
+    toast.error(err.response?.data?.message || '获取主题信息失败');
   }
 };
 
@@ -379,8 +538,6 @@ const fetchMessages = async () => {
       actualOffset = 0;
     }
 
-
-
     // 设置请求超时
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 15000); // 15秒超时
@@ -397,14 +554,14 @@ const fetchMessages = async () => {
     clearTimeout(timeoutId);
 
     if (res.data.code === 0) {
-      messages.value = res.data.data || [] as KafkaMessage[];
+      messages.value = res.data.data || ([] as KafkaMessage[]);
       // 初始化所有消息为未展开状态
       expandedMessages.value = new Array(messages.value.length).fill(false);
 
       if (messages.value.length === 0) {
-        Message.info('没有找到符合条件的消息');
+        toast.info('没有找到符合条件的消息');
       } else {
-        Message.success(`成功获取 ${messages.value.length} 条消息`);
+        toast.success(`成功获取 ${messages.value.length} 条消息`);
 
         // 如果获取到消息，记录获取到的消息偏移量范围
         if (messages.value.length > 0) {
@@ -414,18 +571,25 @@ const fetchMessages = async () => {
         }
       }
     } else {
-      Message.error(res.data.message || '获取消息失败');
+      toast.error(res.data.message || '获取消息失败');
     }
   } catch (err: any) {
     console.error('获取消息失败:', err);
     if (err.name === 'AbortError') {
-      Message.error('请求超时，请尝试减少消息数量或使用更精确的过滤条件');
+      toast.error('请求超时，请尝试减少消息数量或使用更精确的过滤条件');
     } else {
-      Message.error(err.response?.data?.message || '获取消息失败，请检查网络连接或服务器状态');
+      toast.error(err.response?.data?.message || '获取消息失败，请检查网络连接或服务器状态');
     }
   } finally {
     loading.value = false;
   }
+};
+
+// 分区变更（Select 值转换）
+const handlePartitionSelectChange = (value: AcceptableValue) => {
+  if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'bigint') return;
+  searchForm.partition = Number(value);
+  handlePartitionChange();
 };
 
 // 分区变更
@@ -449,7 +613,7 @@ const handlePartitionChange = async () => {
     // 获取消息
     fetchMessages();
   } else {
-    Message.error(res.data.message || `获取${searchForm.offsetReset}偏移量失败`);
+    toast.error(res.data.message || `获取${searchForm.offsetReset}偏移量失败`);
   }
 };
 
@@ -480,7 +644,27 @@ const handleOffsetSwitchChange = async (value: string | number | boolean) => {
     // 获取消息
     fetchMessages();
   } else {
-    Message.error(res.data.message || `获取${newMode}偏移量失败`);
+    toast.error(res.data.message || `获取${newMode}偏移量失败`);
+  }
+};
+
+// 偏移量输入（Input 值转换）
+const handleOffsetInputChange = (value: string | number) => {
+  if (value === '') {
+    searchForm.offset = undefined;
+    return;
+  }
+  const num = Number(value);
+  if (Number.isFinite(num)) {
+    searchForm.offset = num;
+  }
+};
+
+// 消息数量输入（Input 值转换）
+const handleCountInputChange = (value: string | number) => {
+  const num = Number(value);
+  if (Number.isFinite(num) && num >= 1) {
+    searchForm.count = Math.min(100, num);
   }
 };
 
@@ -542,26 +726,36 @@ const toggleMessageExpand = (index: number) => {
   expandedMessages.value[index] = !expandedMessages.value[index];
 };
 
+const markCopied = (index?: number) => {
+  if (index === undefined) return;
+  copiedIndex.value = index;
+  clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => {
+    copiedIndex.value = null;
+  }, 1800);
+};
+
 // 复制消息内容（支持不安全环境）
-const copyMessageContent = (content: string) => {
+const copyMessageContent = (content: string, index?: number) => {
   // 尝试使用现代Clipboard API
   if (navigator.clipboard && window.isSecureContext) {
     navigator.clipboard.writeText(content)
       .then(() => {
-        Message.success('消息内容已复制到剪贴板');
+        markCopied(index);
+        toast.success('消息内容已复制到剪贴板');
       })
       .catch(() => {
         // 如果Clipboard API失败，回退到传统方法
-        fallbackCopyTextToClipboard(content);
+        fallbackCopyTextToClipboard(content, index);
       });
   } else {
     // 在不安全上下文中使用传统方法
-    fallbackCopyTextToClipboard(content);
+    fallbackCopyTextToClipboard(content, index);
   }
 };
 
 // 传统复制方法（兼容性支持）
-const fallbackCopyTextToClipboard = (text: string) => {
+const fallbackCopyTextToClipboard = (text: string, index?: number) => {
   try {
     // 创建临时文本区域
     const textArea = document.createElement('textarea');
@@ -586,15 +780,16 @@ const fallbackCopyTextToClipboard = (text: string) => {
     // 尝试执行复制命令
     const successful = document.execCommand('copy');
     if (successful) {
-      Message.success('消息内容已复制到剪贴板');
+      markCopied(index);
+      toast.success('消息内容已复制到剪贴板');
     } else {
-      Message.error('复制失败，请手动复制');
+      toast.error('复制失败，请手动复制');
     }
 
     // 清理
     document.body.removeChild(textArea);
   } catch (err) {
-    Message.error('复制失败，请手动复制');
+    toast.error('复制失败，请手动复制');
     console.error('复制失败:', err);
   }
 };
@@ -604,582 +799,8 @@ onMounted(() => {
   // 在获取分区信息后，会自动调用fetchTopicInfo
   // 然后在获取到分区和主题信息后，根据当前的offsetReset模式获取偏移量
 });
+
+onBeforeUnmount(() => {
+  clearTimeout(copyTimer);
+});
 </script>
-
-<style scoped lang="less">
-.container {
-  padding: 16px;
-}
-
-.message-list {
-  padding: 20px;
-  background-color: var(--color-bg-1);
-  min-height: calc(100vh - 60px);
-}
-
-.topic-header {
-  display: flex;
-  flex-direction: column;
-  margin-bottom: 20px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--color-border-2);
-}
-
-.back-button {
-  display: flex;
-  align-items: center;
-  font-size: 16px;
-  font-weight: 500;
-  color: var(--color-text-1);
-  margin-bottom: 16px;
-  cursor: pointer;
-
-  .arco-icon {
-    margin-right: 8px;
-  }
-}
-
-.topic-info {
-  display: flex;
-  gap: 40px;
-}
-
-.info-item {
-  display: flex;
-  flex-direction: column;
-}
-
-.info-label {
-  font-size: 13px;
-  color: var(--color-text-3);
-  margin-bottom: 4px;
-}
-
-.info-value {
-  font-size: 16px;
-  font-weight: 500;
-  color: var(--color-text-1);
-}
-
-.search-container {
-  margin-bottom: 20px;
-  border-radius: 6px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
-  overflow: hidden;
-  border: 1px solid var(--color-border-2);
-  transition: all 0.3s ease;
-
-  &:hover {
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-  }
-}
-
-.search-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 16px;
-  background-color: var(--color-fill-2);
-  border-bottom: 1px solid var(--color-border-2);
-}
-
-.search-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--color-text-1);
-
-  .arco-icon {
-    color: var(--color-primary);
-    font-size: 16px;
-  }
-}
-
-.search-content {
-  padding: 16px;
-  background-color: var(--color-bg-1);
-}
-
-.search-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 20px;
-  margin-bottom: 16px;
-
-  &:last-child {
-    margin-bottom: 0;
-    padding-top: 16px;
-    border-top: 1px dashed var(--color-border-2);
-  }
-
-  @media (max-width: 768px) {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
-
-    .filter-group {
-      width: 100%;
-    }
-
-    .filter-actions {
-      width: 100%;
-      margin-top: 8px;
-      justify-content: flex-end;
-    }
-  }
-}
-
-.filter-group {
-  display: flex;
-  align-items: center;
-  transition: all 0.2s ease;
-
-  &:hover {
-    .filter-label {
-      color: var(--color-text-1);
-    }
-  }
-
-  .offset-mode-switch {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-
-    .mode-label {
-      font-size: 13px;
-      color: var(--color-text-3);
-      transition: color 0.2s ease;
-      user-select: none;
-      cursor: pointer;
-
-      &.active {
-        color: var(--color-primary);
-        font-weight: 500;
-      }
-    }
-
-    :deep(.arco-switch) {
-      min-width: 44px;
-      height: 22px;
-      background-color: var(--color-fill-4);
-      transition: all 0.2s ease-in-out;
-
-      &:hover {
-        background-color: var(--color-fill-3);
-      }
-
-      .arco-switch-handle {
-        width: 18px;
-        height: 18px;
-        top: 2px;
-        transition: all 0.2s ease-in-out;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-      }
-
-      &.arco-switch-checked {
-        background-color: var(--color-primary-light-1);
-
-        &:hover {
-          background-color: var(--color-primary-light-2);
-        }
-
-        .arco-switch-handle {
-          left: calc(100% - 18px - 2px);
-        }
-      }
-    }
-  }
-
-  :deep(.arco-select) {
-    .arco-select-view {
-      border-radius: 4px;
-      transition: all 0.2s ease;
-
-      &:hover {
-        border-color: var(--color-primary-light-3);
-      }
-    }
-  }
-
-  :deep(.arco-input-wrapper) {
-    border-radius: 4px;
-    transition: all 0.2s ease;
-
-    &:hover {
-      border-color: var(--color-primary-light-3);
-    }
-
-    .arco-input-prefix {
-      color: var(--color-text-3);
-    }
-  }
-
-  :deep(.arco-input-number) {
-    border-radius: 4px;
-    transition: all 0.2s ease;
-
-    &:hover {
-      border-color: var(--color-primary-light-3);
-    }
-  }
-}
-
-.filter-label {
-  margin-right: 8px;
-  font-size: 13px;
-  color: var(--color-text-2);
-  white-space: nowrap;
-  font-weight: 500;
-  transition: color 0.2s ease;
-}
-
-.filter-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-left: auto;
-
-  :deep(.arco-btn) {
-    border-radius: 4px;
-    padding: 0 16px;
-    height: 32px;
-    font-weight: 500;
-    transition: all 0.2s ease;
-
-    .arco-icon {
-      margin-right: 4px;
-    }
-
-    &:hover {
-      transform: translateY(-1px);
-    }
-
-    &:active {
-      transform: translateY(0);
-    }
-  }
-}
-
-.message-container {
-  margin-top: 16px;
-}
-
-.message-item {
-  margin-bottom: 12px;
-  padding: 12px;
-  background-color: var(--color-bg-2);
-  border-radius: 4px;
-  border-left: 3px solid var(--color-primary-light-4);
-  transition: all 0.2s ease;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-}
-
-.message-item:hover {
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
-  transform: translateY(-1px);
-}
-
-.message-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 8px;
-  padding: 4px 0;
-  border-bottom: 1px solid var(--color-border-2);
-  font-size: 13px;
-  color: var(--color-text-2);
-  align-items: center;
-}
-
-.meta-item {
-  display: flex;
-  align-items: center;
-  white-space: nowrap;
-  background-color: var(--color-fill-2);
-  padding: 3px 8px;
-  border-radius: 3px;
-  transition: all 0.2s ease;
-
-  :deep(.arco-icon) {
-    margin-right: 4px;
-    font-size: 14px;
-    color: var(--color-primary-light-3);
-  }
-}
-
-.meta-item:hover {
-  background-color: var(--color-fill-3);
-}
-
-.meta-item b {
-  color: var(--color-text-1);
-  font-weight: 500;
-  margin-left: 4px;
-}
-
-.message-content {
-  position: relative;
-  width: 100%;
-  max-width: 100%;
-  display: flex;
-  align-items: flex-start;
-}
-
-.message-preview, .message-full {
-  display: flex;
-  width: 100%;
-  align-items: flex-start;
-}
-
-.toggle-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  color: var(--color-primary);
-  font-size: 14px;
-  transition: all 0.2s ease;
-  margin-right: 8px;
-  margin-top: 8px;
-  width: 24px;
-  height: 24px;
-  border-radius: 3px;
-  background-color: var(--color-fill-2);
-  flex-shrink: 0;
-  border: 1px solid var(--color-border-2);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-}
-
-.toggle-button:hover {
-  color: var(--color-primary-light-3);
-  background-color: var(--color-fill-3);
-  transform: translateY(-1px);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-}
-
-.content-container {
-  position: relative;
-  background-color: var(--color-fill-1);
-  border-radius: 3px;
-  padding: 8px 28px 8px 8px;
-  width: 100%;
-  overflow-x: auto;
-  border: 1px solid var(--color-border-2);
-  margin-top: 2px;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.03);
-}
-
-.content-actions {
-  position: absolute;
-  top: 4px;
-  right: 6px;
-  display: flex;
-  gap: 8px;
-  z-index: 2;
-}
-
-.copy-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 3px;
-  background-color: var(--color-fill-2);
-  color: var(--color-text-2);
-  cursor: pointer;
-  transition: all 0.2s ease;
-  border: 1px solid var(--color-border-2);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-  opacity: 0.7;
-
-  :deep(.arco-icon) {
-    font-size: 14px;
-  }
-}
-
-.copy-button:hover {
-  opacity: 1;
-  color: var(--color-primary);
-  background-color: var(--color-fill-3);
-  transform: translateY(-1px);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-}
-
-.preview-content {
-  max-height: 30px;
-  overflow-y: hidden;
-  margin: 0;
-  white-space: nowrap;
-  overflow-x: auto;
-  text-overflow: ellipsis;
-  font-size: 12px;
-  position: relative;
-  line-height: 1.3;
-  color: var(--color-text-1);
-  max-width: 100%;
-  padding-right: 8px;
-}
-
-.preview-content::after {
-  display: none;
-}
-
-.message-full {
-  width: 100%;
-  max-width: 100%;
-}
-
-.message-full pre {
-  max-height: 500px;
-  overflow-y: auto;
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-size: 12px;
-  line-height: 1.3;
-  width: 100%;
-  padding-right: 4px;
-}
-
-.empty-message {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 40px 0;
-  color: var(--color-text-3);
-}
-
-.empty-icon {
-  font-size: 48px;
-  margin-bottom: 16px;
-  color: var(--color-text-4);
-}
-
-.loading-container {
-  display: flex;
-  justify-content: center;
-  padding: 40px 0;
-}
-
-.card-title {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
-
-  .title-left {
-    display: flex;
-    align-items: center;
-    gap: 24px;
-    flex-wrap: wrap;
-
-    .topic-name {
-      display: flex;
-      align-items: center;
-      font-size: 18px;
-      font-weight: 600;
-      color: var(--color-primary);
-      background: linear-gradient(to right, var(--color-primary-light-4), var(--color-primary-light-3));
-      padding: 3px 9px;
-      border-radius: 6px;
-      position: relative;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
-      border: 1px solid var(--color-primary-light-2);
-      max-width: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-
-      .topic-icon {
-        margin-right: 10px;
-        font-size: 20px;
-        color: var(--color-primary);
-      }
-
-      span {
-        position: relative;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      &::before {
-        content: '';
-        position: absolute;
-        left: 0;
-        top: 0;
-        height: 100%;
-        width: 4px;
-        background-color: var(--color-primary);
-        border-radius: 6px 0 0 6px;
-      }
-
-      @media (max-width: 768px) {
-        font-size: 16px;
-        padding: 6px 12px;
-
-        .topic-icon {
-          font-size: 18px;
-          margin-right: 8px;
-        }
-      }
-
-      @media (max-width: 480px) {
-        width: 100%;
-      }
-    }
-
-    .topic-stats {
-      @media (max-width: 768px) {
-        margin-top: 8px;
-      }
-
-      @media (max-width: 480px) {
-        width: 100%;
-        justify-content: space-between;
-      }
-
-      .stat-item {
-        font-size: 14px;
-
-        .stat-label {
-          color: var(--color-text-3);
-          margin-right: 8px;
-        }
-
-        .stat-value {
-          color: var(--color-text-1);
-          font-weight: 500;
-        }
-
-        @media (max-width: 480px) {
-          font-size: 12px;
-        }
-      }
-    }
-  }
-}
-
-:deep(.tooltip-content) {
-  max-width: 300px;
-
-  p {
-    margin: 4px 0;
-    font-size: 12px;
-    line-height: 1.5;
-
-    &:first-child {
-      margin-top: 0;
-    }
-
-    &:last-child {
-      margin-bottom: 0;
-    }
-  }
-}
-</style>

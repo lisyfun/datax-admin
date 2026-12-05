@@ -25,6 +25,10 @@ type JobService struct {
 	// 正在执行的任务，用于停止与防止定时任务重入
 	runMu   sync.Mutex
 	running map[uint]context.CancelFunc
+
+	// 按历史记录 ID 追踪运行中的执行上下文，用于手动停止单次执行
+	execMu            sync.Mutex
+	runningExecutions map[uint]context.CancelFunc
 }
 
 // ErrShellJobDisabled 表示 Shell 任务在当前配置下被禁用。
@@ -40,8 +44,9 @@ var (
 func GetJobService() *JobService {
 	jobServiceOnce.Do(func() {
 		jobServiceInstance = &JobService{
-			scheduler: cron.NewScheduler(),
-			running:   make(map[uint]context.CancelFunc),
+			scheduler:         cron.NewScheduler(),
+			running:           make(map[uint]context.CancelFunc),
+			runningExecutions: make(map[uint]context.CancelFunc),
 		}
 		jobServiceInstance.scheduler.Start() // 启动调度器
 
@@ -298,6 +303,42 @@ func (s *JobService) endRun(jobID uint) {
 	}
 }
 
+func (s *JobService) registerExecution(historyID uint, cancel context.CancelFunc) {
+	if historyID == 0 || cancel == nil {
+		return
+	}
+	s.execMu.Lock()
+	defer s.execMu.Unlock()
+	if s.runningExecutions == nil {
+		s.runningExecutions = make(map[uint]context.CancelFunc)
+	}
+	s.runningExecutions[historyID] = cancel
+}
+
+func (s *JobService) unregisterExecution(historyID uint) {
+	if historyID == 0 {
+		return
+	}
+	s.execMu.Lock()
+	defer s.execMu.Unlock()
+	if cancel, ok := s.runningExecutions[historyID]; ok {
+		cancel()
+		delete(s.runningExecutions, historyID)
+	}
+}
+
+// CancelExecution 手动停止正在运行中的某次任务执行记录。
+func (s *JobService) CancelExecution(historyID uint) error {
+	s.execMu.Lock()
+	cancel, ok := s.runningExecutions[historyID]
+	s.execMu.Unlock()
+	if !ok {
+		return errors.New("该执行记录未在运行中或已结束")
+	}
+	cancel()
+	return nil
+}
+
 // GetJobList 获取任务列表。
 // includeParams=false 时不返回任务参数，避免列表接口向低权限用户泄露凭据。
 func (s *JobService) GetJobList(req *types.JobListRequest, includeParams bool) (*types.JobListResponse, error) {
@@ -492,8 +533,8 @@ func (s *JobService) validateAndSerializeParams(jobType string, params any) (str
 		if err = mapToStruct(params, &shellParams); err != nil {
 			return "", err
 		}
-		if shellParams.Command == "" {
-			return "", errors.New("shell命令不能为空")
+		if err = ValidateShellParams(&shellParams); err != nil {
+			return "", err
 		}
 		if len(config.GlobalConfig.Job.Shell.AllowedCommands) > 0 {
 			allowed := false
@@ -575,6 +616,10 @@ func (s *JobService) executeJob(job *models.Job) {
 
 	logger.Info("任务历史记录已创建: [%s] (ID: %d), 历史记录ID: %d", job.Name, job.ID, history.ID)
 
+	execCtx, execCancel := context.WithCancel(ctx)
+	s.registerExecution(history.ID, execCancel)
+	defer s.unregisterExecution(history.ID)
+
 	// 执行任务并记录结果
 	defer func() {
 		// 添加panic恢复
@@ -646,11 +691,11 @@ func (s *JobService) executeJob(job *models.Job) {
 			}
 			return
 		}
-		s.executeShellJob(ctx, job, params, history)
+		s.executeShellJob(execCtx, job, params, history)
 	case models.JobTypeHTTP:
-		s.executeHTTPJob(ctx, job, params, history)
+		s.executeHTTPJob(execCtx, job, params, history)
 	case models.JobTypeDataX:
-		s.executeDataXJob(ctx, job, params, history)
+		s.executeDataXJob(execCtx, job, params, history)
 	}
 }
 

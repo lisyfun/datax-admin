@@ -3,6 +3,7 @@ package services
 import (
 	"datax-admin/models"
 	"datax-admin/types"
+	"datax-admin/utils"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -18,6 +19,7 @@ func NewOperationLogService() *OperationLogService {
 
 // CreateLog 创建操作日志
 func (s *OperationLogService) CreateLog(log *models.OperationLog) error {
+	log.IP = utils.NormalizeIP(log.IP)
 	return models.DB.Create(log).Error
 }
 
@@ -57,6 +59,10 @@ func (s *OperationLogService) GetLogList(req *types.OperationLogListRequest) (*t
 	offset := (req.Page - 1) * req.PageSize
 	if err := query.Order("created_at DESC").Offset(offset).Limit(req.PageSize).Find(&logs).Error; err != nil {
 		return nil, err
+	}
+
+	for i := range logs {
+		logs[i].IP = utils.NormalizeIP(logs[i].IP)
 	}
 
 	return &types.OperationLogListResponse{
@@ -102,7 +108,7 @@ func LogOperation(userID uint, username, module, action, description, ip, userAg
 		Module:      module,
 		Action:      action,
 		Description: description,
-		IP:          ip,
+		IP:          utils.NormalizeIP(ip),
 		UserAgent:   userAgent,
 		RequestData: requestDataStr,
 		Status:      status,

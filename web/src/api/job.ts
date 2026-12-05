@@ -4,6 +4,7 @@ import type {
   Job,
   JobType,
   JobStatus,
+  ShellInterpreter,
   JobShellParams,
   JobHTTPParams,
   JobDataXParams,
@@ -20,6 +21,7 @@ export type {
   Job,
   JobType,
   JobStatus,
+  ShellInterpreter,
   JobShellParams,
   JobHTTPParams,
   JobDataXParams,
@@ -91,5 +93,16 @@ export function getJobHistoryDetail(id: number): Promise<AxiosResponse<JobHistor
 // 清理任务历史
 export function cleanJobHistory(days: number): Promise<AxiosResponse<void>> {
   return request.post('/jobs/history/clean', { days });
+}
+
+// 停止正在执行的任务实例
+export function cancelJobHistory(id: number): Promise<AxiosResponse<void>> {
+  return request.post(`/jobs/history/${id}/cancel`);
+}
+
+// 获取任务执行日志 SSE 流地址
+export function getJobHistoryStreamUrl(id: number): string {
+  const base = (import.meta.env.VITE_API_BASE_URL || '/datax/api/v1').replace(/\/$/, '');
+  return `${base}/jobs/history/${id}/stream`;
 }
 

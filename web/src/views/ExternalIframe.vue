@@ -1,106 +1,134 @@
 <template>
-  <div class="external-iframe-container">
-    <div v-if="!allowed" class="iframe-error">
-      <h3>无法嵌入该页面</h3>
-      <p>该地址不在允许嵌入的白名单中，请联系管理员配置 VITE_IFRAME_ALLOWED_ORIGINS。</p>
+  <div class="flex min-h-0 flex-1 flex-col gap-3">
+    <!-- 顶部外部页面工具栏 -->
+    <div
+      class="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-card px-3 py-2 shadow-[0_1px_2px_0_oklch(0.18_0.015_255/0.04)] dark:shadow-none"
+    >
+      <div class="flex min-w-0 flex-1 items-center gap-2">
+        <Button variant="ghost" size="sm" class="shrink-0 text-muted-foreground" @click="goBack">
+          <ArrowLeft class="size-3.5" />
+          返回
+        </Button>
+        <Separator orientation="vertical" class="h-4" />
+        <Globe class="size-3.5 shrink-0 text-muted-foreground" />
+        <span
+          class="truncate font-mono text-xs text-muted-foreground"
+          :title="rawUrl || '未指定页面地址'"
+        >
+          {{ rawUrl || '未指定页面地址' }}
+        </span>
+      </div>
+
+      <div class="flex shrink-0 items-center gap-1.5">
+        <Button variant="outline" size="sm" :disabled="!url" @click="retry">
+          <RefreshCw class="size-3.5" :class="iframeLoading && 'animate-spin'" />
+          刷新
+        </Button>
+        <Button v-if="rawUrl" variant="outline" size="sm" as-child>
+          <a :href="rawUrl" target="_blank" rel="noopener noreferrer">
+            <ExternalLink class="size-3.5" />
+            新窗口打开
+          </a>
+        </Button>
+      </div>
     </div>
-    <div v-else class="iframe-wrapper">
-      <iframe
-        :key="$route.fullPath"
-        :src="url"
-        class="external-iframe"
-        referrerpolicy="no-referrer"
-        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"
-      ></iframe>
+
+    <!-- 内嵌内容容器 -->
+    <div
+      class="relative flex min-h-0 flex-1 overflow-hidden rounded-xl border border-border/80 bg-card shadow-[0_1px_2px_0_oklch(0.18_0.015_255/0.04)] dark:shadow-none"
+    >
+      <template v-if="url">
+        <div
+          v-if="iframeLoading"
+          class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-card/80 backdrop-blur-xs"
+        >
+          <div class="flex items-center gap-2 text-xs text-muted-foreground">
+            <Loader2 class="size-4 animate-spin text-primary" />
+            正在加载外部页面…
+          </div>
+        </div>
+        <iframe
+          :key="$route.fullPath"
+          :src="url"
+          title="外部页面"
+          class="block size-full border-0"
+          referrerpolicy="no-referrer"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"
+          @load="iframeLoading = false"
+        ></iframe>
+      </template>
+
+      <div v-else class="flex flex-1 items-center justify-center">
+        <EmptyState
+          :title="rawUrl && !allowed ? '无法嵌入该页面' : '无法加载外部页面'"
+          :description="
+            rawUrl && !allowed
+              ? '该地址不在允许嵌入的白名单中，请联系管理员配置 VITE_IFRAME_ALLOWED_ORIGINS。'
+              : '未提供有效的外部链接地址，请返回后重新选择菜单项。'
+          "
+        >
+          <template #icon>
+            <Globe class="size-5" />
+          </template>
+          <template #action>
+            <Button variant="outline" size="sm" @click="goBack">
+              <ArrowLeft class="size-3.5" />
+              返回上一页
+            </Button>
+          </template>
+        </EmptyState>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
-import { useRoute } from 'vue-router';
+import { ref, computed, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { ArrowLeft, ExternalLink, Globe, Loader2, RefreshCw } from '@lucide/vue';
+import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
+import EmptyState from '@/components/common/EmptyState.vue';
 import { isAllowedIframeUrl } from '@/utils/iframe';
 
 const route = useRoute();
+const router = useRouter();
+const iframeLoading = ref(true);
 
-// 只允许白名单内的来源被嵌入，防止任意站点在受信管理界面中加载。
 const rawUrl = computed(() => (route.query.url as string) || '');
 const allowed = computed(() => isAllowedIframeUrl(rawUrl.value));
 
-/* 每次点击都会带新的 _t，使 iframe 重新加载 */
+/* 1️⃣ 用计算属性，每次点击都会带新的 _t，使 iframe 重新加载 */
 const url = computed(() => {
   if (!allowed.value) return '';
-  const u = new URL(rawUrl.value);
-  u.searchParams.set('_t', (route.query._t as string) || Date.now().toString());
-  return u.toString();
+  const raw = rawUrl.value;
+  try {
+    const u = new URL(raw); // 避免污染原始 url
+    u.searchParams.set('_t', (route.query._t as string) || Date.now().toString());
+    return u.toString();
+  } catch {
+    return '';
+  }
 });
+
+watch(
+  () => route.fullPath,
+  () => {
+    iframeLoading.value = Boolean(url.value);
+  },
+  { immediate: true }
+);
+
+/* 2️⃣ 重试：改一次 query 里的 _t 即可 */
+const retry = () => {
+  iframeLoading.value = true;
+  router.replace({
+    name: route.name!,
+    query: { ...route.query, _t: Date.now() },
+  });
+};
+
+const goBack = () => {
+  router.go(-1);
+};
 </script>
-
-<style scoped>
-.external-iframe-container {
-  height: 100vh;
-  display: flex;
-  flex-direction: column;
-  background: var(--color-bg-1);
-}
-
-.iframe-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 16px 24px;
-  border-bottom: 1px solid var(--color-border-2);
-  background: var(--color-bg-1);
-}
-
-.iframe-header h3 {
-  margin: 0;
-  color: var(--color-text-1);
-  font-weight: 600;
-}
-
-.iframe-wrapper {
-  flex: 1;
-  position: relative;
-  overflow: hidden;
-}
-
-.external-iframe {
-  width: 100%;
-  height: 100%;
-  border: none;
-  display: block;
-}
-
-.iframe-loading,
-.iframe-error {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  text-align: center;
-}
-
-.iframe-loading p {
-  margin-top: 16px;
-  color: var(--color-text-2);
-}
-
-.iframe-error {
-  width: 100%;
-  max-width: 480px;
-  padding: 24px;
-  color: var(--color-text-2);
-}
-
-/* 响应式设计 */
-@media (max-width: 768px) {
-  .iframe-header {
-    padding: 12px 16px;
-  }
-
-  .iframe-header h3 {
-    font-size: 16px;
-  }
-}
-</style>

@@ -1,151 +1,334 @@
 <template>
-  <div class="jobs">
-    <a-card>
-      <template #title>任务列表</template>
-      <template #extra>
-        <a-space>
-          <a-input-search
-            v-model="searchForm.name"
-            placeholder="请输入任务名称"
-            style="width: 300px"
-            allow-clear
-            @search="handleSearch"
-            @press-enter="handleSearch"
-          />
-          <a-select
-            v-model="searchForm.status"
-            placeholder="请选择状态"
-            style="width: 120px"
-            allow-clear
-            @change="handleSearch"
-          >
-            <a-option :value="1">运行中</a-option>
-            <a-option :value="0">已停止</a-option>
-          </a-select>
-          <a-button type="primary" @click="handleCreate" v-permission="'job.list.create'">
-            <template #icon><icon-plus /></template>
-            新建任务
-          </a-button>
-          <a-button type="primary" status="success" @click="handleBatchExecute" :disabled="!selectedKeys.length" v-permission="'job.list.execute'">
-            <template #icon><icon-play-circle /></template>
-            批量执行一次
-          </a-button>
-          <a-button @click="fetchData">
-            <template #icon><icon-refresh /></template>
-            刷新
-          </a-button>
-        </a-space>
+  <div class="flex h-full min-h-0 flex-1 flex-col gap-5">
+    <PageHeader title="任务列表" description="管理数据同步任务与定时调度规则" class="shrink-0">
+      <template #badge>
+        <Badge v-if="pagination.total > 0" variant="neutral" class="tabular-nums">
+          {{ pagination.total }} 个任务
+        </Badge>
       </template>
+      <template #actions>
+        <Button v-permission="'job.list.create'" @click="handleCreate">
+          <Plus class="size-4" />
+          新建任务
+        </Button>
+      </template>
+    </PageHeader>
 
-      <a-table
-        row-key="id"
-        :loading="loading"
-        :pagination="{
-          total: pagination.total,
-          current: pagination.current,
-          pageSize: pagination.pageSize,
-          showTotal: true,
-          showJumper: true,
-          showPageSize: true,
-        }"
-        :columns="columns"
-        :data="renderData"
-        v-model:selectedKeys="selectedKeys"
-        :row-selection="rowSelection"
-        @page-change="onPageChange"
-        @page-size-change="onPageSizeChange"
-        :scroll="{ x: '100%', y: '100%' }"
-        :bordered="true"
-        :fixedHeader="true"
+    <Card class="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0">
+      <CardHeader
+        class="flex shrink-0 flex-col gap-3 border-b border-border/70 py-3.5 sm:flex-row sm:items-center sm:justify-between"
       >
-        <template #status="{ record }">
-          <a-tag :color="record.status === 1 ? 'green' : 'red'">
-            {{ record.status === 1 ? '运行中' : '已停止' }}
-          </a-tag>
-        </template>
-        <template #type="{ record }">
-          <a-tag :color="getJobTypeColor(record.type)">
-            {{ getJobTypeText(record.type) }}
-          </a-tag>
-        </template>
-        <template #created_at="{ record }">
-          {{ formatDateTime(record.created_at) }}
-        </template>
-        <template #updated_at="{ record }">
-          {{ formatDateTime(record.updated_at) }}
-        </template>
-        <template #operations="{ record }">
-          <div class="operation-buttons">
-            <!-- 第一行按钮 -->
-            <a-space :size="4" class="button-row">
-              <a-button
-                v-if="record.type !== 'shell' || canUseShell"
-                type="text"
-                size="mini"
-                @click="handleEdit(record)"
-                v-permission="'job.list.update'"
-              >
-                <template #icon><icon-edit /></template>
-                编辑
-              </a-button>
-              <a-button
-                v-if="record.type !== 'shell' || canUseShell"
-                type="text"
-                size="mini"
-                status="success"
-                @click="handleExecute(record)"
-                v-permission="'job.list.execute'"
-              >
-                <template #icon><icon-play-circle /></template>
-                执行一次
-              </a-button>
-              <a-button
-                v-if="record.status === 0 && (record.type !== 'shell' || canUseShell)"
-                type="text"
-                size="mini"
-                @click="handleStart(record)"
-                v-permission="'job.list.update'"
-              >
-                <template #icon><icon-play-circle /></template>
-                启动
-              </a-button>
-              <a-button
-                v-else
-                type="text"
-                size="mini"
-                status="warning"
-                @click="handleStop(record)"
-                v-permission="'job.list.update'"
-              >
-                <template #icon><icon-pause-circle /></template>
-                停止
-              </a-button>
-            </a-space>
-            <!-- 第二行按钮 -->
-            <a-space :size="4" class="button-row">
-              <a-button
-                type="text"
-                size="mini"
-                @click="handleHistory(record)"
-                v-permission="'job.history.query'"
-              >
-                <template #icon><icon-history /></template>
-                历史
-              </a-button>
-              <a-popconfirm
-                content="确定要删除该任务吗？"
-                @ok="handleDelete(record)"
-              >
-                <a-button type="text" size="mini" status="danger" v-permission="'job.list.delete'">
-                  <template #icon><icon-delete /></template>
-                  删除
-                </a-button>
-              </a-popconfirm>
-            </a-space>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="relative w-full sm:w-60 lg:w-68">
+            <Search
+              class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              v-model="searchForm.name"
+              placeholder="搜索任务名称..."
+              class="pl-8 pr-8"
+              @keyup.enter="handleSearch"
+            />
+            <button
+              v-if="searchForm.name"
+              type="button"
+              class="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+              aria-label="清空任务名称"
+              @click="handleClearName"
+            >
+              <XIcon class="size-3.5" />
+            </button>
           </div>
-        </template>
-      </a-table>
-    </a-card>
+
+          <Select
+            :model-value="statusFilterValue"
+            @update:model-value="handleStatusFilterChange"
+          >
+            <SelectTrigger class="w-[120px]">
+              <SelectValue placeholder="全部状态" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="1">运行中</SelectItem>
+              <SelectItem value="0">已停止</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Button
+            v-if="searchForm.status !== ''"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="清除状态筛选"
+            @click="handleClearStatusFilter"
+          >
+            <XIcon class="size-4" />
+          </Button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <span
+            v-if="selectedKeys.length > 0"
+            class="text-xs text-muted-foreground tabular-nums"
+          >
+            已选 <span class="font-medium text-foreground">{{ selectedKeys.length }}</span> 项
+          </span>
+          <Button
+            variant="outline"
+            :class="
+              selectedKeys.length
+                ? 'border-success/30 text-success hover:bg-success/10 hover:text-success'
+                : ''
+            "
+            :disabled="!selectedKeys.length || batchExecuting"
+            v-permission="'job.list.execute'"
+            @click="handleBatchExecute"
+          >
+            <Loader2 v-if="batchExecuting" class="size-4 animate-spin" />
+            <PlayCircle v-else class="size-4" />
+            批量执行一次
+          </Button>
+          <Button variant="outline" :disabled="loading" @click="fetchData">
+            <RefreshCw class="size-4" :class="loading ? 'animate-spin' : ''" />
+            刷新
+          </Button>
+        </div>
+      </CardHeader>
+
+      <CardContent class="flex min-h-0 flex-1 flex-col p-0">
+        <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead class="w-10 px-3">
+                  <Checkbox
+                    :model-value="headerCheckboxState"
+                    aria-label="全选当前页任务"
+                    @update:model-value="toggleSelectAll"
+                  />
+                </TableHead>
+                <TableHead>任务名称</TableHead>
+                <TableHead class="w-[104px]">类型</TableHead>
+                <TableHead class="hidden 2xl:table-cell">任务描述</TableHead>
+                <TableHead class="w-[132px]">Cron 表达式</TableHead>
+                <TableHead class="w-[84px]">状态</TableHead>
+                <TableHead class="w-[148px]">创建时间</TableHead>
+                <TableHead class="w-[132px] text-right">操作</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-if="loading && renderData.length === 0">
+                <TableCell :colspan="8" class="h-44 text-center">
+                  <div class="flex flex-col items-center justify-center gap-2 py-8 text-muted-foreground">
+                    <Loader2 class="size-5 animate-spin" />
+                    <span class="text-xs">加载任务列表...</span>
+                  </div>
+                </TableCell>
+              </TableRow>
+              <TableRow v-else-if="renderData.length === 0">
+                <TableCell :colspan="8" class="p-0">
+                  <EmptyState
+                    title="暂无任务"
+                    :description="
+                      hasActiveFilters
+                        ? '没有符合当前筛选条件的任务，尝试调整关键词或状态筛选'
+                        : '点击右上角「新建任务」创建你的第一个调度任务'
+                    "
+                    compact
+                  >
+                    <template #icon>
+                      <CalendarClock class="size-5 text-muted-foreground" />
+                    </template>
+                    <template v-if="hasActiveFilters" #action>
+                      <Button variant="outline" size="sm" @click="handleResetFilters">
+                        重置筛选
+                      </Button>
+                    </template>
+                  </EmptyState>
+                </TableCell>
+              </TableRow>
+              <template v-else>
+                <TableRow
+                  v-for="record in renderData"
+                  :key="record.id"
+                  :data-state="selectedKeys.includes(record.id) ? 'selected' : undefined"
+                >
+                  <TableCell class="px-3">
+                    <Checkbox
+                      :model-value="selectedKeys.includes(record.id)"
+                      :aria-label="`选择任务 ${record.name}`"
+                      @update:model-value="(value) => toggleRowSelection(record.id, value)"
+                    />
+                  </TableCell>
+                  <TableCell class="font-medium text-foreground">
+                    <div class="max-w-[200px] xl:max-w-[240px]">
+                      <span class="block truncate" :title="record.name">
+                        {{ record.name }}
+                      </span>
+                      <span
+                        v-if="record.description"
+                        class="block truncate text-xs font-normal text-muted-foreground 2xl:hidden"
+                        :title="record.description"
+                      >
+                        {{ record.description }}
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <Badge
+                      :variant="getJobTypeVariant(record.type)"
+                      :class="record.type === 'datax' ? 'border-primary/25 bg-primary/10 text-primary' : ''"
+                    >
+                      <Terminal v-if="record.type === 'shell'" class="size-3" />
+                      <Globe v-else-if="record.type === 'http'" class="size-3" />
+                      <Database v-else-if="record.type === 'datax'" class="size-3" />
+                      {{ getJobTypeText(record.type) }}
+                    </Badge>
+                  </TableCell>
+                  <TableCell class="hidden 2xl:table-cell">
+                    <span
+                      class="block max-w-[220px] truncate text-muted-foreground"
+                      :title="record.description"
+                    >
+                      {{ record.description || '-' }}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <code
+                      class="code-inline inline-block max-w-[120px] truncate align-middle tabular-nums"
+                      :title="record.cron_expr"
+                    >
+                      {{ record.cron_expr }}
+                    </code>
+                  </TableCell>
+                  <TableCell>
+                    <Badge v-if="record.status === 1" variant="success">
+                      <span class="size-1.5 rounded-full bg-success" />
+                      运行中
+                    </Badge>
+                    <Badge v-else variant="neutral">
+                      <span class="size-1.5 rounded-full bg-muted-foreground/60" />
+                      已停止
+                    </Badge>
+                  </TableCell>
+                  <TableCell
+                    class="font-mono text-xs text-muted-foreground tabular-nums"
+                    :title="formatDateTime(record.created_at)"
+                  >
+                    {{ formatCompactDateTime(record.created_at) }}
+                  </TableCell>
+                  <TableCell class="text-right">
+                    <div class="flex items-center justify-end gap-0.5">
+                      <Tooltip>
+                        <TooltipTrigger as-child>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="立即执行一次"
+                            :disabled="executingIds.has(record.id)"
+                            v-permission="'job.list.execute'"
+                            @click="handleExecute(record)"
+                          >
+                            <Loader2 v-if="executingIds.has(record.id)" class="size-3.5 animate-spin" />
+                            <Play v-else class="size-3.5" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent side="top">
+                          {{ executingIds.has(record.id) ? '正在触发...' : '执行一次' }}
+                        </TooltipContent>
+                      </Tooltip>
+
+                      <Tooltip v-if="record.status === 0">
+                        <TooltipTrigger as-child>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            class="text-success hover:bg-success/10 hover:text-success"
+                            aria-label="启动任务"
+                            v-permission="'job.list.update'"
+                            @click="handleStart(record)"
+                          >
+                            <PlayCircle class="size-3.5" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent side="top">启动</TooltipContent>
+                      </Tooltip>
+                      <Tooltip v-else>
+                        <TooltipTrigger as-child>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            class="text-warning hover:bg-warning/10 hover:text-warning"
+                            aria-label="停止任务"
+                            v-permission="'job.list.update'"
+                            @click="handleStop(record)"
+                          >
+                            <PauseCircle class="size-3.5" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent side="top">停止</TooltipContent>
+                      </Tooltip>
+
+                      <Tooltip>
+                        <TooltipTrigger as-child>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="编辑任务"
+                            v-permission="'job.list.update'"
+                            @click="handleEdit(record)"
+                          >
+                            <Pencil class="size-3.5" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent side="top">编辑</TooltipContent>
+                      </Tooltip>
+
+                      <DropdownMenu>
+                        <DropdownMenuTrigger as-child>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="更多操作"
+                          >
+                            <MoreHorizontal class="size-3.5" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" class="w-36">
+                          <DropdownMenuItem
+                            v-permission="'job.history.query'"
+                            @select="handleHistory(record)"
+                          >
+                            <History class="size-3.5 text-muted-foreground" />
+                            执行历史
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            class="text-destructive focus:bg-destructive/10 focus:text-destructive"
+                            v-permission="'job.list.delete'"
+                            @select="requestDelete(record)"
+                          >
+                            <Trash2 class="size-3.5" />
+                            删除任务
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              </template>
+            </TableBody>
+          </Table>
+
+        <Separator class="shrink-0" />
+
+        <DataPagination
+          class="shrink-0"
+          :page="pagination.current"
+          :page-size="pagination.pageSize"
+          :total="pagination.total"
+          @update:page="onPageChange"
+          @update:page-size="onPageSizeChange"
+        />
+      </CardContent>
+    </Card>
 
     <!-- 任务表单对话框 -->
     <job-form
@@ -154,23 +337,62 @@
       :job-data="currentJob"
       @success="handleFormSuccess"
     />
+
+    <ConfirmDialog
+      v-model:open="deleteOpen"
+      title="删除任务"
+      :description="`确定要删除任务「${deleteTarget?.name || ''}」吗？此操作不可撤销。`"
+      confirm-text="删除"
+      destructive
+      :loading="deleteLoading"
+      @confirm="confirmDelete"
+    />
   </div>
 </template>
 
 <script lang="ts" setup>
 import { ref, reactive, computed } from 'vue';
-import { Message } from '@arco-design/web-vue';
+import { toast } from 'vue-sonner';
 import { useRouter } from 'vue-router';
-import { usePageRefresh } from '@/composables/usePageRefresh';
 import {
-  IconPlus,
-  IconPlayCircle,
-  IconPauseCircle,
-  IconRefresh,
-  IconEdit,
-  IconDelete,
-  IconHistory,
-} from '@arco-design/web-vue/es/icon';
+  CalendarClock,
+  Database,
+  Globe,
+  History,
+  Loader2,
+  MoreHorizontal,
+  PauseCircle,
+  Pencil,
+  Play,
+  PlayCircle,
+  Plus,
+  RefreshCw,
+  Search,
+  Terminal,
+  Trash2,
+  XIcon,
+} from '@lucide/vue';
+import { usePageRefresh } from '@/composables/usePageRefresh';
+import PageHeader from '@/components/common/PageHeader.vue';
+import DataPagination from '@/components/common/DataPagination.vue';
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
+import EmptyState from '@/components/common/EmptyState.vue';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Separator } from '@/components/ui/separator';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { Job, JobStatus, JobListRequest } from '@/api/types';
 import {
   getJobList,
@@ -181,13 +403,9 @@ import {
   executeJob,
   executeJobs,
 } from '@/api/job';
-import { usePermissionStore } from '@/stores/permission';
 import JobForm from './components/JobForm.vue';
 
 const router = useRouter();
-const permissionStore = usePermissionStore();
-// Shell 任务等价于服务器命令执行，需要独立权限
-const canUseShell = computed(() => permissionStore.hasPermission('job.shell.execute'));
 
 const loading = ref(false);
 const renderData = ref<Job[]>([]);
@@ -195,6 +413,11 @@ const selectedKeys = ref<number[]>([]);
 const showForm = ref(false);
 const isEdit = ref(false);
 const currentJob = ref<Job>();
+const deleteOpen = ref(false);
+const deleteTarget = ref<Job>();
+const deleteLoading = ref(false);
+const executingIds = ref<Set<number>>(new Set());
+const batchExecuting = ref(false);
 
 interface SearchFormState {
   name: string;
@@ -206,60 +429,16 @@ const searchForm = reactive<SearchFormState>({
   status: '',
 });
 
-const columns = [
-  {
-    title: '任务名称',
-    dataIndex: 'name',
-    width: 120,
-    align: 'left' as const,
-  },
-  {
-    title: '任务类型',
-    dataIndex: 'type',
-    slotName: 'type',
-    width: 120,
-    align: 'center' as const,
-  },
-  {
-    title: '任务描述',
-    dataIndex: 'description',
-    width: 200,
-    align: 'left' as const,
-  },
-  {
-    title: 'Cron 表达式',
-    dataIndex: 'cron_expr',
-    width: 150,
-    align: 'center' as const,
-  },
-  {
-    title: '状态',
-    dataIndex: 'status',
-    slotName: 'status',
-    width: 100,
-    align: 'center' as const,
-  },
-  {
-    title: '创建时间',
-    dataIndex: 'created_at',
-    slotName: 'created_at',
-    width: 180,
-    align: 'center' as const,
-  },
-  {
-    title: '操作',
-    dataIndex: 'operations',
-    slotName: 'operations',
-    width: 300,
-    align: 'center' as const,
-    fixed: 'right' as const,
-  },
-];
+const statusFilterValue = computed(() => (searchForm.status === '' ? undefined : String(searchForm.status)));
+const hasActiveFilters = computed(() => Boolean(searchForm.name.trim()) || searchForm.status !== '');
 
-const rowSelection = {
-  type: 'checkbox' as const,
-  showCheckedAll: true,
-};
+const allSelected = computed(
+  () => renderData.value.length > 0 && renderData.value.every(item => selectedKeys.value.includes(item.id)),
+);
+const someSelected = computed(() => selectedKeys.value.length > 0 && !allSelected.value);
+const headerCheckboxState = computed<boolean | 'indeterminate'>(() =>
+  allSelected.value ? true : someSelected.value ? 'indeterminate' : false,
+);
 
 const pagination = reactive({
   total: 0,
@@ -275,12 +454,12 @@ const fetchData = async () => {
       page: pagination.current,
       page_size: pagination.pageSize,
       keyword: searchForm.name,
-      status: searchForm.status ? searchForm.status as JobStatus : undefined,
+      status: searchForm.status !== '' ? (searchForm.status as JobStatus) : undefined,
     } as JobListRequest);
     renderData.value = data.items;
     pagination.total = data.total;
   } catch (err) {
-    Message.error('获取任务列表失败');
+    toast.error('获取任务列表失败');
   } finally {
     loading.value = false;
   }
@@ -290,6 +469,42 @@ const fetchData = async () => {
 const handleSearch = () => {
   pagination.current = 1;
   fetchData();
+};
+
+const handleClearName = () => {
+  searchForm.name = '';
+  handleSearch();
+};
+
+const handleStatusFilterChange = (value: unknown) => {
+  searchForm.status =
+    typeof value === 'string' || typeof value === 'number' ? (Number(value) as JobStatus) : '';
+  handleSearch();
+};
+
+const handleClearStatusFilter = () => {
+  searchForm.status = '';
+  handleSearch();
+};
+
+const handleResetFilters = () => {
+  searchForm.name = '';
+  searchForm.status = '';
+  handleSearch();
+};
+
+const toggleRowSelection = (id: number, checked: boolean | 'indeterminate') => {
+  if (checked) {
+    if (!selectedKeys.value.includes(id)) {
+      selectedKeys.value = [...selectedKeys.value, id];
+    }
+  } else {
+    selectedKeys.value = selectedKeys.value.filter(key => key !== id);
+  }
+};
+
+const toggleSelectAll = (checked: boolean | 'indeterminate') => {
+  selectedKeys.value = checked ? renderData.value.map(item => item.id) : [];
 };
 
 // 分页变化
@@ -314,7 +529,7 @@ const handleCreate = () => {
 const handleEdit = async (record: Job) => {
   try {
     if (!record || !record.id) {
-      Message.error('任务数据无效');
+      toast.error('任务数据无效');
       return;
     }
 
@@ -322,7 +537,7 @@ const handleEdit = async (record: Job) => {
     // 无 job.list.params 权限时 params 为空，禁止进入编辑以避免覆盖真实参数。
     const { data } = await getJobDetail(record.id);
     if (!data.params) {
-      Message.error('无权查看该任务参数（需要 job.list.params 权限）');
+      toast.error('无权查看该任务参数（需要 job.list.params 权限）');
       return;
     }
 
@@ -331,32 +546,60 @@ const handleEdit = async (record: Job) => {
     showForm.value = true;
   } catch (err) {
     console.error('编辑任务失败:', err);
-    Message.error('获取任务详情失败');
+    toast.error('获取任务详情失败');
   }
 };
 
 // 执行一次任务
 const handleExecute = async (record: Job) => {
+  if (executingIds.value.has(record.id)) return;
+  const next = new Set(executingIds.value);
+  next.add(record.id);
+  executingIds.value = next;
+
   try {
     await executeJob(record.id);
-    Message.success('执行任务成功');
-  } catch (err) {
-    Message.error('执行任务失败');
+    toast.success(`已触发执行「${record.name}」`, {
+      description: '任务正在后台运行，可前往执行历史查看实时日志',
+      action: {
+        label: '查看历史',
+        onClick: () => handleHistory(record),
+      },
+    });
+  } catch (err: any) {
+    const msg = err?.response?.data?.error || err?.response?.data?.message;
+    toast.error(msg ? `执行任务失败：${msg}` : '执行任务失败');
+  } finally {
+    const remaining = new Set(executingIds.value);
+    remaining.delete(record.id);
+    executingIds.value = remaining;
   }
 };
 
 // 批量执行任务
 const handleBatchExecute = async () => {
   if (!selectedKeys.value.length) {
-    Message.warning('请选择要执行的任务');
+    toast.warning('请选择要执行的任务');
     return;
   }
+  if (batchExecuting.value) return;
 
+  const count = selectedKeys.value.length;
+  batchExecuting.value = true;
   try {
     await executeJobs(selectedKeys.value);
-    Message.success('批量执行任务成功');
-  } catch (err) {
-    Message.error('批量执行任务失败');
+    toast.success(`已触发执行 ${count} 个任务`, {
+      description: '任务正在后台运行，可前往执行历史查看实时日志',
+      action: {
+        label: '查看历史',
+        onClick: () => router.push({ path: '/job/history' }),
+      },
+    });
+  } catch (err: any) {
+    const msg = err?.response?.data?.error || err?.response?.data?.message;
+    toast.error(msg ? `批量执行任务失败：${msg}` : '批量执行任务失败');
+  } finally {
+    batchExecuting.value = false;
   }
 };
 
@@ -364,10 +607,10 @@ const handleBatchExecute = async () => {
 const handleStart = async (record: Job) => {
   try {
     await startJob(record.id);
-    Message.success('启动任务成功');
+    toast.success('启动任务成功');
     fetchData();
   } catch (err) {
-    Message.error('启动任务失败');
+    toast.error('启动任务失败');
   }
 };
 
@@ -375,10 +618,10 @@ const handleStart = async (record: Job) => {
 const handleStop = async (record: Job) => {
   try {
     await stopJob(record.id);
-    Message.success('停止任务成功');
+    toast.success('停止任务成功');
     fetchData();
   } catch (err) {
-    Message.error('停止任务失败');
+    toast.error('停止任务失败');
   }
 };
 
@@ -386,10 +629,29 @@ const handleStop = async (record: Job) => {
 const handleDelete = async (record: Job) => {
   try {
     await deleteJob(record.id);
-    Message.success('删除任务成功');
+    toast.success('删除任务成功');
     fetchData();
   } catch (err) {
-    Message.error('删除任务失败');
+    toast.error('删除任务失败');
+  }
+};
+
+const requestDelete = (record: Job) => {
+  deleteTarget.value = record;
+  deleteOpen.value = true;
+};
+
+const confirmDelete = async () => {
+  if (!deleteTarget.value) {
+    deleteOpen.value = false;
+    return;
+  }
+  deleteLoading.value = true;
+  try {
+    await handleDelete(deleteTarget.value);
+  } finally {
+    deleteLoading.value = false;
+    deleteOpen.value = false;
   }
 };
 
@@ -412,16 +674,16 @@ const getJobTypeText = (type: string) => {
   }
 };
 
-const getJobTypeColor = (type: string) => {
+const getJobTypeVariant = (type: string): 'info' | 'success' | 'outline' | 'neutral' => {
   switch (type) {
     case 'shell':
-      return 'blue';
+      return 'info';
     case 'http':
-      return 'green';
+      return 'success';
     case 'datax':
-      return 'purple';
+      return 'outline';
     default:
-      return 'gray';
+      return 'neutral';
   }
 };
 
@@ -436,8 +698,19 @@ const formatDateTime = (dateStr: string) => {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
-    hour12: false
+    hour12: false,
   });
+};
+
+const formatCompactDateTime = (dateStr: string) => {
+  if (!dateStr) return '-';
+  const date = new Date(dateStr);
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return `${y}-${m}-${d} ${hh}:${mm}`;
 };
 
 // 跳转到执行历史
@@ -446,8 +719,8 @@ const handleHistory = (record: Job) => {
     path: '/job/history',
     query: {
       job_id: record.id.toString(),
-      job_name: record.name
-    }
+      job_name: record.name,
+    },
   });
 };
 
@@ -459,119 +732,3 @@ usePageRefresh(() => {
 // 初始化加载数据
 fetchData();
 </script>
-
-<style scoped>
-.jobs {
-  padding: 16px;
-  height: calc(100vh - 80px); /* 减去header和padding的高度 */
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-/* 确保卡片占满剩余空间 */
-:deep(.arco-card) {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-:deep(.arco-card-body) {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  min-height: 0; /* 重要：允许flex子项收缩 */
-}
-
-/* 表格容器样式 */
-:deep(.arco-table-container) {
-  flex: 1;
-  overflow: auto;
-  min-height: 0; /* 重要：允许flex子项收缩 */
-}
-
-/* 表格主体区域可以直接滚动 */
-:deep(.arco-table-body) {
-  overflow: auto;
-}
-
-:deep(.arco-table-tbody) {
-  overflow: visible;
-}
-
-/* 表格包装器 */
-:deep(.arco-table-wrapper) {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-}
-
-/* 表格主体 */
-:deep(.arco-table) {
-  flex: 1;
-  overflow: hidden;
-}
-
-:deep(.arco-table-tr) {
-  height: auto;
-  min-height: 60px;
-}
-
-:deep(.arco-table-td) {
-  padding: 8px !important;
-}
-
-:deep(.arco-table-cell) {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1.5;
-}
-
-:deep(.arco-table-cell-align-left) {
-  justify-content: flex-start;
-}
-
-:deep(.arco-space-compact) {
-  display: flex;
-  align-items: center;
-}
-
-:deep(.arco-btn-text) {
-  padding: 0 4px;
-  height: 24px;
-  line-height: 24px;
-}
-
-:deep(.arco-tag) {
-  margin: 0;
-}
-
-/* 操作按钮两行布局样式 */
-.operation-buttons {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  align-items: center;
-}
-
-.button-row {
-  display: flex;
-  justify-content: center;
-}
-
-/* 分页器固定在底部 */
-:deep(.arco-pagination) {
-  margin-top: 16px;
-  flex-shrink: 0;
-  padding: 8px 0;
-}
-
-/* 搜索区域样式 */
-:deep(.arco-card-header) {
-  flex-shrink: 0;
-  padding: 16px 20px;
-}
-</style>

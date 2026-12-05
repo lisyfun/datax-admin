@@ -10,6 +10,10 @@ VERSION=$(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
 BUILD_TIME=$(shell date '+%Y-%m-%d %H:%M:%S')
 COMMIT_HASH=$(shell git rev-parse --short HEAD 2>/dev/null || echo "unknown")
 LDFLAGS=-ldflags "-X 'main.Version=$(VERSION)' -X 'main.BuildTime=$(BUILD_TIME)' -X 'main.CommitHash=$(COMMIT_HASH)'"
+# 开发运行参数（BACKEND_PORT 默认从 config.yaml 的 server.port 解析，回退为 28080）
+BACKEND_PORT?=
+BACKEND_START_TIMEOUT?=60
+
 # Docker Hub 用户名，可以通过环境变量设置或在命令行传入
 DOCKER_USERNAME?=lisongyu
 
@@ -45,7 +49,7 @@ help:
 	@echo "  test            运行后端单元测试"
 	@echo "  lint            运行 go vet 与 golangci-lint"
 	@echo "  sec             安全扫描（gosec + govulncheck）"
-	@echo "  run             运行应用（前端和后端）"
+	@echo "  run             先启动后端，待就绪后再启动前端"
 	@echo "  docker          构建Docker镜像 (AMD64)"
 	@echo "  docker-arm64    构建Docker镜像 (ARM64)"
 	@echo "  docker-all      构建所有架构的Docker镜像"
@@ -103,16 +107,100 @@ sec:
 	@echo -e "$(YELLOW)运行 govulncheck（依赖漏洞）...$(NC)"
 	go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
-# 运行应用（前端和后端）
+# 运行应用（先启动后端，待就绪后再启动前端）
 .PHONY: run
 run:
-	@echo -e "$(YELLOW)启动后端服务...$(NC)"
-	cd $(MAIN_PACKAGE) && go run . &
-	@echo -e "$(GREEN)后端访问地址: http://localhost:28080$(NC)"
-	@echo -e "$(YELLOW)启动前端服务...$(NC)"
-	cd $(FRONTEND_DIR) && pnpm dev
-	@echo -e "$(GREEN)前端访问地址: http://localhost:3000$(NC)"
-	@echo -e "$(GREEN)服务已启动$(NC)"
+	@set -eu; \
+	PORT="$(BACKEND_PORT)"; \
+	if [ -z "$$PORT" ] && [ -f config.yaml ]; then \
+		PORT=$$(awk '/^server:[[:space:]]*$$/ { in_server=1; next } /^[^[:space:]#]/ { in_server=0 } in_server && /^[[:space:]]+port:/ { sub(/#.*/, ""); sub(/^[^:]*:[[:space:]]*/, ""); gsub(/["'\''[:space:]]/, ""); sub(/^.*:/, ""); print; exit }' config.yaml); \
+	fi; \
+	PORT=$${PORT:-28080}; \
+	BASE_PATH=""; \
+	if [ -f config.yaml ]; then \
+		BASE_PATH=$$(awk '/^server:[[:space:]]*$$/ { in_server=1; next } /^[^[:space:]#]/ { in_server=0 } in_server && /^[[:space:]]+base_path:/ { sub(/#.*/, ""); sub(/^[^:]*:[[:space:]]*/, ""); gsub(/["'\''[:space:]]/, ""); sub(/\/+$$/, ""); print; exit }' config.yaml); \
+	fi; \
+	if [ -n "$$BASE_PATH" ] && [ "$${BASE_PATH#/}" = "$$BASE_PATH" ]; then \
+		BASE_PATH="/$$BASE_PATH"; \
+	fi; \
+	HEALTH_PATH="$${BASE_PATH}/api/v1/ping"; \
+	TIMEOUT="$(BACKEND_START_TIMEOUT)"; \
+	BACKEND_PID=""; \
+	TMP_BIN=""; \
+	CLEANED=0; \
+	cleanup() { \
+		if [ "$$CLEANED" -eq 1 ]; then return; fi; \
+		CLEANED=1; \
+		if [ -n "$$BACKEND_PID" ] && kill -0 "$$BACKEND_PID" 2>/dev/null; then \
+			printf '$(YELLOW)正在停止后端服务 (PID: %s)...$(NC)\n' "$$BACKEND_PID"; \
+			kill "$$BACKEND_PID" 2>/dev/null || true; \
+			WAIT_I=0; \
+			while kill -0 "$$BACKEND_PID" 2>/dev/null && [ "$$WAIT_I" -lt 5 ]; do \
+				sleep 1; \
+				WAIT_I=$$((WAIT_I + 1)); \
+			done; \
+			if kill -0 "$$BACKEND_PID" 2>/dev/null; then \
+				kill -9 "$$BACKEND_PID" 2>/dev/null || true; \
+			fi; \
+			wait "$$BACKEND_PID" 2>/dev/null || true; \
+		fi; \
+		if [ -n "$$TMP_BIN" ] && [ -f "$$TMP_BIN" ]; then \
+			rm -f "$$TMP_BIN"; \
+		fi; \
+	}; \
+	trap cleanup EXIT; \
+	trap 'cleanup; exit 130' INT; \
+	trap 'cleanup; exit 143' TERM; \
+	if command -v curl >/dev/null 2>&1; then \
+		if curl -fsS --max-time 1 "http://127.0.0.1:$${PORT}$${HEALTH_PATH}" >/dev/null 2>&1; then \
+			printf '$(RED)端口 %s 已有服务在运行，请先停止已有服务后再执行 make run$(NC)\n' "$$PORT"; \
+			exit 1; \
+		fi; \
+	elif command -v nc >/dev/null 2>&1; then \
+		if nc -z 127.0.0.1 "$$PORT" >/dev/null 2>&1; then \
+			printf '$(RED)端口 %s 已被占用，请先释放端口后再执行 make run$(NC)\n' "$$PORT"; \
+			exit 1; \
+		fi; \
+	fi; \
+	TMP_BIN=$$(mktemp "$${TMPDIR:-/tmp}/$(BINARY_NAME)-dev.XXXXXX"); \
+	printf '$(YELLOW)编译后端开发二进制...$(NC)\n'; \
+	(cd "$(MAIN_PACKAGE)" && go build -o "$$TMP_BIN" .); \
+	printf '$(YELLOW)启动后端服务 (端口 %s)...$(NC)\n' "$$PORT"; \
+	"$$TMP_BIN" & \
+	BACKEND_PID=$$!; \
+	ELAPSED=0; \
+	READY=0; \
+	while [ "$$ELAPSED" -lt "$$TIMEOUT" ]; do \
+		if ! kill -0 "$$BACKEND_PID" 2>/dev/null; then \
+			wait "$$BACKEND_PID" 2>/dev/null || true; \
+			printf '$(RED)后端服务启动失败，已中止启动前端$(NC)\n'; \
+			exit 1; \
+		fi; \
+		if command -v curl >/dev/null 2>&1; then \
+			if curl -fsS --max-time 2 "http://127.0.0.1:$${PORT}$${HEALTH_PATH}" >/dev/null 2>&1; then \
+				READY=1; \
+				break; \
+			fi; \
+		elif command -v nc >/dev/null 2>&1; then \
+			if nc -z 127.0.0.1 "$$PORT" >/dev/null 2>&1; then \
+				READY=1; \
+				break; \
+			fi; \
+		else \
+			printf '$(RED)未找到 curl 或 nc，无法检测后端启动状态$(NC)\n'; \
+			exit 1; \
+		fi; \
+		sleep 1; \
+		ELAPSED=$$((ELAPSED + 1)); \
+	done; \
+	if [ "$$READY" -ne 1 ] || ! kill -0 "$$BACKEND_PID" 2>/dev/null; then \
+		printf '$(RED)等待后端服务启动超时 (%ss)，已中止启动前端$(NC)\n' "$$TIMEOUT"; \
+		exit 1; \
+	fi; \
+	printf '$(GREEN)后端服务已就绪: http://localhost:%s (健康检查: %s)$(NC)\n' "$$PORT" "$$HEALTH_PATH"; \
+	printf '$(YELLOW)启动前端服务...$(NC)\n'; \
+	printf '$(GREEN)前端访问地址: http://localhost:3000/datax/$(NC)\n'; \
+	(cd "$(FRONTEND_DIR)" && pnpm dev)
 
 
 # 构建前端

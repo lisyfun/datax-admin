@@ -1,6 +1,6 @@
 import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router';
 import type { RouteRecordRaw } from 'vue-router';
-import { Message } from '@arco-design/web-vue';
+import { toast } from 'vue-sonner';
 import type { AppRouteRecordRaw } from './types';
 import DefaultLayout from '@/layouts/default.vue';
 import { useUserStore } from '@/stores/user';
@@ -48,6 +48,17 @@ export const appRoutes: AppRouteRecordRaw[] = [
           requiresAuth: true,
           icon: 'icon-dashboard',
           order: 0,
+          roles: ['*'],
+        },
+      },
+      {
+        path: 'profile',
+        name: 'Profile',
+        component: () => import('@/views/profile/index.vue'),
+        meta: {
+          title: '个人中心',
+          requiresAuth: true,
+          hideInMenu: true,
           roles: ['*'],
         },
       },
@@ -365,7 +376,7 @@ router.beforeEach(async (to, from, next) => {
     }
 
     if (!permissionStore.hasPermissionCode(permissionCode)) {
-      Message.warning('您没有访问该页面的权限');
+      toast.warning('您没有访问该页面的权限');
       next({ path: '/dashboard', replace: true });
       return;
     }

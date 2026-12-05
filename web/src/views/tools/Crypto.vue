@@ -1,316 +1,505 @@
 <template>
-  <div class="container">
-    <a-card class="crypto-tool">
-      <template #title>加解密工具</template>
-      <template #extra></template>
-      <a-tabs default-active-key="1">
-        <a-tab-pane key="1" title="AES">
-          <div class="section">
-            <div class="section-header" @click="toggleAesKey">
-              <div class="section-title">
-                <icon-safe />
-                AES密钥：
-              </div>
-              <icon-down v-if="!isAesKeyCollapsed" />
-              <icon-right v-else />
-            </div>
-            <a-collapse :active-key="isAesKeyCollapsed ? [] : ['1']">
-              <a-collapse-item key="1">
-                <a-input v-model="aesKey" placeholder="请输入AES密钥" allow-clear />
-              </a-collapse-item>
-            </a-collapse>
+  <div class="flex h-full min-h-0 flex-1 flex-col gap-4 lg:overflow-hidden">
+    <PageHeader title="加解密工具" description="支持 AES-CBC 与 SM4 对称加解密，解密出有效 JSON 时自动触发树形结构预览" class="shrink-0" />
+
+    <Card class="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0">
+      <Tabs v-model="activeTab" class="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden">
+        <!-- 顶部算法切换 + 密钥配置栏 -->
+        <div class="flex shrink-0 flex-col gap-3 border-b border-border/70 bg-surface-subtle/60 px-4 py-2.5 lg:flex-row lg:items-center lg:justify-between">
+          <div class="flex flex-wrap items-center gap-3">
+            <TabsList>
+              <TabsTrigger value="1">AES</TabsTrigger>
+              <TabsTrigger value="2">SM4</TabsTrigger>
+            </TabsList>
+            <Badge variant="neutral" class="font-mono text-[11px]">
+              {{ activeTab === '1' ? 'AES-CBC / PKCS7' : 'SM4-ECB / Hex' }}
+            </Badge>
           </div>
 
-          <div class="section">
-            <div class="section-header" @click="toggleAesEncrypt">
-              <div class="section-title">
-                <icon-lock />
-                加密：
-              </div>
-              <icon-down v-if="!isAesEncryptCollapsed" />
-              <icon-right v-else />
+          <!-- 密钥内联配置条 -->
+          <div class="flex flex-1 flex-wrap items-center justify-end gap-2 lg:max-w-[480px]">
+            <div class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <KeyRound class="size-3.5 shrink-0" />
+              <span>{{ activeTab === '1' ? 'AES 密钥' : 'SM4 Key' }}</span>
             </div>
-            <a-collapse :active-key="isAesEncryptCollapsed ? [] : ['1']">
-              <a-collapse-item key="1">
-                <a-textarea
-                  v-model="aesEncryptInput"
-                  :auto-size="{ minRows: 4, maxRows: 8 }"
-                  placeholder="请输入需要加密的字符串"
-                  allow-clear
-                />
-                <div class="button-group">
-                  <a-space>
-                    <a-button type="primary" @click="handleAesEncrypt">确定</a-button>
-                    <a-button @click="aesEncryptInput = ''">清空</a-button>
-                  </a-space>
+            <div class="relative min-w-[200px] flex-1">
+              <Input
+                v-if="activeTab === '1'"
+                v-model="aesKey"
+                :type="showKey ? 'text' : 'password'"
+                placeholder="请输入 AES 密钥"
+                class="h-8 pr-16 font-mono text-xs"
+              />
+              <Input
+                v-else
+                v-model="sm4Key"
+                :type="showKey ? 'text' : 'password'"
+                placeholder="请输入 SM4 加密 key"
+                class="h-8 pr-16 font-mono text-xs"
+              />
+              <div class="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-1">
+                <span class="font-mono text-[10px] tabular-nums text-muted-foreground">
+                  {{ (activeTab === '1' ? aesKey : sm4Key).length }}
+                </span>
+                <button
+                  type="button"
+                  class="flex size-5 items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground"
+                  :aria-label="showKey ? '隐藏密钥' : '显示密钥'"
+                  @click="showKey = !showKey"
+                >
+                  <EyeOff v-if="showKey" class="size-3.5" />
+                  <Eye v-else class="size-3.5" />
+                </button>
+              </div>
+            </div>
+            <Button
+              variant="outline"
+              size="icon-sm"
+              title="复制密钥"
+              aria-label="复制密钥"
+              @click="copyToClipboard(activeTab === '1' ? aesKey : sm4Key)"
+            >
+              <Copy class="size-3.5" />
+            </Button>
+          </div>
+        </div>
+
+        <!-- AES 工作台 -->
+        <TabsContent value="1" class="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div class="grid min-h-0 flex-1 grid-cols-1 divide-y divide-border/70 overflow-hidden lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+            <!-- 加密分栏 -->
+            <section class="flex min-h-0 flex-col overflow-hidden">
+              <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-surface-subtle/30 px-4">
+                <div class="flex items-center gap-2">
+                  <Lock class="size-3.5 text-primary" />
+                  <h2 class="text-xs font-semibold text-foreground">明文加密</h2>
+                  <span v-if="aesEncryptInput" class="font-mono text-[11px] tabular-nums text-muted-foreground">
+                    {{ aesEncryptInput.length }} 字符
+                  </span>
                 </div>
-                <div class="result-label">加密后数据：</div>
-                <div class="result-content" @click="copyToClipboard(aesEncryptResult)">
-                  {{ aesEncryptResult }}
-                  <a-button
-                    v-if="aesEncryptResult"
-                    type="text"
-                    size="mini"
-                    class="copy-btn"
+                <div class="flex items-center gap-1.5">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    :disabled="!aesEncryptInput && !aesEncryptResult"
+                    @click="aesEncryptInput = ''; aesEncryptResult = ''"
                   >
-                    <template #icon>
-                      <icon-copy />
-                    </template>
-                    点击复制
-                  </a-button>
+                    <Trash2 class="size-3" />
+                    清空
+                  </Button>
+                  <Button size="xs" @click="handleAesEncrypt">
+                    <Lock class="size-3" />
+                    加密
+                  </Button>
                 </div>
-              </a-collapse-item>
-            </a-collapse>
-          </div>
-
-          <div class="section">
-            <div class="section-header" @click="toggleAesDecrypt">
-              <div class="section-title">
-                <icon-unlock />
-                解密：
               </div>
-              <icon-down v-if="!isAesDecryptCollapsed" />
-              <icon-right v-else />
-            </div>
-            <a-collapse :active-key="isAesDecryptCollapsed ? [] : ['1']">
-              <a-collapse-item key="1">
-                <a-textarea
-                  v-model="aesDecryptInput"
-                  :auto-size="{ minRows: 4, maxRows: 8 }"
-                  placeholder="请输入需要解密的字符串"
-                  allow-clear
-                />
-                <div class="button-group">
-                  <a-space>
-                    <a-button type="primary" @click="handleAesDecrypt">确定</a-button>
-                    <a-button @click="aesDecryptInput = ''">清空</a-button>
-                  </a-space>
+
+              <div class="grid min-h-0 flex-1 grid-rows-2 divide-y divide-border/60 overflow-hidden">
+                <div class="flex min-h-0 flex-col gap-1.5 p-3.5">
+                  <label class="shrink-0 text-xs font-medium text-muted-foreground">待加密明文</label>
+                  <Textarea
+                    v-model="aesEncryptInput"
+                    spellcheck="false"
+                    placeholder="输入需要 AES 加密的明文字符串或 JSON…"
+                    class="min-h-0 flex-1 resize-none overflow-y-auto bg-surface-subtle/35 font-mono text-[13px] leading-relaxed field-sizing-fixed dark:bg-[#0d1017]"
+                  />
                 </div>
-                <div class="result-label">解密后数据：</div>
-                <div class="result-content" @click="copyToClipboard(aesDecryptResult)">
-                  {{ aesDecryptResult }}
-                  <a-button
-                    v-if="aesDecryptResult"
-                    type="text"
-                    size="mini"
-                    class="copy-btn"
+
+                <div class="flex min-h-0 flex-col gap-1.5 bg-surface-subtle/15 p-3.5">
+                  <div class="flex shrink-0 items-center justify-between">
+                    <span class="text-xs font-medium text-muted-foreground">加密结果（Base64）</span>
+                    <Button
+                      v-if="aesEncryptResult"
+                      variant="ghost"
+                      size="xs"
+                      @click="copyToClipboard(aesEncryptResult)"
+                    >
+                      <Copy class="size-3" />
+                      复制结果
+                    </Button>
+                  </div>
+                  <div
+                    class="code-block group relative min-h-0 flex-1 overflow-y-auto p-3 leading-relaxed break-all transition-colors duration-150"
+                    :class="aesEncryptResult ? 'cursor-pointer hover:border-primary/40' : ''"
+                    @click="copyToClipboard(aesEncryptResult)"
                   >
-                    <template #icon>
-                      <icon-copy />
-                    </template>
-                    点击复制
-                  </a-button>
+                    <span v-if="aesEncryptResult" class="whitespace-pre-wrap text-foreground">{{ aesEncryptResult }}</span>
+                    <span v-else class="text-muted-foreground/60">点击上方「加密」生成密文，点击结果区域即可一键复制</span>
+                  </div>
                 </div>
-              </a-collapse-item>
-            </a-collapse>
-          </div>
-        </a-tab-pane>
-
-        <a-tab-pane key="2" title="SM4">
-          <div class="section">
-            <div class="section-header" @click="toggleSm4Key">
-              <div class="section-title">
-                <icon-safe />
-                SM4加密key：
               </div>
-              <icon-down v-if="!isSm4KeyCollapsed" />
-              <icon-right v-else />
-            </div>
-            <a-collapse :active-key="isSm4KeyCollapsed ? [] : ['1']">
-              <a-collapse-item key="1">
-                <a-input v-model="sm4Key" placeholder="请输入SM4加密key" allow-clear />
-              </a-collapse-item>
-            </a-collapse>
-          </div>
+            </section>
 
-          <div class="section">
-            <div class="section-header" @click="toggleSm4Encrypt">
-              <div class="section-title">
-                <icon-lock />
-                加密：
-              </div>
-              <icon-down v-if="!isSm4EncryptCollapsed" />
-              <icon-right v-else />
-            </div>
-            <a-collapse :active-key="isSm4EncryptCollapsed ? [] : ['1']">
-              <a-collapse-item key="1">
-                <a-textarea
-                  v-model="sm4EncryptInput"
-                  :auto-size="{ minRows: 4, maxRows: 8 }"
-                  placeholder="请输入需要加密的字符串"
-                  allow-clear
-                />
-                <div class="button-group">
-                  <a-space>
-                    <a-button type="primary" @click="handleSm4Encrypt">确定</a-button>
-                    <a-button @click="sm4EncryptInput = ''">清空</a-button>
-                  </a-space>
+            <!-- 解密分栏 -->
+            <section class="flex min-h-0 flex-col overflow-hidden">
+              <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-surface-subtle/30 px-4">
+                <div class="flex items-center gap-2">
+                  <Unlock class="size-3.5 text-success" />
+                  <h2 class="text-xs font-semibold text-foreground">密文解密</h2>
+                  <span v-if="aesDecryptInput" class="font-mono text-[11px] tabular-nums text-muted-foreground">
+                    {{ aesDecryptInput.length }} 字符
+                  </span>
                 </div>
-                <div class="result-label">加密后数据：</div>
-                <div class="result-content" @click="copyToClipboard(sm4EncryptResult)">
-                  {{ sm4EncryptResult }}
-                  <a-button
-                    v-if="sm4EncryptResult"
-                    type="text"
-                    size="mini"
-                    class="copy-btn"
+                <div class="flex items-center gap-1.5">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    :disabled="!aesDecryptInput && !aesDecryptResult"
+                    @click="aesDecryptInput = ''; aesDecryptResult = ''"
                   >
-                    <template #icon>
-                      <icon-copy />
-                    </template>
-                    点击复制
-                  </a-button>
+                    <Trash2 class="size-3" />
+                    清空
+                  </Button>
+                  <Button size="xs" @click="handleAesDecrypt">
+                    <Unlock class="size-3" />
+                    解密
+                  </Button>
                 </div>
-              </a-collapse-item>
-            </a-collapse>
-          </div>
-
-          <div class="section">
-            <div class="section-header" @click="toggleSm4Decrypt">
-              <div class="section-title">
-                <icon-unlock />
-                解密：
               </div>
-              <icon-down v-if="!isSm4DecryptCollapsed" />
-              <icon-right v-else />
-            </div>
-            <a-collapse :active-key="isSm4DecryptCollapsed ? [] : ['1']">
-              <a-collapse-item key="1">
-                <a-textarea
-                  v-model="sm4DecryptInput"
-                  :auto-size="{ minRows: 4, maxRows: 8 }"
-                  placeholder="请输入需要解密的字符串"
-                  allow-clear
-                />
-                <div class="button-group">
-                  <a-space>
-                    <a-button type="primary" @click="handleSm4Decrypt">确定</a-button>
-                    <a-button @click="sm4DecryptInput = ''">清空</a-button>
-                  </a-space>
+
+              <div class="grid min-h-0 flex-1 grid-rows-2 divide-y divide-border/60 overflow-hidden">
+                <div class="flex min-h-0 flex-col gap-1.5 p-3.5">
+                  <label class="shrink-0 text-xs font-medium text-muted-foreground">待解密密文</label>
+                  <Textarea
+                    v-model="aesDecryptInput"
+                    spellcheck="false"
+                    placeholder="粘贴需要 AES 解密的 Base64 密文…"
+                    class="min-h-0 flex-1 resize-none overflow-y-auto bg-surface-subtle/35 font-mono text-[13px] leading-relaxed field-sizing-fixed dark:bg-[#0d1017]"
+                  />
                 </div>
-                <div class="result-label">解密后数据：</div>
-                <div class="result-content" @click="copyToClipboard(sm4DecryptResult)">
-                  {{ sm4DecryptResult }}
-                  <a-button
-                    v-if="sm4DecryptResult"
-                    type="text"
-                    size="mini"
-                    class="copy-btn"
+
+                <div class="flex min-h-0 flex-col gap-1.5 bg-surface-subtle/15 p-3.5">
+                  <div class="flex shrink-0 items-center justify-between gap-2">
+                    <span class="text-xs font-medium text-muted-foreground">解密结果（UTF-8）</span>
+                    <div class="flex items-center gap-1">
+                      <Button
+                        v-if="isJsonString(aesDecryptResult)"
+                        variant="outline"
+                        size="xs"
+                        @click="openJsonPreview(aesDecryptResult)"
+                      >
+                        <Braces class="size-3" />
+                        JSON 预览
+                      </Button>
+                      <Button
+                        v-if="aesDecryptResult"
+                        variant="ghost"
+                        size="xs"
+                        @click="copyToClipboard(aesDecryptResult)"
+                      >
+                        <Copy class="size-3" />
+                        复制结果
+                      </Button>
+                    </div>
+                  </div>
+                  <div
+                    class="code-block group relative min-h-0 flex-1 overflow-y-auto p-3 leading-relaxed break-all transition-colors duration-150"
+                    :class="aesDecryptResult ? 'cursor-pointer hover:border-primary/40' : ''"
+                    @click="copyToClipboard(aesDecryptResult)"
                   >
-                    <template #icon>
-                      <icon-copy />
-                    </template>
-                    点击复制
-                  </a-button>
+                    <span v-if="aesDecryptResult" class="whitespace-pre-wrap text-foreground">{{ aesDecryptResult }}</span>
+                    <span v-else class="text-muted-foreground/60">点击上方「解密」还原明文；若为 JSON 将自动打开格式化预览</span>
+                  </div>
                 </div>
-              </a-collapse-item>
-            </a-collapse>
+              </div>
+            </section>
           </div>
-        </a-tab-pane>
-      </a-tabs>
-    </a-card>
+        </TabsContent>
+
+        <!-- SM4 工作台 -->
+        <TabsContent value="2" class="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div class="grid min-h-0 flex-1 grid-cols-1 divide-y divide-border/70 overflow-hidden lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+            <!-- SM4 加密分栏 -->
+            <section class="flex min-h-0 flex-col overflow-hidden">
+              <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-surface-subtle/30 px-4">
+                <div class="flex items-center gap-2">
+                  <Lock class="size-3.5 text-primary" />
+                  <h2 class="text-xs font-semibold text-foreground">明文加密</h2>
+                  <span v-if="sm4EncryptInput" class="font-mono text-[11px] tabular-nums text-muted-foreground">
+                    {{ sm4EncryptInput.length }} 字符
+                  </span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    :disabled="!sm4EncryptInput && !sm4EncryptResult"
+                    @click="sm4EncryptInput = ''; sm4EncryptResult = ''"
+                  >
+                    <Trash2 class="size-3" />
+                    清空
+                  </Button>
+                  <Button size="xs" @click="handleSm4Encrypt">
+                    <Lock class="size-3" />
+                    加密
+                  </Button>
+                </div>
+              </div>
+
+              <div class="grid min-h-0 flex-1 grid-rows-2 divide-y divide-border/60 overflow-hidden">
+                <div class="flex min-h-0 flex-col gap-1.5 p-3.5">
+                  <label class="shrink-0 text-xs font-medium text-muted-foreground">待加密明文</label>
+                  <Textarea
+                    v-model="sm4EncryptInput"
+                    spellcheck="false"
+                    placeholder="输入需要 SM4 加密的明文字符串或 JSON…"
+                    class="min-h-0 flex-1 resize-none overflow-y-auto bg-surface-subtle/35 font-mono text-[13px] leading-relaxed field-sizing-fixed dark:bg-[#0d1017]"
+                  />
+                </div>
+
+                <div class="flex min-h-0 flex-col gap-1.5 bg-surface-subtle/15 p-3.5">
+                  <div class="flex shrink-0 items-center justify-between">
+                    <span class="text-xs font-medium text-muted-foreground">加密结果（Hex）</span>
+                    <Button
+                      v-if="sm4EncryptResult"
+                      variant="ghost"
+                      size="xs"
+                      @click="copyToClipboard(sm4EncryptResult)"
+                    >
+                      <Copy class="size-3" />
+                      复制结果
+                    </Button>
+                  </div>
+                  <div
+                    class="code-block group relative min-h-0 flex-1 overflow-y-auto p-3 leading-relaxed break-all transition-colors duration-150"
+                    :class="sm4EncryptResult ? 'cursor-pointer hover:border-primary/40' : ''"
+                    @click="copyToClipboard(sm4EncryptResult)"
+                  >
+                    <span v-if="sm4EncryptResult" class="whitespace-pre-wrap text-foreground">{{ sm4EncryptResult }}</span>
+                    <span v-else class="text-muted-foreground/60">点击上方「加密」生成密文，点击结果区域即可一键复制</span>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- SM4 解密分栏 -->
+            <section class="flex min-h-0 flex-col overflow-hidden">
+              <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-surface-subtle/30 px-4">
+                <div class="flex items-center gap-2">
+                  <Unlock class="size-3.5 text-success" />
+                  <h2 class="text-xs font-semibold text-foreground">密文解密</h2>
+                  <span v-if="sm4DecryptInput" class="font-mono text-[11px] tabular-nums text-muted-foreground">
+                    {{ sm4DecryptInput.length }} 字符
+                  </span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    :disabled="!sm4DecryptInput && !sm4DecryptResult"
+                    @click="sm4DecryptInput = ''; sm4DecryptResult = ''"
+                  >
+                    <Trash2 class="size-3" />
+                    清空
+                  </Button>
+                  <Button size="xs" @click="handleSm4Decrypt">
+                    <Unlock class="size-3" />
+                    解密
+                  </Button>
+                </div>
+              </div>
+
+              <div class="grid min-h-0 flex-1 grid-rows-2 divide-y divide-border/60 overflow-hidden">
+                <div class="flex min-h-0 flex-col gap-1.5 p-3.5">
+                  <label class="shrink-0 text-xs font-medium text-muted-foreground">待解密密文</label>
+                  <Textarea
+                    v-model="sm4DecryptInput"
+                    spellcheck="false"
+                    placeholder="粘贴需要 SM4 解密的十六进制密文…"
+                    class="min-h-0 flex-1 resize-none overflow-y-auto bg-surface-subtle/35 font-mono text-[13px] leading-relaxed field-sizing-fixed dark:bg-[#0d1017]"
+                  />
+                </div>
+
+                <div class="flex min-h-0 flex-col gap-1.5 bg-surface-subtle/15 p-3.5">
+                  <div class="flex shrink-0 items-center justify-between gap-2">
+                    <span class="text-xs font-medium text-muted-foreground">解密结果（UTF-8）</span>
+                    <div class="flex items-center gap-1">
+                      <Button
+                        v-if="isJsonString(sm4DecryptResult)"
+                        variant="outline"
+                        size="xs"
+                        @click="openJsonPreview(sm4DecryptResult)"
+                      >
+                        <Braces class="size-3" />
+                        JSON 预览
+                      </Button>
+                      <Button
+                        v-if="sm4DecryptResult"
+                        variant="ghost"
+                        size="xs"
+                        @click="copyToClipboard(sm4DecryptResult)"
+                      >
+                        <Copy class="size-3" />
+                        复制结果
+                      </Button>
+                    </div>
+                  </div>
+                  <div
+                    class="code-block group relative min-h-0 flex-1 overflow-y-auto p-3 leading-relaxed break-all transition-colors duration-150"
+                    :class="sm4DecryptResult ? 'cursor-pointer hover:border-primary/40' : ''"
+                    @click="copyToClipboard(sm4DecryptResult)"
+                  >
+                    <span v-if="sm4DecryptResult" class="whitespace-pre-wrap text-foreground">{{ sm4DecryptResult }}</span>
+                    <span v-else class="text-muted-foreground/60">点击上方「解密」还原明文；若为 JSON 将自动打开格式化预览</span>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </TabsContent>
+      </Tabs>
+    </Card>
 
     <!-- JSON 格式化弹窗 -->
-    <a-modal
-      v-model:visible="showJsonModal"
-      title="JSON 格式化预览"
-      :width="1200"
-      :footer="false"
-      :mask-closable="true"
-      @cancel="closeJsonModal"
-      class="json-modal"
-    >
-      <div class="json-formatter">
-        <a-row class="toolbar" :gutter="16">
-          <a-col :span="24">
-            <a-space>
-              <a-button type="primary" @click="formatJson">格式化</a-button>
-              <a-button @click="compressJson">压缩</a-button>
-              <a-button @click="clearJsonContent">清空</a-button>
-              <a-button @click="copyJsonContent">复制</a-button>
-              <a-button type="text" class="expand-btn" @click="expandAll">
+    <Dialog :open="showJsonModal" @update:open="onJsonModalOpen">
+      <DialogContent class="flex h-[84vh] w-[92vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-6xl">
+        <DialogHeader class="shrink-0 border-b border-border/70 px-5 py-3.5">
+          <DialogTitle>JSON 格式化预览</DialogTitle>
+          <DialogDescription>左侧编辑或格式化 JSON 源码，右侧同步浏览可折叠树形结构</DialogDescription>
+        </DialogHeader>
+
+        <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-surface-subtle/60 px-5 py-2.5">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <Button size="sm" @click="formatJson">
+              <Braces class="size-3.5" />
+              格式化
+            </Button>
+            <Button variant="outline" size="sm" @click="compressJson">
+              <Minimize2 class="size-3.5" />
+              压缩
+            </Button>
+            <Button variant="outline" size="sm" @click="copyJsonContent">
+              <Copy class="size-3.5" />
+              复制
+            </Button>
+            <Button variant="outline" size="sm" @click="clearJsonContent">
+              <Trash2 class="size-3.5" />
+              清空
+            </Button>
+          </div>
+          <div class="flex items-center gap-1">
+            <Button variant="ghost" size="sm" @click="expandAll">
+              <ChevronsUpDown class="size-3.5" />
+              展开全部
+            </Button>
+            <Button variant="ghost" size="sm" @click="collapseAll">
+              <ChevronsDownUp class="size-3.5" />
+              收起全部
+            </Button>
+          </div>
+        </div>
+
+        <div class="grid min-h-0 flex-1 grid-cols-1 divide-y divide-border/70 overflow-hidden md:grid-cols-2 md:divide-x md:divide-y-0">
+          <Textarea
+            v-model="jsonContent"
+            spellcheck="false"
+            placeholder="请输入需要格式化的 JSON 内容…"
+            class="h-full min-h-[240px] resize-none rounded-none border-0 bg-surface-subtle/30 p-4 font-mono text-[13px] leading-relaxed text-foreground shadow-none field-sizing-fixed placeholder:text-muted-foreground/60 focus-visible:border-0 focus-visible:ring-0 dark:bg-[#0d1017]"
+            @update:model-value="handleJsonInput"
+          />
+          <div class="min-h-[240px] overflow-auto bg-card p-4">
+            <div v-if="!jsonData" class="flex h-full min-h-[200px] items-center justify-center">
+              <EmptyState title="暂无可解析的 JSON" description="在左侧输入合法 JSON 后将自动显示树形结构" compact>
                 <template #icon>
-                  <icon-expand />
+                  <FileJson class="size-5 text-muted-foreground" />
                 </template>
-                展开全部
-              </a-button>
-              <a-button type="text" class="collapse-btn" @click="collapseAll">
-                <template #icon>
-                  <icon-shrink />
-                </template>
-                收起全部
-              </a-button>
-            </a-space>
-          </a-col>
-        </a-row>
-        <a-row class="content-area" :gutter="16">
-          <a-col :span="12" class="input-area">
-            <a-textarea
-              v-model="jsonContent"
-              :auto-size="false"
-              placeholder="请输入需要格式化的 JSON 内容"
-              allow-clear
-              @input="handleJsonInput"
-            ></a-textarea>
-          </a-col>
-          <a-col :span="12" class="preview-area">
-            <div v-if="!jsonData" class="empty-state">
-              <icon-file />
-              <p>在左侧输入 JSON 内容后将在此处显示树形结构</p>
+              </EmptyState>
             </div>
-            <a-tree
-              v-else
-              :data="treeData"
-              v-model:expanded-keys="expandedKeys"
-            :show-line="true"
-            :show-icon="false"
-              block-node
-            >
-              <template #title="nodeData">
-                <span class="node-title">
-                  <template v-if="!isObject(nodeData.value)">
-                    <span class="key">{{ nodeData.title }}: </span>
-                    <span :class="['value', getValueType(nodeData.value)]">{{ formatValue(nodeData.value) }}</span>
-                  </template>
-                  <template v-else>
-                    <span class="key">{{ nodeData.title }}</span>
-                  </template>
-                </span>
-              </template>
-            </a-tree>
-          </a-col>
-        </a-row>
-      </div>
-    </a-modal>
+            <div v-else class="font-mono text-[13px] leading-relaxed">
+              <div
+                v-for="node in visibleTreeNodes"
+                :key="node.key"
+                class="flex items-start gap-1.5 rounded-md py-0.5 pr-2 transition-colors hover:bg-muted/60"
+                :style="{ paddingLeft: node.depth * 18 + 4 + 'px' }"
+              >
+                <button
+                  v-if="node.children && node.children.length"
+                  type="button"
+                  class="mt-1 flex size-3.5 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground"
+                  :aria-label="isExpanded(node.key) ? '收起节点' : '展开节点'"
+                  @click="toggleNode(node.key)"
+                >
+                  <ChevronRight
+                    class="size-3.5 transition-transform duration-150"
+                    :class="{ 'rotate-90': isExpanded(node.key) }"
+                  />
+                </button>
+                <span v-else class="mt-1 size-3.5 shrink-0" />
+                <template v-if="!isObject(node.value)">
+                  <span class="shrink-0 font-medium text-primary dark:text-sky-300">{{ node.title }}</span>
+                  <span class="text-muted-foreground/70">:</span>
+                  <span
+                    class="whitespace-pre-wrap break-words"
+                    :class="getValueClass(node.value)"
+                  >{{ formatValue(node.value) }}</span>
+                </template>
+                <template v-else>
+                  <span class="shrink-0 font-medium text-primary dark:text-sky-300">{{ node.title }}</span>
+                  <span class="ml-1 mt-0.5 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+                    {{ Array.isArray(node.value) ? `Array(${node.value.length})` : `Object(${Object.keys(node.value as Record<string, unknown>).length})` }}
+                  </span>
+                </template>
+              </div>
+            </div>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>
 
 <script lang="ts" setup>
 import { ref, computed, watch } from 'vue'
-import { Message } from '@arco-design/web-vue'
-import { IconCopy, IconLock, IconUnlock, IconSafe, IconDown, IconRight, IconFile, IconExpand, IconShrink } from '@arco-design/web-vue/es/icon'
+import { toast } from 'vue-sonner'
+import {
+  Braces,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Copy,
+  Eye,
+  EyeOff,
+  FileJson,
+  KeyRound,
+  Lock,
+  Minimize2,
+  Trash2,
+  Unlock,
+} from '@lucide/vue'
 import CryptoJS from 'crypto-js'
 import { sm4 } from 'sm-crypto'
+import PageHeader from '@/components/common/PageHeader.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Textarea } from '@/components/ui/textarea'
+
+const activeTab = ref('1')
+const showKey = ref(true)
 
 // AES
 const aesKey = ref('upbest@2019_best')
-const isAesKeyCollapsed = ref(true)
 const aesEncryptInput = ref('')
 const aesEncryptResult = ref('')
 const aesDecryptInput = ref('')
 const aesDecryptResult = ref('')
-const isAesEncryptCollapsed = ref(true)
-const isAesDecryptCollapsed = ref(false)
 
 // SM4
 const sm4Key = ref('BC13D6BD076F612567EE1B145A85CCBC')
-const isSm4KeyCollapsed = ref(true)
 const sm4EncryptInput = ref('')
 const sm4EncryptResult = ref('')
 const sm4DecryptInput = ref('')
 const sm4DecryptResult = ref('')
-const isSm4EncryptCollapsed = ref(true)
-const isSm4DecryptCollapsed = ref(false)
 
 // AES 密钥和向量
 const AES_KEY = 'upbest@2019_best'
@@ -346,7 +535,44 @@ const treeData = computed(() => {
   return convertToTree(jsonData.value)
 })
 
-const handleJsonInput = () => {
+interface JsonTreeNode {
+  key: string
+  title: string
+  value: unknown
+  children?: JsonTreeNode[]
+}
+
+interface FlatJsonNode extends JsonTreeNode {
+  depth: number
+}
+
+// 将树形数据按展开状态拍平用于渲染（保持原有 expandedKeys 逻辑）
+const flattenNodes = (nodes: JsonTreeNode[], expanded: string[], depth = 0): FlatJsonNode[] => {
+  return nodes.reduce((acc: FlatJsonNode[], node: JsonTreeNode) => {
+    acc.push({ ...node, depth })
+    if (node.children && node.children.length > 0 && expanded.includes(node.key)) {
+      acc.push(...flattenNodes(node.children, expanded, depth + 1))
+    }
+    return acc
+  }, [])
+}
+
+const visibleTreeNodes = computed(() =>
+  flattenNodes(treeData.value, expandedKeys.value)
+)
+
+const isExpanded = (key: string) => expandedKeys.value.includes(key)
+
+const toggleNode = (key: string) => {
+  expandedKeys.value = isExpanded(key)
+    ? expandedKeys.value.filter((k) => k !== key)
+    : [...expandedKeys.value, key]
+}
+
+const handleJsonInput = (value?: string | number) => {
+  if (typeof value === 'string') {
+    jsonContent.value = value
+  }
   try {
     if (!jsonContent.value.trim()) {
       jsonData.value = null
@@ -363,49 +589,49 @@ const handleJsonInput = () => {
 const formatJson = () => {
   try {
     if (!jsonContent.value) {
-      Message.warning('请输入 JSON 内容')
+      toast.warning('请输入 JSON 内容')
       return
     }
     const obj = JSON.parse(jsonContent.value)
     jsonContent.value = JSON.stringify(obj, null, 2)
     jsonData.value = obj
-    Message.success('格式化成功')
+    toast.success('格式化成功')
   } catch (error) {
-    Message.error('无效的 JSON 格式')
+    toast.error('无效的 JSON 格式')
   }
 }
 
 const compressJson = () => {
   try {
     if (!jsonContent.value) {
-      Message.warning('请输入 JSON 内容')
+      toast.warning('请输入 JSON 内容')
       return
     }
     const obj = JSON.parse(jsonContent.value)
     jsonContent.value = JSON.stringify(obj)
     jsonData.value = obj
-    Message.success('压缩成功')
+    toast.success('压缩成功')
   } catch (error) {
-    Message.error('无效的 JSON 格式')
+    toast.error('无效的 JSON 格式')
   }
 }
 
 const clearJsonContent = () => {
   jsonContent.value = ''
   jsonData.value = null
-  Message.success('已清空')
+  toast.success('已清空')
 }
 
 const copyJsonContent = async () => {
   if (!jsonContent.value) {
-    Message.warning('没有可复制的内容')
+    toast.warning('没有可复制的内容')
     return
   }
   try {
     await navigator.clipboard.writeText(jsonContent.value)
-    Message.success('复制成功')
+    toast.success('复制成功')
   } catch (error) {
-    Message.error('复制失败')
+    toast.error('复制失败')
   }
 }
 
@@ -435,6 +661,14 @@ const getValueType = (value: any): string => {
   return typeof value
 }
 
+const getValueClass = (value: unknown): string => {
+  if (value === null) return 'italic text-rose-600 dark:text-rose-400'
+  if (typeof value === 'string') return 'text-emerald-600 dark:text-emerald-400'
+  if (typeof value === 'number') return 'text-sky-600 dark:text-sky-400'
+  if (typeof value === 'boolean') return 'text-amber-600 dark:text-amber-400'
+  return 'text-muted-foreground'
+}
+
 const formatValue = (value: any): string => {
   if (value === null) return 'null'
   if (typeof value === 'object') return ''
@@ -452,53 +686,24 @@ const closeJsonModal = () => {
   jsonData.value = null
 }
 
-// 切换展开/收起状态
-const toggleAesKey = () => {
-  isAesKeyCollapsed.value = !isAesKeyCollapsed.value
-  if (!isAesKeyCollapsed.value) {
-    isAesEncryptCollapsed.value = true
-    isAesDecryptCollapsed.value = true
+const onJsonModalOpen = (open: boolean) => {
+  if (!open) closeJsonModal()
+}
+
+const isJsonString = (text: string): boolean => {
+  if (!text || !text.trim()) return false
+  try {
+    const parsed = JSON.parse(text)
+    return typeof parsed === 'object' && parsed !== null
+  } catch {
+    return false
   }
 }
 
-const toggleAesEncrypt = () => {
-  isAesEncryptCollapsed.value = !isAesEncryptCollapsed.value
-  if (!isAesEncryptCollapsed.value) {
-    isAesKeyCollapsed.value = true
-    isAesDecryptCollapsed.value = true
-  }
-}
-
-const toggleAesDecrypt = () => {
-  isAesDecryptCollapsed.value = !isAesDecryptCollapsed.value
-  if (!isAesDecryptCollapsed.value) {
-    isAesKeyCollapsed.value = true
-    isAesEncryptCollapsed.value = true
-  }
-}
-
-const toggleSm4Key = () => {
-  isSm4KeyCollapsed.value = !isSm4KeyCollapsed.value
-  if (!isSm4KeyCollapsed.value) {
-    isSm4EncryptCollapsed.value = true
-    isSm4DecryptCollapsed.value = true
-  }
-}
-
-const toggleSm4Encrypt = () => {
-  isSm4EncryptCollapsed.value = !isSm4EncryptCollapsed.value
-  if (!isSm4EncryptCollapsed.value) {
-    isSm4KeyCollapsed.value = true
-    isSm4DecryptCollapsed.value = true
-  }
-}
-
-const toggleSm4Decrypt = () => {
-  isSm4DecryptCollapsed.value = !isSm4DecryptCollapsed.value
-  if (!isSm4DecryptCollapsed.value) {
-    isSm4KeyCollapsed.value = true
-    isSm4EncryptCollapsed.value = true
-  }
+const openJsonPreview = (text: string) => {
+  jsonContent.value = text
+  handleJsonInput()
+  showJsonModal.value = true
 }
 
 // 复制到剪贴板
@@ -509,7 +714,7 @@ const copyToClipboard = async (text: string) => {
     // 首先尝试使用 navigator.clipboard API
     if (navigator.clipboard && window.isSecureContext) {
       await navigator.clipboard.writeText(text)
-      Message.success('复制成功')
+      toast.success('复制成功')
       return
     }
 
@@ -526,13 +731,13 @@ const copyToClipboard = async (text: string) => {
     try {
       document.execCommand('copy')
       textArea.remove()
-      Message.success('复制成功')
+      toast.success('复制成功')
     } catch (error) {
       textArea.remove()
-      Message.error('复制失败')
+      toast.error('复制失败')
     }
   } catch (error) {
-    Message.error('复制失败')
+    toast.error('复制失败')
   }
 }
 
@@ -540,7 +745,7 @@ const copyToClipboard = async (text: string) => {
 const handleAesEncrypt = () => {
   try {
     if (!aesEncryptInput.value) {
-      Message.warning('请输入需要加密的内容')
+      toast.warning('请输入需要加密的内容')
       return
     }
     const key = CryptoJS.enc.Utf8.parse(aesKey.value)
@@ -553,9 +758,9 @@ const handleAesEncrypt = () => {
     })
 
     aesEncryptResult.value = encrypted.toString()
-    Message.success('加密成功')
+    toast.success('加密成功')
   } catch (error) {
-    Message.error('加密失败')
+    toast.error('加密失败')
   }
 }
 
@@ -563,7 +768,7 @@ const handleAesEncrypt = () => {
 const handleAesDecrypt = () => {
   try {
     if (!aesDecryptInput.value) {
-      Message.warning('请输入需要解密的内容')
+      toast.warning('请输入需要解密的内容')
       return
     }
     const key = CryptoJS.enc.Utf8.parse(aesKey.value)
@@ -576,7 +781,7 @@ const handleAesDecrypt = () => {
     })
 
     aesDecryptResult.value = decrypted.toString(CryptoJS.enc.Utf8)
-    Message.success('解密成功')
+    toast.success('解密成功')
 
     // 尝试解析 JSON
     try {
@@ -589,7 +794,7 @@ const handleAesDecrypt = () => {
     }
   } catch (error) {
     console.error('解密失败:', error)
-    Message.error('解密失败，请检查密文格式是否正确')
+    toast.error('解密失败，请检查密文格式是否正确')
   }
 }
 
@@ -597,19 +802,19 @@ const handleAesDecrypt = () => {
 const handleSm4Encrypt = () => {
   try {
     if (!sm4EncryptInput.value) {
-      Message.warning('请输入需要加密的内容')
+      toast.warning('请输入需要加密的内容')
       return
     }
     if (!sm4Key.value) {
-      Message.warning('请输入SM4加密key')
+      toast.warning('请输入SM4加密key')
       return
     }
 
     const encrypted = sm4.encrypt(sm4EncryptInput.value, sm4Key.value)
     sm4EncryptResult.value = encrypted
-    Message.success('加密成功')
+    toast.success('加密成功')
   } catch (error) {
-    Message.error('加密失败')
+    toast.error('加密失败')
   }
 }
 
@@ -617,17 +822,17 @@ const handleSm4Encrypt = () => {
 const handleSm4Decrypt = () => {
   try {
     if (!sm4DecryptInput.value) {
-      Message.warning('请输入需要解密的内容')
+      toast.warning('请输入需要解密的内容')
       return
     }
     if (!sm4Key.value) {
-      Message.warning('请输入SM4加密key')
+      toast.warning('请输入SM4加密key')
       return
     }
 
     const decrypted = sm4.decrypt(sm4DecryptInput.value, sm4Key.value)
     sm4DecryptResult.value = decrypted
-    Message.success('解密成功')
+    toast.success('解密成功')
 
     // 尝试解析 JSON
     try {
@@ -639,7 +844,7 @@ const handleSm4Decrypt = () => {
       // 不是有效的 JSON，不显示格式化弹窗
     }
   } catch (error) {
-    Message.error('解密失败')
+    toast.error('解密失败')
   }
 }
 
@@ -650,180 +855,3 @@ watch(treeData, () => {
   }
 }, { immediate: true })
 </script>
-
-<style scoped>
-.container {
-  padding: 12px;
-}
-
-.crypto-tool {
-  min-height: 600px;
-}
-
-.section {
-  margin-bottom: 16px;
-}
-
-.section-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  cursor: pointer;
-  padding: 2px 0;
-  margin-bottom: 4px;
-}
-
-.section-title {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--color-text-1);
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.button-group {
-  margin: 12px 0;
-}
-
-.result-label {
-  font-size: 14px;
-  font-weight: 500;
-  margin-bottom: 6px;
-  color: var(--color-text-1);
-}
-
-.result-content {
-  padding: 10px;
-  background-color: var(--color-fill-2);
-  border-radius: 4px;
-  font-family: monospace;
-  word-break: break-all;
-  min-height: 120px;
-  max-height: 200px;
-  overflow-y: auto;
-  position: relative;
-  cursor: pointer;
-  transition: background-color 0.2s;
-}
-
-.result-content:hover {
-  background-color: var(--color-fill-3);
-}
-
-.copy-btn {
-  position: absolute;
-  right: 8px;
-  top: 8px;
-  opacity: 0.6;
-}
-
-.result-content:hover .copy-btn {
-  opacity: 1;
-}
-
-:deep(.arco-collapse-item-content) {
-  padding: 12px;
-}
-
-:deep(.arco-collapse-item-header) {
-  display: none;
-}
-
-:deep(.arco-textarea-wrapper) {
-  margin-bottom: 0;
-}
-
-:deep(.arco-input-wrapper) {
-  margin-bottom: 0;
-}
-
-:deep(.arco-textarea) {
-  min-height: 120px !important;
-}
-
-.arco-modal {
-  width: 80%;
-}
-
-.json-modal {
-  min-height: 600px;
-}
-
-.json-formatter {
-  height: calc(90vh - 110px);
-}
-
-.toolbar {
-  margin-bottom: 16px;
-}
-
-.content-area {
-  height: calc(90vh - 180px);
-  min-height: 500px;
-}
-
-.input-area {
-  height: 100%;
-}
-
-.input-area :deep(.arco-textarea-wrapper) {
-  height: 100%;
-}
-
-.input-area :deep(.arco-textarea) {
-  height: 100%;
-  resize: none;
-  font-family: monospace;
-  font-size: 14px;
-  line-height: 1.6;
-  padding: 12px;
-}
-
-.preview-area {
-  height: 100%;
-  overflow: auto;
-  border: 1px solid var(--color-neutral-3);
-  border-radius: 4px;
-  padding: 16px;
-}
-
-.empty-state {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  color: var(--color-text-3);
-}
-
-.empty-state :deep(svg) {
-  font-size: 48px;
-  margin-bottom: 16px;
-}
-
-.node-title {
-  font-family: monospace;
-  font-size: 14px;
-}
-
-.key {
-  color: var(--color-text-2);
-}
-
-.value {
-  &.string {
-    color: #22863a;
-  }
-  &.number {
-    color: #005cc5;
-  }
-  &.boolean {
-    color: #e36209;
-  }
-  &.null {
-    color: #b31d28;
-  }
-}
-
-</style>

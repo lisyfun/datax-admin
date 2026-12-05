@@ -23,6 +23,8 @@ func RegisterJobRoutes(authenticated *gin.RouterGroup) {
 	authenticated.GET("/jobs/detail/:id", middleware.RequirePermission("job.list.query", "job.list", "job.list.update", "job.list.execute"), jobController.GetJobDetail)
 	authenticated.GET("/jobs/history", middleware.RequirePermission("job.history.query", "job.history"), jobController.GetJobHistoryList)
 	authenticated.GET("/jobs/history/:id", middleware.RequirePermission("job.history.detail", "job.history.query", "job.history"), jobController.GetJobHistoryDetail)
+	authenticated.GET("/jobs/history/:id/stream", middleware.RequirePermission("job.history.detail", "job.history.query", "job.history"), jobController.StreamJobHistoryLog)
+	authenticated.POST("/jobs/history/:id/cancel", middleware.RequirePermission("job.list.execute"), jobController.CancelJobHistory)
 	// 历史清理属于写操作，使用独立权限，避免只读查询权限即可删除历史与日志文件
 	authenticated.POST("/jobs/history/clean", middleware.RequirePermission("job.history.delete"), jobController.CleanJobHistory)
 }

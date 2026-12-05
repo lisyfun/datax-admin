@@ -102,7 +102,7 @@ func (s *UserService) Login(req *types.LoginRequest) (*types.LoginResponse, erro
 	loginLog := models.LoginLog{
 		UserID:    user.ID,
 		Username:  user.Username,
-		IP:        req.IP,
+		IP:        utils.NormalizeIP(req.IP),
 		LoginTime: time.Now(),
 	}
 	if err := models.DB.Create(&loginLog).Error; err != nil {

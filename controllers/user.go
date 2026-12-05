@@ -4,6 +4,7 @@ import (
 	"datax-admin/config"
 	"datax-admin/services"
 	"datax-admin/types"
+	"datax-admin/utils"
 	"datax-admin/utils/loginlimit"
 	"fmt"
 	"net/http"
@@ -142,8 +143,8 @@ func (c *UserController) Login(ctx *gin.Context) {
 	}
 
 	// 获取客户端 IP：统一使用 gin 的 ClientIP，它只会按 server.trusted_proxies
-	// 配置解析 X-Forwarded-For，避免直接信任可被伪造的请求头。
-	req.IP = ctx.ClientIP()
+	// 配置解析 X-Forwarded-For，避免直接信任可被伪造的请求头，并规范化为 IPv4（如可表示）。
+	req.IP = utils.NormalizeIP(ctx.ClientIP())
 
 	usernameKey := strings.ToLower(strings.TrimSpace(req.Username))
 	limiterKey := req.IP + "|" + usernameKey

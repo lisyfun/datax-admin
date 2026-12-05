@@ -5,6 +5,7 @@ import (
 	"datax-admin/models"
 	"datax-admin/services"
 	"datax-admin/types"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -31,6 +32,20 @@ var jobSafeMessages = []string{
 	"DataX任务配置不能为空",
 	"不支持的任务类型",
 	"任务不存在",
+	"该执行记录未在运行中或已结束",
+}
+
+// isShellSecurityError 判断是否为 Shell 参数安全策略拦截错误（可直接向用户展示具体拦截原因）。
+func isShellSecurityError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.HasPrefix(msg, "高危命令已被安全策略拦截") ||
+		strings.HasPrefix(msg, "不支持的脚本解释器") ||
+		strings.HasPrefix(msg, "高危环境变量已被安全策略拦截") ||
+		strings.HasPrefix(msg, "非法的环境变量名") ||
+		strings.Contains(msg, "包含非法空字符")
 }
 
 // JobController 任务控制器
@@ -84,6 +99,10 @@ func (c *JobController) CreateJob(ctx *gin.Context) {
 
 	userID := ctx.GetUint("userID")
 	if err := c.jobService.CreateJob(&req, userID); err != nil {
+		if isShellSecurityError(err) {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
 		respondClientError(ctx, http.StatusBadRequest, err, "任务创建失败", jobSafeMessages...)
 		return
 	}
@@ -118,6 +137,10 @@ func (c *JobController) UpdateJob(ctx *gin.Context) {
 
 	userID := ctx.GetUint("userID")
 	if err := c.jobService.UpdateJob(uint(jobID), &req, userID); err != nil {
+		if isShellSecurityError(err) {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
 		respondClientError(ctx, http.StatusBadRequest, err, "任务更新失败", jobSafeMessages...)
 		return
 	}
@@ -261,6 +284,135 @@ func (c *JobController) GetJobHistoryDetail(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, resp)
+}
+
+// CancelJobHistory 手动停止正在运行中的任务执行记录
+func (c *JobController) CancelJobHistory(ctx *gin.Context) {
+	historyID, err := strconv.ParseUint(ctx.Param("id"), 10, 32)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "无效的历史记录ID"})
+		return
+	}
+
+	if err := c.jobService.CancelExecution(uint(historyID)); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{"message": "已发送停止指令"})
+}
+
+// StreamJobHistoryLog 通过 SSE 实时推送任务执行日志
+func (c *JobController) StreamJobHistoryLog(ctx *gin.Context) {
+	historyID, err := strconv.ParseUint(ctx.Param("id"), 10, 32)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "无效的历史记录ID"})
+		return
+	}
+
+	ctx.Header("Content-Type", "text/event-stream; charset=utf-8")
+	ctx.Header("Cache-Control", "no-cache")
+	ctx.Header("Connection", "keep-alive")
+	ctx.Header("X-Accel-Buffering", "no")
+	ctx.Status(http.StatusOK)
+
+	writeSSE := func(event string, payload any) bool {
+		data, marshalErr := json.Marshal(payload)
+		if marshalErr != nil {
+			return false
+		}
+		if _, writeErr := fmt.Fprintf(ctx.Writer, "event: %s\ndata: %s\n\n", event, data); writeErr != nil {
+			return false
+		}
+		ctx.Writer.Flush()
+		return true
+	}
+
+	type streamPayload struct {
+		Output   string `json:"output"`
+		Error    string `json:"error"`
+		Status   int    `json:"status"`
+		Duration int64  `json:"duration"`
+	}
+
+	history, err := c.jobService.GetJobHistoryDetail(uint(historyID))
+	if err != nil {
+		writeSSE("error", gin.H{"error": "获取执行记录失败"})
+		return
+	}
+
+	lastOutput := history.Output
+	lastError := history.Error
+	lastStatus := history.Status
+
+	payload := streamPayload{
+		Output:   history.Output,
+		Error:    history.Error,
+		Status:   history.Status,
+		Duration: history.Duration,
+	}
+	if !writeSSE("log", payload) {
+		return
+	}
+	if history.Status != -1 {
+		writeSSE("done", payload)
+		return
+	}
+
+	ticker := time.NewTicker(400 * time.Millisecond)
+	defer ticker.Stop()
+	idleTicks := 0
+
+	for {
+		select {
+		case <-ctx.Request.Context().Done():
+			return
+		case <-ticker.C:
+			current, fetchErr := c.jobService.GetJobHistoryDetail(uint(historyID))
+			if fetchErr != nil {
+				writeSSE("error", gin.H{"error": "读取日志失败"})
+				return
+			}
+
+			changed := current.Output != lastOutput || current.Error != lastError || current.Status != lastStatus
+			if changed {
+				idleTicks = 0
+				lastOutput = current.Output
+				lastError = current.Error
+				lastStatus = current.Status
+				p := streamPayload{
+					Output:   current.Output,
+					Error:    current.Error,
+					Status:   current.Status,
+					Duration: current.Duration,
+				}
+				if !writeSSE("log", p) {
+					return
+				}
+				if current.Status != -1 {
+					writeSSE("done", p)
+					return
+				}
+			} else if current.Status != -1 {
+				writeSSE("done", streamPayload{
+					Output:   current.Output,
+					Error:    current.Error,
+					Status:   current.Status,
+					Duration: current.Duration,
+				})
+				return
+			} else {
+				idleTicks++
+				if idleTicks >= 35 { // ~14s 保活注释，防止反向代理超时断开
+					idleTicks = 0
+					if _, pingErr := fmt.Fprint(ctx.Writer, ": ping\n\n"); pingErr != nil {
+						return
+					}
+					ctx.Writer.Flush()
+				}
+			}
+		}
+	}
 }
 
 // ExecuteJob 执行任务

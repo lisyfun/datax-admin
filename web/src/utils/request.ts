@@ -1,6 +1,6 @@
 import axios from 'axios';
 import type { InternalAxiosRequestConfig, AxiosResponse } from 'axios';
-import { Message } from '@arco-design/web-vue';
+import { toast } from 'vue-sonner';
 import router from '@/router';
 import { encryptData, decryptData, isEncryptionEnabled, type EncryptedResponse } from '@/utils/crypto';
 
@@ -90,14 +90,14 @@ request.interceptors.response.use(
             try {
               const errorData = JSON.parse(reader.result as string);
               error.response.data = errorData;
-              Message.error(extractErrorMessage(errorData, '下载失败'));
+              toast.error(extractErrorMessage(errorData, '下载失败'));
             } catch (e) {
-              Message.error('下载失败');
+              toast.error('下载失败');
             }
             reject(error);
           };
           reader.onerror = () => {
-            Message.error('下载失败');
+            toast.error('下载失败');
             reject(error);
           };
           reader.readAsText(error.response.data);
@@ -108,24 +108,24 @@ request.interceptors.response.use(
       const message = extractErrorMessage(error.response.data, '');
       switch (status) {
         case 401:
-          Message.error('登录已过期，请重新登录');
+          toast.error('登录已过期，请重新登录');
           // 不再需要清除token
           router.push('/login');
           break;
         case 403:
-          Message.error(message || '没有权限访问');
+          toast.error(message || '没有权限访问');
           break;
         case 404:
-          Message.error(message || '请求的资源不存在');
+          toast.error(message || '请求的资源不存在');
           break;
         case 500:
-          Message.error(message || '服务器错误');
+          toast.error(message || '服务器错误');
           break;
         default:
-          Message.error(message || '请求失败');
+          toast.error(message || '请求失败');
       }
     } else {
-      Message.error('网络错误，请检查网络连接');
+      toast.error('网络错误，请检查网络连接');
     }
     return Promise.reject(error);
   }

@@ -17,18 +17,138 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
+
+var (
+	// 单次 Shell 执行捕获的日志上限（默认 10MB，测试中可覆盖）
+	shellMaxLogBytes int64 = 10 << 20
+
+	// 仅向 Shell 子进程透传的基础安全环境变量，防止 DB_PASSWORD/AUTH_SECRET 等控制面密钥泄漏
+	safeHostEnvKeys = map[string]bool{
+		"PATH":    true,
+		"HOME":    true,
+		"LANG":    true,
+		"LC_ALL":  true,
+		"LC_CTYPE": true,
+		"TZ":      true,
+		"TMPDIR":  true,
+		"USER":    true,
+		"LOGNAME": true,
+	}
+
+	sensitiveEnvKeyRegex = regexp.MustCompile(`(?i)(PASS|SECRET|TOKEN|KEY|AUTH)`)
+)
+
+// buildSafeShellEnv 构建安全白名单环境变量，并合并用户配置的自定义环境变量。
+func buildSafeShellEnv(custom map[string]string) []string {
+	merged := make(map[string]string, len(safeHostEnvKeys)+len(custom))
+	for _, kv := range os.Environ() {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok {
+			continue
+		}
+		if safeHostEnvKeys[k] {
+			merged[k] = v
+		}
+	}
+	for k, v := range custom {
+		merged[k] = v
+	}
+
+	keys := make([]string, 0, len(merged))
+	for k := range merged {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	env := make([]string, 0, len(keys))
+	for _, k := range keys {
+		env = append(env, k+"="+merged[k])
+	}
+	return env
+}
+
+// collectSensitiveValues 收集敏感环境变量值（按长度降序排列），用于日志脱敏。
+func collectSensitiveValues(custom map[string]string) []string {
+	var secrets []string
+	seen := make(map[string]bool)
+	for k, v := range custom {
+		if !sensitiveEnvKeyRegex.MatchString(k) {
+			continue
+		}
+		if len(v) < 4 || seen[v] {
+			continue
+		}
+		seen[v] = true
+		secrets = append(secrets, v)
+	}
+	sort.Slice(secrets, func(i, j int) bool {
+		return len(secrets[i]) > len(secrets[j])
+	})
+	return secrets
+}
+
+func maskSecrets(s string, secrets []string) string {
+	if s == "" || len(secrets) == 0 {
+		return s
+	}
+	out := s
+	for _, sec := range secrets {
+		out = strings.ReplaceAll(out, sec, "***")
+	}
+	return out
+}
+
+// resolveShellInterpreter 解析解释器、脚本扩展名、执行参数以及脚本头部。
+func resolveShellInterpreter(interpreter string, strictMode bool) (bin string, ext string, argsPrefix []string, header string) {
+	interp := strings.ToLower(strings.TrimSpace(interpreter))
+	if interp == "" {
+		if _, err := exec.LookPath("bash"); err == nil {
+			interp = "bash"
+		} else {
+			interp = "sh"
+		}
+	}
+
+	switch interp {
+	case "python3":
+		return "python3", ".py", []string{"-u"}, ""
+	case "sh":
+		if strictMode {
+			header = "set -eu\n"
+		}
+		return "sh", ".sh", nil, header
+	default:
+		// 使用非登录且不加载 rc/profile 的 bash，保留 {1..3} 等 bash 语法的同时
+		// 避免加载 ~/.bashrc / ~/.bash_profile 中交互式脚本（如 compdef）污染 stderr。
+		if strictMode {
+			header = "set -euo pipefail\n"
+		}
+		return "bash", ".sh", []string{"--noprofile", "--norc"}, header
+	}
+}
 
 // executeShellJob 执行Shell任务
 func (s *JobService) executeShellJob(parent context.Context, job *models.Job, params any, history *models.JobHistory) {
 	var shellParams models.JobShellParams
 	if err := mapToStruct(params, &shellParams); err != nil {
 		history.Status = 0
-		// 将日志写入文件而不是直接存储到数据库
 		if logErr := history.WriteLogToFile("", fmt.Sprintf("解析Shell参数失败: %v", err)); logErr != nil {
+			logger.Info("写入日志文件失败: %v", logErr)
+		}
+		return
+	}
+
+	// 执行期纵深防御：再次校验高危命令、解释器与危险环境变量
+	if err := ValidateShellParams(&shellParams); err != nil {
+		history.Status = 0
+		if logErr := history.WriteLogToFile("", fmt.Sprintf("安全校验未通过: %v\n", err)); logErr != nil {
 			logger.Info("写入日志文件失败: %v", logErr)
 		}
 		return
@@ -42,29 +162,67 @@ func (s *JobService) executeShellJob(parent context.Context, job *models.Job, pa
 		defer cancel()
 	}
 
+	secrets := collectSensitiveValues(shellParams.Environment)
+
 	// 初始化日志文件
-	if logErr := history.WriteLogToFile(fmt.Sprintf("开始执行Shell命令: %s\n", shellParams.Command), ""); logErr != nil {
+	maskedCmd := maskSecrets(shellParams.Command, secrets)
+	if logErr := history.WriteLogToFile(fmt.Sprintf("开始执行Shell命令: %s\n", maskedCmd), ""); logErr != nil {
 		logger.Info("初始化日志文件失败: %v", logErr)
 	}
 
-	shell := "sh"
-	shellArgs := []string{"-c", shellParams.Command}
-	if _, err := exec.LookPath("bash"); err == nil {
-		shell = "bash"
-		shellArgs = []string{"-lc", shellParams.Command}
+	bin, ext, argsPrefix, header := resolveShellInterpreter(shellParams.Interpreter, shellParams.StrictMode)
+
+	// 通过 0600 临时脚本文件执行，避免命令行参数长度限制与转义问题
+	tmpScript, err := os.CreateTemp("", "datax-shell-*"+ext)
+	if err != nil {
+		history.Status = 0
+		if logErr := history.AppendLogToFile("", fmt.Sprintf("创建临时脚本文件失败: %v\n", err)); logErr != nil {
+			logger.Info("写入日志文件失败: %v", logErr)
+		}
+		return
 	}
-	// #nosec G204 -- Shell 任务本身即以用户配置的命令为执行内容，shell 固定为 sh/bash
-	cmd := exec.CommandContext(ctx, shell, shellArgs...)
+	scriptPath := tmpScript.Name()
+	defer func() {
+		_ = os.Remove(scriptPath)
+	}()
+
+	if chmodErr := os.Chmod(scriptPath, 0600); chmodErr != nil {
+		_ = tmpScript.Close()
+		history.Status = 0
+		if logErr := history.AppendLogToFile("", fmt.Sprintf("设置脚本文件权限失败: %v\n", chmodErr)); logErr != nil {
+			logger.Info("写入日志文件失败: %v", logErr)
+		}
+		return
+	}
+
+	scriptBody := header + shellParams.Command
+	if !strings.HasSuffix(scriptBody, "\n") {
+		scriptBody += "\n"
+	}
+	if _, writeErr := tmpScript.WriteString(scriptBody); writeErr != nil {
+		_ = tmpScript.Close()
+		history.Status = 0
+		if logErr := history.AppendLogToFile("", fmt.Sprintf("写入临时脚本失败: %v\n", writeErr)); logErr != nil {
+			logger.Info("写入日志文件失败: %v", logErr)
+		}
+		return
+	}
+	if closeErr := tmpScript.Close(); closeErr != nil {
+		history.Status = 0
+		if logErr := history.AppendLogToFile("", fmt.Sprintf("关闭临时脚本失败: %v\n", closeErr)); logErr != nil {
+			logger.Info("写入日志文件失败: %v", logErr)
+		}
+		return
+	}
+
+	cmdArgs := append(append([]string{}, argsPrefix...), scriptPath)
+	// #nosec G204 -- 解释器严格来自白名单 (bash/sh/python3)，脚本文件为内部 0600 临时文件且已通过 ValidateShellParams 校验
+	cmd := exec.Command(bin, cmdArgs...)
+	configureProcessGroup(cmd)
 	if shellParams.WorkDir != "" {
 		cmd.Dir = shellParams.WorkDir
 	}
-	if len(shellParams.Environment) > 0 {
-		env := os.Environ()
-		for k, v := range shellParams.Environment {
-			env = append(env, fmt.Sprintf("%s=%s", k, v))
-		}
-		cmd.Env = env
-	}
+	cmd.Env = buildSafeShellEnv(shellParams.Environment)
 
 	// 创建管道来实时读取输出
 	stdout, err := cmd.StdoutPipe()
@@ -85,6 +243,15 @@ func (s *JobService) executeShellJob(parent context.Context, job *models.Job, pa
 		return
 	}
 
+	// 启动前先检查上下文是否已被取消
+	if ctx.Err() != nil {
+		history.Status = 0
+		if logErr := history.AppendLogToFile("", "任务启动前已取消或超时\n"); logErr != nil {
+			logger.Info("写入日志文件失败: %v", logErr)
+		}
+		return
+	}
+
 	// 启动命令
 	if err = cmd.Start(); err != nil {
 		history.Status = 0
@@ -94,23 +261,70 @@ func (s *JobService) executeShellJob(parent context.Context, job *models.Job, pa
 		return
 	}
 
+	// 监听超时与手动停止信号，终止整个进程组（避免子进程孤儿化）
+	cmdDone := make(chan struct{})
+	pid := cmd.Process.Pid
+	go func() {
+		select {
+		case <-ctx.Done():
+			killProcessGroup(pid)
+		case <-cmdDone:
+		}
+	}()
+
+	var totalLogged atomic.Int64
+	var truncated atomic.Bool
+	maxBytes := shellMaxLogBytes
+
+	appendChunk := func(isErr bool, raw string) {
+		masked := maskSecrets(raw, secrets)
+		if masked == "" {
+			return
+		}
+		prev := totalLogged.Load()
+		if prev >= maxBytes {
+			if truncated.CompareAndSwap(false, true) {
+				_ = history.AppendLogToFile("\n[日志已截断：输出超过 10MB 上限]\n", "")
+			}
+			return
+		}
+		chunk := masked
+		if remain := maxBytes - prev; int64(len(chunk)) > remain {
+			chunk = chunk[:remain]
+			totalLogged.Add(int64(len(chunk)))
+			if isErr {
+				_ = history.AppendLogToFile("", chunk)
+			} else {
+				_ = history.AppendLogToFile(chunk, "")
+			}
+			if truncated.CompareAndSwap(false, true) {
+				_ = history.AppendLogToFile("\n[日志已截断：输出超过 10MB 上限]\n", "")
+			}
+			return
+		}
+		totalLogged.Add(int64(len(chunk)))
+		if isErr {
+			if logErr := history.AppendLogToFile("", chunk); logErr != nil {
+				logger.Info("追加错误日志失败: %v", logErr)
+			}
+		} else {
+			if logErr := history.AppendLogToFile(chunk, ""); logErr != nil {
+				logger.Info("追加输出日志失败: %v", logErr)
+			}
+		}
+	}
+
 	// 实时读取输出
-	var outputBuffer, errorBuffer bytes.Buffer
 	done := make(chan bool, 2)
 
 	// 启动goroutine读取stdout
 	go func() {
 		defer func() { done <- true }()
-		buffer := make([]byte, 1024)
+		buffer := make([]byte, 4096)
 		for {
 			n, readErr := stdout.Read(buffer)
 			if n > 0 {
-				content := string(buffer[:n])
-				outputBuffer.WriteString(content)
-				// 实时追加到日志文件
-				if logErr := history.AppendLogToFile(content, ""); logErr != nil {
-					logger.Info("追加输出日志失败: %v", logErr)
-				}
+				appendChunk(false, string(buffer[:n]))
 			}
 			if readErr != nil {
 				break
@@ -121,16 +335,11 @@ func (s *JobService) executeShellJob(parent context.Context, job *models.Job, pa
 	// 启动goroutine读取stderr
 	go func() {
 		defer func() { done <- true }()
-		buffer := make([]byte, 1024)
+		buffer := make([]byte, 4096)
 		for {
 			n, readErr := stderr.Read(buffer)
 			if n > 0 {
-				content := string(buffer[:n])
-				errorBuffer.WriteString(content)
-				// 实时追加到日志文件
-				if logErr := history.AppendLogToFile("", content); logErr != nil {
-					logger.Info("追加错误日志失败: %v", logErr)
-				}
+				appendChunk(true, string(buffer[:n]))
 			}
 			if readErr != nil {
 				break
@@ -138,22 +347,37 @@ func (s *JobService) executeShellJob(parent context.Context, job *models.Job, pa
 		}
 	}()
 
+	// 按 Go os/exec.StdoutPipe/StderrPipe 约定：必须先读完管道再调用 cmd.Wait()，
+	// 避免管道提前关闭导致尾部输出被截断。
+	<-done
+	<-done
+
 	// 等待命令完成（与读取错误隔离）
 	waitErr := cmd.Wait()
-
-	// 等待所有goroutine完成
-	<-done
-	<-done
+	close(cmdDone)
 
 	if waitErr != nil {
 		history.Status = 0
-		// 如果有额外的错误信息，追加到日志
-		if logErr := history.AppendLogToFile("", fmt.Sprintf("\n命令执行失败: %v\n", waitErr)); logErr != nil {
+		var msg string
+		switch {
+		case errors.Is(ctx.Err(), context.DeadlineExceeded):
+			msg = "\n命令执行超时，已终止进程组 (退出码: -1)\n"
+		case errors.Is(ctx.Err(), context.Canceled):
+			msg = "\n任务已被手动停止，已终止进程组\n"
+		default:
+			exitCode := -1
+			var exitErr *exec.ExitError
+			if errors.As(waitErr, &exitErr) {
+				exitCode = exitErr.ExitCode()
+			}
+			msg = fmt.Sprintf("\n命令执行失败 (退出码: %d): %v\n", exitCode, waitErr)
+		}
+		if logErr := history.AppendLogToFile("", msg); logErr != nil {
 			logger.Info("写入日志文件失败: %v", logErr)
 		}
 	} else {
 		history.Status = 1
-		if logErr := history.AppendLogToFile("\n命令执行成功\n", ""); logErr != nil {
+		if logErr := history.AppendLogToFile("\n命令执行成功 (退出码: 0)\n", ""); logErr != nil {
 			logger.Info("写入日志文件失败: %v", logErr)
 		}
 	}

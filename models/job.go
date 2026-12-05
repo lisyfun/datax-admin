@@ -52,9 +52,11 @@ type Job struct {
 
 // JobShellParams Shell任务参数
 type JobShellParams struct {
-	Command     string            `json:"command"`     // 执行命令
-	WorkDir     string            `json:"work_dir"`    // 工作目录
-	Environment map[string]string `json:"environment"` // 环境变量
+	Command     string            `json:"command"`               // 执行命令
+	WorkDir     string            `json:"work_dir"`              // 工作目录
+	Environment map[string]string `json:"environment"`           // 环境变量
+	Interpreter string            `json:"interpreter,omitempty"` // 解释器: ""/bash/sh/python3
+	StrictMode  bool              `json:"strict_mode,omitempty"` // 严格模式 (set -euo pipefail)
 }
 
 // JobHTTPParams HTTP任务参数

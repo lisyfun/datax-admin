@@ -4,6 +4,7 @@ import (
 	"datax-admin/config"
 	"datax-admin/models"
 	"datax-admin/types"
+	"datax-admin/utils"
 	"datax-admin/utils/cache"
 	"datax-admin/utils/logger"
 	"fmt"
@@ -412,7 +413,7 @@ func (s *DashboardService) getRecentLogins() ([]types.RecentLogin, error) {
 		recentLogins[i] = types.RecentLogin{
 			Username:  log.Username,
 			LoginTime: log.LoginTime.Format("2006-01-02 15:04:05"),
-			IP:        log.IP,
+			IP:        utils.NormalizeIP(log.IP),
 		}
 	}
 
