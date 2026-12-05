@@ -30,13 +30,15 @@ export default defineConfig(({ mode }) => ({
     proxy: {
       '/datax/api': {
         target: 'http://127.0.0.1:28080',
-        changeOrigin: true,
+        // 保持浏览器 Host：后端 CORS 中间件用 Origin==Host 判定同源，
+        // 改写 Host 会让所有带 Origin 的请求被判为跨域并返回 403。
+        changeOrigin: false,
         rewrite: (path) => path.replace(/^\/datax/, ''),
       },
       '/datax/ws': {
         target: 'ws://127.0.0.1:28080',
         ws: true,
-        changeOrigin: true,
+        changeOrigin: false,
         rewrite: (path) => path.replace(/^\/datax/, ''),
       },
     },
