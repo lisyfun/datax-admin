@@ -1,5 +1,5 @@
 <template>
-  <div class="space-y-4 pb-6">
+  <div class="flex flex-col gap-3 pb-4 lg:h-full lg:min-h-0 lg:flex-1 lg:overflow-hidden lg:pb-0">
     <!-- 顶部概览头 -->
     <PageHeader :title="`${greeting}，${displayName}`" :description="overviewDescription">
       <template #badge>
@@ -15,7 +15,7 @@
 
       <template #actions>
         <div
-          class="hidden items-center gap-3 rounded-lg border border-border/80 bg-card px-3 py-1.5 text-xs sm:flex"
+          class="hidden items-center gap-3 rounded-xl border border-border/80 bg-card px-3 py-1.5 text-xs shadow-xs sm:flex"
         >
           <div class="flex items-center gap-1.5 text-muted-foreground">
             <span class="size-1.5 rounded-full bg-success" />
@@ -40,9 +40,9 @@
     </PageHeader>
 
     <!-- 核心 KPI 指标条：1024px+ 单行 5 列均衡排布 -->
-    <div class="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
-      <Card class="gap-0 py-0 transition-colors duration-150 hover:border-border">
-        <CardContent class="p-4">
+    <div class="grid shrink-0 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <Card class="gap-0 py-0 transition-all duration-150 hover:border-border hover:shadow-card-hover">
+        <CardContent class="px-3.5 py-2.5 xl:p-3.5">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-medium text-muted-foreground">用户总数</span>
             <div
@@ -51,17 +51,17 @@
               <Users class="size-3.5" />
             </div>
           </div>
-          <div class="mt-2.5 text-2xl leading-none font-semibold tracking-tight tabular-nums">
+          <div class="mt-1.5 text-xl leading-none font-semibold tracking-tight tabular-nums xl:mt-2 xl:text-2xl">
             {{ stats.userCount }}
           </div>
-          <p class="mt-1.5 text-xs text-muted-foreground tabular-nums">
+          <p class="mt-1 text-[11.5px] text-muted-foreground tabular-nums xl:text-xs">
             当前在线 {{ stats.onlineCount }} 人
           </p>
         </CardContent>
       </Card>
 
-      <Card class="gap-0 py-0 transition-colors duration-150 hover:border-border">
-        <CardContent class="p-4">
+      <Card class="gap-0 py-0 transition-all duration-150 hover:border-border hover:shadow-card-hover">
+        <CardContent class="px-3.5 py-2.5 xl:p-3.5">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-medium text-muted-foreground">角色总数</span>
             <div
@@ -70,15 +70,15 @@
               <UserRound class="size-3.5" />
             </div>
           </div>
-          <div class="mt-2.5 text-2xl leading-none font-semibold tracking-tight tabular-nums">
+          <div class="mt-1.5 text-xl leading-none font-semibold tracking-tight tabular-nums xl:mt-2 xl:text-2xl">
             {{ stats.roleCount }}
           </div>
-          <p class="mt-1.5 text-xs text-muted-foreground">系统角色分组</p>
+          <p class="mt-1 text-[11.5px] text-muted-foreground xl:text-xs">系统角色分组</p>
         </CardContent>
       </Card>
 
-      <Card class="gap-0 py-0 transition-colors duration-150 hover:border-border">
-        <CardContent class="p-4">
+      <Card class="gap-0 py-0 transition-all duration-150 hover:border-border hover:shadow-card-hover">
+        <CardContent class="px-3.5 py-2.5 xl:p-3.5">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-medium text-muted-foreground">权限总数</span>
             <div
@@ -87,25 +87,25 @@
               <ShieldCheck class="size-3.5" />
             </div>
           </div>
-          <div class="mt-2.5 text-2xl leading-none font-semibold tracking-tight tabular-nums">
+          <div class="mt-1.5 text-xl leading-none font-semibold tracking-tight tabular-nums xl:mt-2 xl:text-2xl">
             {{ stats.permissionCount }}
           </div>
-          <p class="mt-1.5 text-xs text-muted-foreground">菜单与按钮节点</p>
+          <p class="mt-1 text-[11.5px] text-muted-foreground xl:text-xs">菜单与按钮节点</p>
         </CardContent>
       </Card>
 
-      <Card class="gap-0 py-0 transition-colors duration-150 hover:border-border">
-        <CardContent class="p-4">
+      <Card class="gap-0 py-0 transition-all duration-150 hover:border-border hover:shadow-card-hover">
+        <CardContent class="px-3.5 py-2.5 xl:p-3.5">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-medium text-muted-foreground">成功任务</span>
             <div class="flex size-7 items-center justify-center rounded-lg bg-success/10 text-success">
               <CheckCircle2 class="size-3.5" />
             </div>
           </div>
-          <div class="mt-2.5 text-2xl leading-none font-semibold tracking-tight tabular-nums">
+          <div class="mt-1.5 text-xl leading-none font-semibold tracking-tight tabular-nums xl:mt-2 xl:text-2xl">
             {{ stats.successCount }}
           </div>
-          <p class="mt-1.5 text-xs text-muted-foreground tabular-nums">
+          <p class="mt-1 text-[11.5px] text-muted-foreground tabular-nums xl:text-xs">
             成功率
             <span class="font-medium text-success">{{ successRate }}%</span>
           </p>
@@ -115,12 +115,12 @@
       <Card
         role="button"
         tabindex="0"
-        class="group col-span-2 cursor-pointer gap-0 py-0 transition-colors duration-150 hover:border-destructive/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:col-span-1"
+        class="group col-span-2 cursor-pointer gap-0 py-0 transition-all duration-150 hover:border-destructive/40 hover:shadow-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:col-span-1"
         @click="handleFailedTaskClick"
         @keydown.enter="handleFailedTaskClick"
         @keydown.space.prevent="handleFailedTaskClick"
       >
-        <CardContent class="p-4">
+        <CardContent class="px-3.5 py-2.5 xl:p-3.5">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-medium text-muted-foreground">失败任务</span>
             <div
@@ -130,13 +130,13 @@
             </div>
           </div>
           <div
-            class="mt-2.5 text-2xl leading-none font-semibold tracking-tight tabular-nums"
+            class="mt-1.5 text-xl leading-none font-semibold tracking-tight tabular-nums xl:mt-2 xl:text-2xl"
             :class="stats.failedCount > 0 && 'text-destructive'"
           >
             {{ stats.failedCount }}
           </div>
           <div
-            class="mt-1.5 flex items-center gap-1 text-xs text-muted-foreground transition-colors group-hover:text-destructive"
+            class="mt-1 flex items-center gap-1 text-[11.5px] text-muted-foreground transition-colors group-hover:text-destructive xl:text-xs"
           >
             <span>查看失败记录</span>
             <ArrowUpRight
@@ -147,212 +147,220 @@
       </Card>
     </div>
 
-    <!-- 主分析行（首屏可见）：8 列执行趋势 + 4 列资源负载，等高对齐 -->
-    <div class="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
-      <Card class="flex flex-col gap-0 py-0 lg:col-span-8">
-        <CardHeader
-          class="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-border/70 py-3"
-        >
-          <div class="flex items-center gap-2.5">
-            <div
-              class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
-            >
-              <BarChart3 class="size-3.5" />
-            </div>
-            <div>
-              <CardTitle class="text-sm font-semibold">任务执行趋势</CardTitle>
-              <p class="text-xs text-muted-foreground">周期内成功与失败任务执行频次</p>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-4 text-xs text-muted-foreground">
-            <span class="flex items-center gap-1.5">
-              <span class="size-2 rounded-full bg-success" />
-              成功
-            </span>
-            <span class="flex items-center gap-1.5">
-              <span class="size-2 rounded-full bg-destructive" />
-              失败
-            </span>
-          </div>
-        </CardHeader>
-
-        <CardContent class="relative flex flex-1 flex-col p-4">
-          <div ref="chartRef" class="h-[272px] w-full flex-1" />
-          <div
-            v-if="!refreshing && trendData.length === 0"
-            class="absolute inset-0 flex items-center justify-center bg-card/85"
+    <!-- 自适应主内容区：桌面端按剩余视口高度弹性分配两行，无整页滚动条 -->
+    <div class="grid grid-cols-1 gap-3 lg:min-h-0 lg:flex-1 lg:grid-rows-[minmax(0,1.12fr)_minmax(0,0.88fr)]">
+      <!-- 主分析行：8 列执行趋势 + 4 列资源负载 -->
+      <div class="grid min-h-0 grid-cols-1 items-stretch gap-3 lg:grid-cols-12">
+        <Card class="flex min-h-0 flex-col gap-0 py-0 lg:col-span-8">
+          <CardHeader
+            class="flex shrink-0 flex-row flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-2.5 xl:px-5 xl:py-3"
           >
-            <EmptyState
-              compact
-              title="暂无趋势数据"
-              description="任务开始调度运行后，将在此展示每日执行趋势。"
-            />
-          </div>
-        </CardContent>
-      </Card>
-
-      <!-- 节点资源负载面板 -->
-      <Card class="flex flex-col gap-0 py-0 lg:col-span-4">
-        <CardHeader
-          class="flex flex-row items-center justify-between gap-3 border-b border-border/70 py-3"
-        >
-          <div class="flex items-center gap-2.5">
-            <div
-              class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
-            >
-              <Activity class="size-3.5" />
-            </div>
-            <div>
-              <CardTitle class="text-sm font-semibold">系统资源负载</CardTitle>
-              <p class="text-xs text-muted-foreground">实时计算与存储水位</p>
-            </div>
-          </div>
-          <Badge variant="neutral" class="font-mono text-[11px] tabular-nums">
-            {{ systemInfo.numCPU || 0 }}C
-          </Badge>
-        </CardHeader>
-
-        <CardContent class="flex flex-1 flex-col justify-between p-0">
-          <div class="divide-y divide-border/70">
-            <div
-              v-for="metric in resourceMetrics"
-              :key="metric.label"
-              class="space-y-2 px-5 py-4"
-            >
-              <div class="flex items-baseline justify-between gap-2">
-                <div class="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                  <component :is="metric.icon" class="size-3.5" />
-                  <span>{{ metric.label }}</span>
-                </div>
-                <span class="text-sm font-semibold tracking-tight text-foreground tabular-nums">
-                  {{ metric.displayValue }}
-                </span>
-              </div>
-
-              <div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                <div
-                  class="h-full rounded-full transition-all duration-300"
-                  :class="getUsageBarClass(metric.percent)"
-                  :style="{ width: `${metric.percent}%` }"
-                />
-              </div>
-
-              <p class="text-[11px] text-muted-foreground tabular-nums">{{ metric.detail }}</p>
-            </div>
-          </div>
-
-          <div
-            class="flex items-center justify-between border-t border-border/70 bg-muted/35 px-5 py-2.5 text-xs text-muted-foreground"
-          >
-            <span>活跃 Goroutines</span>
-            <span class="font-mono font-medium text-foreground tabular-nums">
-              {{ systemInfo.numGoroutine || 0 }}
-            </span>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-
-    <!-- 次级运维行：7 列最近登录 + 5 列运行环境，等高对齐 -->
-    <div class="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
-      <Card class="flex flex-col gap-0 py-0 lg:col-span-7">
-        <CardHeader
-          class="flex flex-row items-center justify-between gap-3 border-b border-border/70 py-3"
-        >
-          <div class="flex items-center gap-2.5">
-            <div
-              class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
-            >
-              <History class="size-3.5" />
-            </div>
-            <div>
-              <CardTitle class="text-sm font-semibold">最近登录</CardTitle>
-              <p class="text-xs text-muted-foreground">近期控制台访问记录</p>
-            </div>
-          </div>
-          <Badge variant="neutral" class="tabular-nums">{{ recentLogins.length }} 条</Badge>
-        </CardHeader>
-
-        <CardContent class="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
-          <div v-if="recentLogins.length === 0" class="flex flex-1 items-center justify-center">
-            <EmptyState compact title="暂无登录记录" description="尚无用户登录活动数据。" />
-          </div>
-          <Table v-else container-class="max-h-[280px]">
-            <TableHeader>
-              <TableRow>
-                <TableHead class="pl-5">用户</TableHead>
-                <TableHead>登录时间</TableHead>
-                <TableHead class="pr-5 text-right">IP 地址</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow
-                v-for="(record, index) in recentLogins"
-                :key="`${record.username}-${index}`"
+            <div class="flex items-center gap-2.5">
+              <div
+                class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
               >
-                <TableCell class="pl-5">
-                  <div class="flex items-center gap-2.5">
-                    <span
-                      class="flex size-6.5 shrink-0 items-center justify-center rounded-full border border-border/80 bg-muted text-[11px] font-semibold text-foreground/80 uppercase"
-                    >
-                      {{ record.username.charAt(0) }}
-                    </span>
-                    <span class="font-medium text-foreground">{{ record.username }}</span>
+                <BarChart3 class="size-3.5" />
+              </div>
+              <div>
+                <CardTitle class="text-sm font-semibold">任务执行趋势</CardTitle>
+                <p class="text-[11.5px] text-muted-foreground xl:text-xs">周期内成功与失败任务执行频次</p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-4 text-xs text-muted-foreground">
+              <span class="flex items-center gap-1.5">
+                <span class="size-2 rounded-full bg-success" />
+                成功
+              </span>
+              <span class="flex items-center gap-1.5">
+                <span class="size-2 rounded-full bg-destructive" />
+                失败
+              </span>
+            </div>
+          </CardHeader>
+
+          <CardContent class="relative flex min-h-0 flex-1 flex-col p-3 xl:p-4">
+            <div ref="chartRef" class="h-[240px] w-full flex-1 lg:h-full lg:min-h-0" />
+            <div
+              v-if="!refreshing && trendData.length === 0"
+              class="absolute inset-0 flex items-center justify-center bg-card/85"
+            >
+              <EmptyState
+                compact
+                title="暂无趋势数据"
+                description="任务开始调度运行后，将在此展示每日执行趋势。"
+              />
+            </div>
+          </CardContent>
+        </Card>
+
+        <!-- 节点资源负载面板 -->
+        <Card class="flex min-h-0 flex-col gap-0 py-0 lg:col-span-4">
+          <CardHeader
+            class="flex shrink-0 flex-row items-center justify-between gap-2 border-b border-border/70 px-4 py-2.5 xl:px-5 xl:py-3"
+          >
+            <div class="flex items-center gap-2.5">
+              <div
+                class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
+              >
+                <Activity class="size-3.5" />
+              </div>
+              <div>
+                <CardTitle class="text-sm font-semibold">系统资源负载</CardTitle>
+                <p class="text-[11.5px] text-muted-foreground xl:text-xs">实时计算与存储水位</p>
+              </div>
+            </div>
+            <Badge variant="neutral" class="font-mono text-[11px] tabular-nums">
+              {{ systemInfo.numCPU || 0 }}C
+            </Badge>
+          </CardHeader>
+
+          <CardContent class="flex min-h-0 flex-1 flex-col justify-between overflow-hidden p-0">
+            <div class="flex min-h-0 flex-1 flex-col justify-evenly divide-y divide-border/70 overflow-hidden">
+              <div
+                v-for="metric in resourceMetrics"
+                :key="metric.label"
+                class="space-y-1 px-4 py-1.5 xl:space-y-1.5 xl:px-5 xl:py-2.5"
+              >
+                <div class="flex items-baseline justify-between gap-2">
+                  <div class="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                    <component :is="metric.icon" class="size-3.5" />
+                    <span>{{ metric.label }}</span>
                   </div>
-                </TableCell>
-                <TableCell class="text-xs text-muted-foreground tabular-nums">
-                  {{ formatDateTime(record.loginTime) }}
-                </TableCell>
-                <TableCell
-                  class="pr-5 text-right font-mono text-xs text-muted-foreground tabular-nums"
-                >
-                  <span :title="formatDisplayIP(record.ip)">{{ formatDisplayIP(record.ip) }}</span>
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+                  <span class="text-sm font-semibold tracking-tight text-foreground tabular-nums">
+                    {{ metric.displayValue }}
+                  </span>
+                </div>
 
-      <Card class="flex flex-col gap-0 py-0 lg:col-span-5">
-        <CardHeader
-          class="flex flex-row items-center justify-between gap-3 border-b border-border/70 py-3"
-        >
-          <div class="flex items-center gap-2.5">
-            <div
-              class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
-            >
-              <Monitor class="size-3.5" />
-            </div>
-            <div>
-              <CardTitle class="text-sm font-semibold">运行环境</CardTitle>
-              <p class="text-xs text-muted-foreground">服务版本与基础运行时参数</p>
-            </div>
-          </div>
-          <span v-if="systemInfo.version" class="code-inline">{{ systemInfo.version }}</span>
-        </CardHeader>
+                <div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    class="h-full rounded-full transition-all duration-300"
+                    :class="getUsageBarClass(metric.percent)"
+                    :style="{ width: `${metric.percent}%` }"
+                  />
+                </div>
 
-        <CardContent class="flex-1 p-0">
-          <dl class="grid grid-cols-2 divide-y divide-border/70">
+                <p class="text-[11px] text-muted-foreground tabular-nums">{{ metric.detail }}</p>
+              </div>
+            </div>
+
             <div
-              v-for="(item, idx) in envSpecs"
-              :key="item.label"
-              class="min-w-0 space-y-1 px-5 py-3.5"
-              :class="idx % 2 === 1 && 'border-l border-border/70'"
+              class="flex shrink-0 items-center justify-between border-t border-border/70 bg-table-header/60 px-4 py-2 text-xs text-muted-foreground xl:px-5"
             >
-              <dt class="text-xs text-muted-foreground">{{ item.label }}</dt>
-              <dd
-                class="truncate text-[13px] font-medium text-foreground tabular-nums"
-                :class="item.mono && 'font-mono text-xs'"
-                :title="item.value"
+              <span>活跃 Goroutines</span>
+              <span class="font-mono font-medium text-foreground tabular-nums">
+                {{ systemInfo.numGoroutine || 0 }}
+              </span>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <!-- 次级运维行：7 列最近登录 + 5 列运行环境 -->
+      <div class="grid min-h-0 grid-cols-1 items-stretch gap-3 lg:grid-cols-12">
+        <Card class="flex min-h-0 flex-col gap-0 py-0 lg:col-span-7">
+          <CardHeader
+            class="flex shrink-0 flex-row items-center justify-between gap-2 border-b border-border/70 px-4 py-2.5 xl:px-5 xl:py-3"
+          >
+            <div class="flex items-center gap-2.5">
+              <div
+                class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
               >
-                {{ item.value || '-' }}
-              </dd>
+                <History class="size-3.5" />
+              </div>
+              <div>
+                <CardTitle class="text-sm font-semibold">最近登录</CardTitle>
+                <p class="text-[11.5px] text-muted-foreground xl:text-xs">近期控制台访问记录</p>
+              </div>
             </div>
-          </dl>
-        </CardContent>
-      </Card>
+            <Badge variant="neutral" class="tabular-nums">
+              {{ displayedLogins.length > 0 ? `最近 ${displayedLogins.length} 条` : '0 条' }}
+            </Badge>
+          </CardHeader>
+
+          <CardContent
+            ref="loginCardBodyRef"
+            class="flex min-h-0 flex-1 flex-col overflow-hidden p-0"
+          >
+            <div v-if="recentLogins.length === 0" class="flex flex-1 items-center justify-center">
+              <EmptyState compact title="暂无登录记录" description="尚无用户登录活动数据。" />
+            </div>
+            <Table v-else container-class="overflow-hidden">
+              <TableHeader>
+                <TableRow>
+                  <TableHead class="h-9 pl-5">用户</TableHead>
+                  <TableHead class="h-9">登录时间</TableHead>
+                  <TableHead class="h-9 pr-5 text-right">IP 地址</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <TableRow
+                  v-for="(record, index) in displayedLogins"
+                  :key="`${record.username}-${index}`"
+                >
+                  <TableCell class="py-2 pl-5">
+                    <div class="flex items-center gap-2.5">
+                      <span
+                        class="flex size-6.5 shrink-0 items-center justify-center rounded-full border border-border/80 bg-muted text-[11px] font-semibold text-foreground/80 uppercase"
+                      >
+                        {{ record.username.charAt(0) }}
+                      </span>
+                      <span class="font-medium text-foreground">{{ record.username }}</span>
+                    </div>
+                  </TableCell>
+                  <TableCell class="py-2 text-xs text-muted-foreground tabular-nums">
+                    {{ formatDateTime(record.loginTime) }}
+                  </TableCell>
+                  <TableCell
+                    class="py-2 pr-5 text-right font-mono text-xs text-muted-foreground tabular-nums"
+                  >
+                    <span :title="formatDisplayIP(record.ip)">{{ formatDisplayIP(record.ip) }}</span>
+                  </TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+
+        <Card class="flex min-h-0 flex-col gap-0 py-0 lg:col-span-5">
+          <CardHeader
+            class="flex shrink-0 flex-row items-center justify-between gap-2 border-b border-border/70 px-4 py-2.5 xl:px-5 xl:py-3"
+          >
+            <div class="flex items-center gap-2.5">
+              <div
+                class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
+              >
+                <Monitor class="size-3.5" />
+              </div>
+              <div>
+                <CardTitle class="text-sm font-semibold">运行环境</CardTitle>
+                <p class="text-[11.5px] text-muted-foreground xl:text-xs">服务版本与基础运行时参数</p>
+              </div>
+            </div>
+            <span v-if="systemInfo.version" class="code-inline">{{ systemInfo.version }}</span>
+          </CardHeader>
+
+          <CardContent class="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
+            <dl class="grid h-full grid-cols-2 grid-rows-4 divide-y divide-border/70">
+              <div
+                v-for="(item, idx) in envSpecs"
+                :key="item.label"
+                class="flex min-w-0 flex-col justify-center gap-0.5 px-4 py-1 xl:px-5 xl:py-2"
+                :class="idx % 2 === 1 && 'border-l border-border/70'"
+              >
+                <dt class="text-[11px] leading-tight text-muted-foreground xl:text-xs">{{ item.label }}</dt>
+                <dd
+                  class="truncate text-xs leading-tight font-medium text-foreground tabular-nums xl:text-[13px]"
+                  :class="item.mono && 'font-mono text-[11.5px] xl:text-xs'"
+                  :title="item.value"
+                >
+                  {{ item.value || '-' }}
+                </dd>
+              </div>
+            </dl>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   </div>
 </template>
@@ -481,6 +489,28 @@ const overviewDescription = computed(
 );
 
 const recentLogins = ref<RecentLogin[]>([]);
+const visibleLoginCount = ref(4);
+const displayedLogins = computed(() => recentLogins.value.slice(0, visibleLoginCount.value));
+const loginCardBodyRef = ref<{ $el?: HTMLElement } | HTMLElement | null>(null);
+const LOGIN_TABLE_HEADER_HEIGHT = 36;
+const LOGIN_TABLE_ROW_HEIGHT = 43;
+const MAX_VISIBLE_LOGINS = 6;
+let loginResizeObserver: ResizeObserver | null = null;
+
+const resolveLoginBodyEl = (): HTMLElement | null => {
+  const target = loginCardBodyRef.value;
+  if (!target) return null;
+  if (target instanceof HTMLElement) return target;
+  return target.$el instanceof HTMLElement ? target.$el : null;
+};
+
+const updateVisibleLoginCount = (height: number) => {
+  if (height <= 0) return;
+  const available = Math.max(0, height - LOGIN_TABLE_HEADER_HEIGHT);
+  const count = Math.floor(available / LOGIN_TABLE_ROW_HEIGHT);
+  visibleLoginCount.value = Math.min(MAX_VISIBLE_LOGINS, Math.max(1, count));
+};
+
 const trendData = ref<JobExecutionTrend[]>([]);
 const systemInfo = ref<SystemInfo>({
   systemName: '',
@@ -747,6 +777,7 @@ const ensureChart = () => {
     });
   }
   chart.setOption(buildChartOption(), true);
+  chart.resize();
 };
 
 const handleResize = () => {
@@ -802,6 +833,19 @@ onMounted(() => {
       });
       resizeObserver.observe(chartRef.value);
     }
+    const loginBodyEl = resolveLoginBodyEl();
+    if (loginBodyEl) {
+      updateVisibleLoginCount(loginBodyEl.clientHeight);
+      if (typeof ResizeObserver !== 'undefined') {
+        loginResizeObserver = new ResizeObserver((entries) => {
+          const entry = entries[0];
+          if (entry) {
+            updateVisibleLoginCount(entry.contentRect.height);
+          }
+        });
+        loginResizeObserver.observe(loginBodyEl);
+      }
+    }
     fetchDashboardData();
   });
 
@@ -817,6 +861,8 @@ onMounted(() => {
 onUnmounted(() => {
   resizeObserver?.disconnect();
   resizeObserver = null;
+  loginResizeObserver?.disconnect();
+  loginResizeObserver = null;
   window.removeEventListener('resize', handleResize);
   window.removeEventListener('page-refresh', handlePageRefresh);
   themeObserver.disconnect();

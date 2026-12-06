@@ -21,7 +21,7 @@ withDefaults(
     :class="compact ? 'gap-2 py-8 px-4' : 'gap-2.5 py-14 px-6'"
   >
     <div
-      class="flex items-center justify-center rounded-xl border border-border/70 bg-muted/50 text-muted-foreground"
+      class="flex items-center justify-center rounded-2xl border border-border/80 bg-card text-muted-foreground shadow-xs"
       :class="compact ? 'size-9' : 'size-11'"
     >
       <slot name="icon">

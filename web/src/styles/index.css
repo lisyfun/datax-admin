@@ -4,63 +4,176 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Design tokens — authentic shadcn/ui × Linear Zinc-ink monochrome enterprise console */
+/* Design tokens — light: Linear / Vercel Geist inspired cool-neutral layers + restrained indigo brand */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0.005 285);
-  --surface-canvas: oklch(0.983 0.002 265);
-  --surface-subtle: oklch(0.966 0.003 265);
+  /* Layering: shell-bg (0.946) < sidebar (0.972) < surface-canvas (0.979) < background (0.992) < card/popover (1.0) */
+  --background: oklch(0.992 0.0015 270);
+  --foreground: oklch(0.21 0.012 270);
+  --surface-canvas: oklch(0.979 0.003 270);
+  --surface-subtle: oklch(0.964 0.004 270);
 
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0.005 285);
+  --card-foreground: oklch(0.21 0.012 270);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0.005 285);
+  --popover-foreground: oklch(0.21 0.012 270);
 
-  /* Crisp achromatic Zinc/Charcoal Ink primary (authentic shadcn/ui) */
-  --primary: oklch(0.205 0.006 285);
-  --primary-foreground: oklch(0.985 0 0);
+  /* Restrained indigo brand primary (Linear-esque), AA on white */
+  --primary: oklch(0.52 0.17 272);
+  --primary-foreground: oklch(0.99 0.004 272);
 
-  --secondary: oklch(0.955 0.004 265);
-  --secondary-foreground: oklch(0.205 0.006 285);
+  --secondary: oklch(0.958 0.005 270);
+  --secondary-foreground: oklch(0.26 0.014 270);
 
-  --muted: oklch(0.952 0.004 265);
-  --muted-foreground: oklch(0.475 0.01 265);
+  --muted: oklch(0.962 0.004 270);
+  --muted-foreground: oklch(0.52 0.014 270);
 
-  --accent: oklch(0.952 0.004 265);
-  --accent-foreground: oklch(0.18 0.006 285);
+  --accent: oklch(0.955 0.012 272);
+  --accent-foreground: oklch(0.24 0.03 272);
 
   /* Restrained semantic status palette (used strictly for real status signals) */
-  --success: oklch(0.54 0.145 156);
-  --success-foreground: oklch(0.99 0.004 156);
-  --warning: oklch(0.64 0.155 72);
-  --warning-foreground: oklch(0.22 0.04 72);
-  --info: oklch(0.53 0.135 245);
-  --info-foreground: oklch(0.99 0.004 245);
-  --destructive: oklch(0.55 0.21 25);
+  --success: oklch(0.56 0.14 158);
+  --success-foreground: oklch(0.99 0.004 158);
+  --warning: oklch(0.7 0.15 70);
+  --warning-foreground: oklch(0.25 0.05 70);
+  --info: oklch(0.56 0.14 240);
+  --info-foreground: oklch(0.99 0.004 240);
+  --destructive: oklch(0.57 0.2 25);
   --destructive-foreground: oklch(0.99 0.004 25);
 
-  --border: oklch(0.898 0.005 265);
-  --input: oklch(0.868 0.006 265);
-  --ring: oklch(0.55 0.01 265);
+  /* Hairline, low-contrast borders */
+  --border: oklch(0.915 0.005 270);
+  --input: oklch(0.885 0.007 270);
+  --ring: oklch(0.52 0.17 272 / 55%);
 
   /* Calibrated data visualization palette */
-  --chart-1: oklch(0.25 0.008 265);
-  --chart-2: oklch(0.56 0.145 156);
-  --chart-3: oklch(0.67 0.155 72);
-  --chart-4: oklch(0.55 0.13 245);
-  --chart-5: oklch(0.57 0.205 25);
+  --chart-1: oklch(0.55 0.17 272);
+  --chart-2: oklch(0.6 0.13 165);
+  --chart-3: oklch(0.72 0.14 70);
+  --chart-4: oklch(0.6 0.13 235);
+  --chart-5: oklch(0.6 0.19 15);
 
   --radius: 0.625rem;
 
-  /* Distinctly tinted soft zinc sidebar rail for clear tonal separation */
-  --sidebar: oklch(0.958 0.004 265);
-  --sidebar-foreground: oklch(0.22 0.006 285);
-  --sidebar-primary: oklch(0.205 0.006 285);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.925 0.005 265);
-  --sidebar-accent-foreground: oklch(0.145 0.005 285);
-  --sidebar-border: oklch(0.895 0.005 265);
-  --sidebar-ring: oklch(0.55 0.01 265);
+  /* Soft layered shadows (Geist-like: hairline + diffuse) */
+  --elevation-xs: 0 1px 2px 0 oklch(0.3 0.02 270 / 5%);
+  --elevation-sm: 0 1px 2px 0 oklch(0.3 0.02 270 / 6%), 0 1px 3px 0 oklch(0.3 0.02 270 / 4%);
+  --elevation-md: 0 4px 12px -2px oklch(0.3 0.02 270 / 8%), 0 2px 4px -2px oklch(0.3 0.02 270 / 5%);
+  --elevation-lg: 0 12px 32px -8px oklch(0.3 0.02 270 / 14%), 0 4px 8px -4px oklch(0.3 0.02 270 / 6%);
+
+  /* Sidebar rail: cool off-white, one step below the canvas; active item floats as a white chip */
+  --sidebar: oklch(0.972 0.004 270);
+  --sidebar-foreground: oklch(0.36 0.014 270);
+  --sidebar-muted-foreground: oklch(0.56 0.012 270);
+  --sidebar-primary: oklch(0.52 0.17 272);
+  --sidebar-primary-foreground: oklch(0.99 0.004 272);
+  --sidebar-accent: oklch(0.935 0.006 270);
+  --sidebar-accent-foreground: oklch(0.21 0.012 270);
+  --sidebar-active: oklch(1 0 0);
+  --sidebar-active-foreground: oklch(0.2 0.02 272);
+  --sidebar-indicator: oklch(0.55 0.18 272);
+  --sidebar-border: oklch(0.915 0.005 270);
+  --sidebar-ring: oklch(0.52 0.17 272 / 55%);
+  --sidebar-item-shadow: 0 1px 2px 0 oklch(0.3 0.02 270 / 8%), 0 0 0 1px oklch(0.3 0.02 270 / 5%);
+
+  /* Floating island sidebar surface, active brand gradient pill & ambient glow */
+  --sidebar-island-bg:
+    radial-gradient(125% 52% at 0% 0%, oklch(0.6 0.16 272 / 9%) 0%, transparent 64%),
+    linear-gradient(180deg, oklch(0.996 0.0025 272) 0%, oklch(0.972 0.004 270) 100%);
+  --sidebar-island-border: oklch(0.895 0.008 272 / 88%);
+  --sidebar-island-shadow:
+    0 14px 36px -14px oklch(0.28 0.03 272 / 14%),
+    0 2px 8px -2px oklch(0.28 0.02 272 / 6%),
+    inset 0 1px 0 0 oklch(1 0 0 / 88%);
+
+  --sidebar-active-bg: linear-gradient(
+    135deg,
+    oklch(0.962 0.026 272) 0%,
+    oklch(0.994 0.008 272) 56%,
+    oklch(0.976 0.018 256) 100%
+  );
+  --sidebar-active-border: oklch(0.66 0.11 272 / 34%);
+  --sidebar-active-shadow:
+    0 2px 8px -2px oklch(0.52 0.17 272 / 16%),
+    0 1px 2px 0 oklch(0.3 0.02 272 / 6%),
+    inset 0 1px 0 0 oklch(1 0 0 / 92%);
+  --sidebar-indicator-shadow: 0 0 8px 0 oklch(0.55 0.18 272 / 55%);
+
+  /* Quick search input & kbd shortcut badge */
+  --sidebar-search-bg: oklch(0.954 0.005 270 / 78%);
+  --sidebar-search-hover-bg: oklch(0.974 0.005 270 / 92%);
+  --sidebar-search-focus-bg: oklch(1 0 0 / 96%);
+  --sidebar-search-border: oklch(0.89 0.007 270 / 90%);
+  --sidebar-search-shadow:
+    inset 0 1px 2px 0 oklch(0.3 0.02 270 / 6%),
+    0 1px 0 0 oklch(1 0 0 / 82%);
+  --sidebar-kbd-bg: oklch(0.996 0.002 270);
+  --sidebar-kbd-foreground: oklch(0.48 0.014 270);
+  --sidebar-kbd-border: oklch(0.875 0.007 270);
+
+  /* Soft module icon badges (6 harmonious low-saturation palettes) */
+  --sidebar-badge-indigo-bg: oklch(0.948 0.028 272);
+  --sidebar-badge-indigo-fg: oklch(0.47 0.155 272);
+  --sidebar-badge-indigo-border: oklch(0.84 0.055 272 / 55%);
+
+  --sidebar-badge-blue-bg: oklch(0.95 0.024 242);
+  --sidebar-badge-blue-fg: oklch(0.48 0.14 242);
+  --sidebar-badge-blue-border: oklch(0.84 0.05 242 / 55%);
+
+  --sidebar-badge-emerald-bg: oklch(0.952 0.026 160);
+  --sidebar-badge-emerald-fg: oklch(0.45 0.125 160);
+  --sidebar-badge-emerald-border: oklch(0.84 0.05 160 / 55%);
+
+  --sidebar-badge-amber-bg: oklch(0.958 0.032 75);
+  --sidebar-badge-amber-fg: oklch(0.5 0.13 68);
+  --sidebar-badge-amber-border: oklch(0.85 0.065 75 / 55%);
+
+  --sidebar-badge-violet-bg: oklch(0.95 0.028 302);
+  --sidebar-badge-violet-fg: oklch(0.48 0.15 302);
+  --sidebar-badge-violet-border: oklch(0.84 0.055 302 / 55%);
+
+  --sidebar-badge-rose-bg: oklch(0.952 0.026 14);
+  --sidebar-badge-rose-fg: oklch(0.5 0.15 16);
+  --sidebar-badge-rose-border: oklch(0.85 0.055 14 / 55%);
+
+  --sidebar-badge-shadow: inset 0 1px 0 0 oklch(1 0 0 / 72%);
+
+  /* App shell outer backdrop & main workspace floating island */
+  --shell-bg:
+    radial-gradient(60% 45% at 12% 0%, oklch(0.68 0.12 272 / 7%) 0%, transparent 60%),
+    radial-gradient(50% 40% at 88% 0%, oklch(0.68 0.1 245 / 5%) 0%, transparent 58%),
+    linear-gradient(180deg, oklch(0.948 0.006 270) 0%, oklch(0.938 0.007 270) 100%);
+  --workspace-island-bg:
+    radial-gradient(85% 30% at 50% 0%, oklch(0.62 0.14 272 / 4.5%) 0%, transparent 68%),
+    linear-gradient(180deg, oklch(0.988 0.002 270) 0%, var(--surface-canvas) 100%);
+  --workspace-island-border: var(--sidebar-island-border);
+  --workspace-island-shadow:
+    0 14px 36px -14px oklch(0.28 0.03 272 / 12%),
+    0 2px 8px -2px oklch(0.28 0.02 272 / 5%),
+    inset 0 1px 0 0 oklch(1 0 0 / 90%);
+
+  /* Frosted header & toolbar capsule */
+  --workspace-header-bg: oklch(0.994 0.002 270 / 82%);
+  --workspace-header-border: oklch(0.905 0.006 270 / 82%);
+  --workspace-header-shadow:
+    inset 0 1px 0 0 oklch(1 0 0 / 90%),
+    0 1px 2px 0 oklch(0.28 0.02 272 / 4%);
+  --workspace-toolbar-bg: oklch(0.958 0.005 270 / 78%);
+  --workspace-toolbar-border: oklch(0.892 0.007 270 / 85%);
+  --workspace-toolbar-shadow:
+    inset 0 1px 1px 0 oklch(0.3 0.02 270 / 5%),
+    0 1px 0 0 oklch(1 0 0 / 85%);
+
+  /* Workspace card & table elevation / tint */
+  --card-shadow:
+    0 1px 2px 0 oklch(0.28 0.02 272 / 5%),
+    0 4px 12px -4px oklch(0.28 0.02 272 / 6%),
+    inset 0 1px 0 0 oklch(1 0 0 / 85%);
+  --card-hover-shadow:
+    0 4px 16px -4px oklch(0.28 0.03 272 / 10%),
+    0 2px 4px -2px oklch(0.28 0.02 272 / 5%),
+    inset 0 1px 0 0 oklch(1 0 0 / 90%);
+  --table-header-bg: oklch(0.968 0.004 270 / 82%);
+  --table-row-hover-bg: oklch(0.958 0.01 272 / 55%);
 }
 
 .dark {
@@ -116,6 +229,113 @@
   --sidebar-accent-foreground: oklch(0.96 0.004 265);
   --sidebar-border: oklch(1 0 0 / 8%);
   --sidebar-ring: oklch(0.66 0.01 265);
+  --sidebar-muted-foreground: oklch(0.62 0.01 265);
+  --sidebar-active: oklch(0.225 0.008 265);
+  --sidebar-active-foreground: oklch(0.97 0.004 265);
+  --sidebar-indicator: oklch(0.72 0.13 272);
+  --sidebar-item-shadow: inset 0 0 0 1px oklch(1 0 0 / 6%);
+
+  /* Floating island sidebar surface, active brand gradient pill & ambient glow (dark) */
+  --sidebar-island-bg:
+    radial-gradient(120% 48% at 0% 0%, oklch(0.62 0.17 272 / 15%) 0%, transparent 62%),
+    linear-gradient(180deg, oklch(0.158 0.01 270) 0%, oklch(0.124 0.007 265) 100%);
+  --sidebar-island-border: oklch(1 0 0 / 10%);
+  --sidebar-island-shadow:
+    0 20px 44px -16px oklch(0 0 0 / 68%),
+    0 4px 12px -4px oklch(0 0 0 / 45%),
+    inset 0 1px 0 0 oklch(1 0 0 / 9%);
+
+  --sidebar-active-bg: linear-gradient(
+    135deg,
+    oklch(0.33 0.08 272 / 50%) 0%,
+    oklch(0.24 0.032 270 / 70%) 62%,
+    oklch(0.22 0.018 265 / 56%) 100%
+  );
+  --sidebar-active-border: oklch(0.72 0.13 272 / 30%);
+  --sidebar-active-shadow:
+    0 4px 12px -4px oklch(0 0 0 / 48%),
+    inset 0 1px 0 0 oklch(1 0 0 / 11%);
+  --sidebar-indicator-shadow: 0 0 10px 0 oklch(0.72 0.16 272 / 68%);
+
+  /* Quick search input & kbd shortcut badge (dark) */
+  --sidebar-search-bg: oklch(0.185 0.008 268 / 68%);
+  --sidebar-search-hover-bg: oklch(0.21 0.009 268 / 82%);
+  --sidebar-search-focus-bg: oklch(0.225 0.012 270 / 94%);
+  --sidebar-search-border: oklch(1 0 0 / 9%);
+  --sidebar-search-shadow:
+    inset 0 1px 2px 0 oklch(0 0 0 / 38%),
+    0 1px 0 0 oklch(1 0 0 / 5%);
+  --sidebar-kbd-bg: oklch(0.24 0.009 268 / 90%);
+  --sidebar-kbd-foreground: oklch(0.74 0.01 268);
+  --sidebar-kbd-border: oklch(1 0 0 / 12%);
+
+  /* Soft luminous module icon badges (dark) */
+  --sidebar-badge-indigo-bg: oklch(0.56 0.15 272 / 18%);
+  --sidebar-badge-indigo-fg: oklch(0.78 0.125 272);
+  --sidebar-badge-indigo-border: oklch(0.68 0.14 272 / 26%);
+
+  --sidebar-badge-blue-bg: oklch(0.56 0.14 242 / 18%);
+  --sidebar-badge-blue-fg: oklch(0.78 0.115 242);
+  --sidebar-badge-blue-border: oklch(0.68 0.13 242 / 26%);
+
+  --sidebar-badge-emerald-bg: oklch(0.56 0.13 160 / 18%);
+  --sidebar-badge-emerald-fg: oklch(0.78 0.115 160);
+  --sidebar-badge-emerald-border: oklch(0.68 0.12 160 / 26%);
+
+  --sidebar-badge-amber-bg: oklch(0.64 0.14 75 / 18%);
+  --sidebar-badge-amber-fg: oklch(0.82 0.12 75);
+  --sidebar-badge-amber-border: oklch(0.74 0.13 75 / 26%);
+
+  --sidebar-badge-violet-bg: oklch(0.56 0.15 302 / 18%);
+  --sidebar-badge-violet-fg: oklch(0.79 0.125 302);
+  --sidebar-badge-violet-border: oklch(0.68 0.14 302 / 26%);
+
+  --sidebar-badge-rose-bg: oklch(0.58 0.15 16 / 18%);
+  --sidebar-badge-rose-fg: oklch(0.8 0.12 16);
+  --sidebar-badge-rose-border: oklch(0.7 0.14 16 / 26%);
+
+  --sidebar-badge-shadow: inset 0 1px 0 0 oklch(1 0 0 / 8%);
+
+  /* App shell outer backdrop & main workspace floating island (dark) */
+  --shell-bg:
+    radial-gradient(55% 42% at 10% 0%, oklch(0.56 0.16 272 / 10%) 0%, transparent 58%),
+    radial-gradient(45% 36% at 90% 0%, oklch(0.54 0.13 245 / 7%) 0%, transparent 55%),
+    linear-gradient(180deg, oklch(0.098 0.007 268) 0%, oklch(0.086 0.006 265) 100%);
+  --workspace-island-bg:
+    radial-gradient(80% 28% at 50% 0%, oklch(0.62 0.16 272 / 6%) 0%, transparent 65%),
+    linear-gradient(180deg, oklch(0.156 0.007 266) 0%, var(--surface-canvas) 100%);
+  --workspace-island-border: var(--sidebar-island-border);
+  --workspace-island-shadow:
+    0 20px 44px -16px oklch(0 0 0 / 64%),
+    0 4px 12px -4px oklch(0 0 0 / 42%),
+    inset 0 1px 0 0 oklch(1 0 0 / 8%);
+
+  /* Frosted header & toolbar capsule (dark) */
+  --workspace-header-bg: oklch(0.158 0.008 266 / 78%);
+  --workspace-header-border: oklch(1 0 0 / 8%);
+  --workspace-header-shadow:
+    inset 0 1px 0 0 oklch(1 0 0 / 7%),
+    0 1px 3px 0 oklch(0 0 0 / 28%);
+  --workspace-toolbar-bg: oklch(0.195 0.008 268 / 72%);
+  --workspace-toolbar-border: oklch(1 0 0 / 10%);
+  --workspace-toolbar-shadow:
+    inset 0 1px 2px 0 oklch(0 0 0 / 32%),
+    0 1px 0 0 oklch(1 0 0 / 5%);
+
+  /* Workspace card & table elevation / tint (dark) */
+  --card-shadow:
+    0 2px 8px -2px oklch(0 0 0 / 35%),
+    inset 0 1px 0 0 oklch(1 0 0 / 6%);
+  --card-hover-shadow:
+    0 8px 24px -6px oklch(0 0 0 / 48%),
+    inset 0 1px 0 0 oklch(1 0 0 / 9%);
+  --table-header-bg: oklch(0.192 0.008 266 / 72%);
+  --table-row-hover-bg: oklch(0.24 0.018 272 / 42%);
+
+  --elevation-xs: 0 1px 2px 0 oklch(0 0 0 / 30%);
+  --elevation-sm: 0 1px 2px 0 oklch(0 0 0 / 35%), 0 1px 3px 0 oklch(0 0 0 / 25%);
+  --elevation-md: 0 4px 12px -2px oklch(0 0 0 / 45%), 0 2px 4px -2px oklch(0 0 0 / 30%);
+  --elevation-lg: 0 12px 32px -8px oklch(0 0 0 / 55%), 0 4px 8px -4px oklch(0 0 0 / 35%);
 }
 
 @theme inline {
@@ -166,6 +386,38 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-muted-foreground: var(--sidebar-muted-foreground);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-active-foreground: var(--sidebar-active-foreground);
+  --color-sidebar-indicator: var(--sidebar-indicator);
+  --color-sidebar-island-border: var(--sidebar-island-border);
+  --color-sidebar-active-border: var(--sidebar-active-border);
+  --color-sidebar-search-bg: var(--sidebar-search-bg);
+  --color-sidebar-search-hover-bg: var(--sidebar-search-hover-bg);
+  --color-sidebar-search-focus-bg: var(--sidebar-search-focus-bg);
+  --color-sidebar-search-border: var(--sidebar-search-border);
+  --color-sidebar-kbd-bg: var(--sidebar-kbd-bg);
+  --color-sidebar-kbd-foreground: var(--sidebar-kbd-foreground);
+  --color-sidebar-kbd-border: var(--sidebar-kbd-border);
+  --color-workspace-island-border: var(--workspace-island-border);
+  --color-workspace-header-border: var(--workspace-header-border);
+  --color-workspace-toolbar-bg: var(--workspace-toolbar-bg);
+  --color-workspace-toolbar-border: var(--workspace-toolbar-border);
+  --color-table-header: var(--table-header-bg);
+  --color-table-row-hover: var(--table-row-hover-bg);
+
+  --shadow-xs: var(--elevation-xs);
+  --shadow-sm: var(--elevation-sm);
+  --shadow-md: var(--elevation-md);
+  --shadow-lg: var(--elevation-lg);
+  --shadow-sidebar-item: var(--sidebar-item-shadow);
+  --shadow-sidebar-island: var(--sidebar-island-shadow);
+  --shadow-sidebar-active: var(--sidebar-active-shadow);
+  --shadow-sidebar-indicator: var(--sidebar-indicator-shadow);
+  --shadow-sidebar-search: var(--sidebar-search-shadow);
+  --shadow-workspace-island: var(--workspace-island-shadow);
+  --shadow-card: var(--card-shadow);
+  --shadow-card-hover: var(--card-hover-shadow);
 
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -247,5 +499,110 @@
 
   .code-block {
     @apply rounded-lg border border-border/80 bg-surface-subtle font-mono text-xs leading-relaxed text-foreground;
+  }
+
+  .sidebar-island-surface {
+    background: var(--sidebar-island-bg);
+    border-color: var(--sidebar-island-border);
+    box-shadow: var(--sidebar-island-shadow);
+  }
+
+  .sidebar-active-pill {
+    background: var(--sidebar-active-bg);
+    border: 1px solid var(--sidebar-active-border);
+    box-shadow: var(--sidebar-active-shadow);
+    color: var(--sidebar-active-foreground);
+  }
+
+  .sidebar-search-box {
+    background-color: var(--sidebar-search-bg);
+    border: 1px solid var(--sidebar-search-border);
+    box-shadow: var(--sidebar-search-shadow);
+  }
+
+  .sidebar-search-box:hover {
+    background-color: var(--sidebar-search-hover-bg);
+  }
+
+  .sidebar-search-box:focus-within {
+    background-color: var(--sidebar-search-focus-bg);
+    border-color: var(--sidebar-ring);
+    box-shadow: 0 0 0 2px color-mix(in oklab, var(--sidebar-indicator) 18%, transparent);
+  }
+
+  .sidebar-kbd {
+    background-color: var(--sidebar-kbd-bg);
+    color: var(--sidebar-kbd-foreground);
+    border: 1px solid var(--sidebar-kbd-border);
+  }
+
+  .sidebar-icon-badge {
+    border-width: 1px;
+    border-style: solid;
+    box-shadow: var(--sidebar-badge-shadow);
+  }
+
+  .sidebar-badge-indigo {
+    background-color: var(--sidebar-badge-indigo-bg);
+    color: var(--sidebar-badge-indigo-fg);
+    border-color: var(--sidebar-badge-indigo-border);
+  }
+
+  .sidebar-badge-blue {
+    background-color: var(--sidebar-badge-blue-bg);
+    color: var(--sidebar-badge-blue-fg);
+    border-color: var(--sidebar-badge-blue-border);
+  }
+
+  .sidebar-badge-emerald {
+    background-color: var(--sidebar-badge-emerald-bg);
+    color: var(--sidebar-badge-emerald-fg);
+    border-color: var(--sidebar-badge-emerald-border);
+  }
+
+  .sidebar-badge-amber {
+    background-color: var(--sidebar-badge-amber-bg);
+    color: var(--sidebar-badge-amber-fg);
+    border-color: var(--sidebar-badge-amber-border);
+  }
+
+  .sidebar-badge-violet {
+    background-color: var(--sidebar-badge-violet-bg);
+    color: var(--sidebar-badge-violet-fg);
+    border-color: var(--sidebar-badge-violet-border);
+  }
+
+  .sidebar-badge-rose {
+    background-color: var(--sidebar-badge-rose-bg);
+    color: var(--sidebar-badge-rose-fg);
+    border-color: var(--sidebar-badge-rose-border);
+  }
+
+  .app-shell-backdrop {
+    background: var(--shell-bg);
+  }
+
+  .workspace-island-surface {
+    background: var(--workspace-island-bg);
+    border-color: var(--workspace-island-border);
+    box-shadow: var(--workspace-island-shadow);
+  }
+
+  .workspace-header-surface {
+    background-color: var(--workspace-header-bg);
+    border-bottom: 1px solid var(--workspace-header-border);
+    box-shadow: var(--workspace-header-shadow);
+    backdrop-filter: blur(12px) saturate(1.15);
+    -webkit-backdrop-filter: blur(12px) saturate(1.15);
+  }
+
+  .workspace-toolbar-pill {
+    background-color: var(--workspace-toolbar-bg);
+    border: 1px solid var(--workspace-toolbar-border);
+    box-shadow: var(--workspace-toolbar-shadow);
+  }
+
+  .workspace-card-surface {
+    box-shadow: var(--card-shadow);
   }
 }

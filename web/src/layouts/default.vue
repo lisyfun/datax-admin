@@ -1,20 +1,20 @@
 <template>
-  <div class="flex h-dvh overflow-hidden bg-sidebar text-foreground">
-    <!-- 桌面侧边栏 (>= lg) -->
+  <div class="app-shell-backdrop flex h-dvh overflow-hidden text-foreground">
+    <!-- 桌面悬浮岛侧边栏 (>= lg) -->
     <aside
-      class="hidden shrink-0 bg-sidebar transition-[width] duration-200 ease-out lg:block"
-      :class="collapsed ? 'w-[60px]' : 'w-60'"
+      class="hidden shrink-0 transition-[width] duration-200 ease-out lg:flex lg:py-2.5 lg:pr-1.5 lg:pl-2.5"
+      :class="collapsed ? 'w-[76px]' : 'w-[264px]'"
     >
-      <Sidebar :collapsed="collapsed" @toggle="toggleSidebar" />
+      <Sidebar :collapsed="collapsed" @toggle="toggleSidebar" @logout="logoutOpen = true" />
     </aside>
 
-    <!-- shadcn SidebarInset 主工作区圆角容器 -->
+    <!-- 右侧主工作区悬浮岛容器 -->
     <div
-      class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface-canvas lg:my-2 lg:mr-2 lg:rounded-xl lg:border lg:border-border/90 lg:shadow-[0_1px_3px_rgba(9,9,11,0.05),0_1px_2px_-1px_rgba(9,9,11,0.03)] dark:lg:border-border/80 dark:lg:shadow-none"
+      class="workspace-island-surface flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden lg:my-2.5 lg:mr-2.5 lg:ml-1 lg:rounded-2xl lg:border"
     >
-      <!-- 顶栏 -->
+      <!-- 磨砂顶栏 -->
       <header
-        class="sticky top-0 z-30 flex h-13 shrink-0 items-center gap-2 border-b border-border/80 bg-background/95 px-3 backdrop-blur-sm md:px-5"
+        class="workspace-header-surface sticky top-0 z-30 flex h-13.5 shrink-0 items-center gap-2 px-3.5 md:px-5"
       >
         <!-- 移动端 / 平板侧边抽屉 (< lg) -->
         <Sheet v-model:open="mobileOpen">
@@ -22,15 +22,18 @@
             <Button
               variant="ghost"
               size="icon"
-              class="text-muted-foreground hover:text-foreground lg:hidden"
+              class="size-8 rounded-lg text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:hidden"
               aria-label="打开菜单"
             >
               <Menu class="size-[18px]" />
             </Button>
           </SheetTrigger>
-          <SheetContent side="left" class="w-60 bg-sidebar p-0 data-[side=left]:w-60">
+          <SheetContent
+            side="left"
+            class="w-[264px] border-r border-sidebar-island-border bg-sidebar p-0 data-[side=left]:w-[264px]"
+          >
             <SheetTitle class="sr-only">导航菜单</SheetTitle>
-            <Sidebar @navigate="mobileOpen = false" />
+            <Sidebar in-drawer @navigate="mobileOpen = false" @logout="logoutOpen = true" />
           </SheetContent>
         </Sheet>
 
@@ -40,12 +43,12 @@
             <Button
               variant="ghost"
               size="icon"
-              class="hidden text-muted-foreground hover:text-foreground lg:inline-flex"
+              class="hidden size-8 rounded-lg text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:inline-flex"
               :aria-label="collapsed ? '展开侧边栏' : '收起侧边栏'"
               @click="toggleSidebar"
             >
-              <PanelLeftOpen v-if="collapsed" class="size-[18px]" />
-              <PanelLeftClose v-else class="size-[18px]" />
+              <PanelLeftOpen v-if="collapsed" class="size-[17px]" />
+              <PanelLeftClose v-else class="size-[17px]" />
             </Button>
           </TooltipTrigger>
           <TooltipContent side="bottom">
@@ -53,18 +56,18 @@
           </TooltipContent>
         </Tooltip>
 
-        <Separator orientation="vertical" class="h-4 bg-border/80" />
+        <Separator orientation="vertical" class="h-4 bg-border/75" />
 
         <!-- 面包屑 -->
         <nav class="flex min-w-0 items-center gap-1.5 pl-1 text-[13px]" aria-label="面包屑">
           <template v-for="(item, index) in breadcrumbs" :key="item + index">
-            <ChevronRight v-if="index > 0" class="size-3.5 shrink-0 text-muted-foreground/45" />
+            <ChevronRight v-if="index > 0" class="size-3.5 shrink-0 text-muted-foreground/40" />
             <span
               class="truncate"
               :class="
                 index === breadcrumbs.length - 1
-                  ? 'font-medium text-foreground'
-                  : 'text-muted-foreground'
+                  ? 'font-semibold tracking-tight text-foreground'
+                  : 'text-muted-foreground/80'
               "
             >
               {{ item }}
@@ -75,66 +78,69 @@
         <div class="flex-1" />
 
         <!-- 右侧操作区 -->
-        <div class="flex items-center gap-0.5">
-          <Tooltip>
-            <TooltipTrigger as-child>
-              <Button
-                variant="ghost"
-                size="icon"
-                class="text-muted-foreground hover:text-foreground"
-                aria-label="刷新当前页面"
-                @click="handleRefresh"
-              >
-                <RefreshCw class="size-[16px]" :class="isRefreshing && 'animate-spin'" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">刷新页面</TooltipContent>
-          </Tooltip>
+        <div class="flex items-center gap-2">
+          <div class="workspace-toolbar-pill flex items-center gap-0.5 rounded-xl p-0.5">
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  class="size-7.5 rounded-lg text-muted-foreground hover:bg-background/80 hover:text-foreground"
+                  aria-label="刷新当前页面"
+                  @click="handleRefresh"
+                >
+                  <RefreshCw class="size-[15px]" :class="isRefreshing && 'animate-spin'" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">刷新页面</TooltipContent>
+            </Tooltip>
 
-          <Tooltip>
-            <TooltipTrigger as-child>
-              <Button
-                variant="ghost"
-                size="icon"
-                class="text-muted-foreground hover:text-foreground"
-                :aria-label="isDark ? '切换到亮色主题' : '切换到暗色主题'"
-                @click="toggleTheme"
-              >
-                <Sun v-if="isDark" class="size-[16px]" />
-                <Moon v-else class="size-[16px]" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">
-              {{ isDark ? '切换到亮色主题' : '切换到暗色主题' }}
-            </TooltipContent>
-          </Tooltip>
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  class="size-7.5 rounded-lg text-muted-foreground hover:bg-background/80 hover:text-foreground"
+                  :aria-label="isDark ? '切换到亮色主题' : '切换到暗色主题'"
+                  @click="toggleTheme"
+                >
+                  <Sun v-if="isDark" class="size-[15px]" />
+                  <Moon v-else class="size-[15px]" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                {{ isDark ? '切换到亮色主题' : '切换到暗色主题' }}
+              </TooltipContent>
+            </Tooltip>
 
-          <Tooltip>
-            <TooltipTrigger as-child>
-              <Button
-                variant="ghost"
-                size="icon"
-                class="hidden text-muted-foreground hover:text-foreground sm:inline-flex"
-                :aria-label="isFullscreen ? '退出全屏' : '全屏'"
-                @click="toggleFullscreen"
-              >
-                <Minimize v-if="isFullscreen" class="size-[16px]" />
-                <Maximize v-else class="size-[16px]" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">
-              {{ isFullscreen ? '退出全屏' : '全屏模式' }}
-            </TooltipContent>
-          </Tooltip>
-
-          <Separator orientation="vertical" class="mx-1.5 h-4 bg-border/80" />
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  class="hidden size-7.5 rounded-lg text-muted-foreground hover:bg-background/80 hover:text-foreground sm:inline-flex"
+                  :aria-label="isFullscreen ? '退出全屏' : '全屏'"
+                  @click="toggleFullscreen"
+                >
+                  <Minimize v-if="isFullscreen" class="size-[15px]" />
+                  <Maximize v-else class="size-[15px]" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                {{ isFullscreen ? '退出全屏' : '全屏模式' }}
+              </TooltipContent>
+            </Tooltip>
+          </div>
 
           <DropdownMenu>
             <DropdownMenuTrigger as-child>
-              <Button variant="ghost" class="h-8 gap-2 rounded-lg px-1.5 hover:bg-muted/70">
-                <Avatar class="size-6.5 ring-1 ring-border/80">
+              <Button
+                variant="ghost"
+                class="h-8.5 gap-2 rounded-xl border border-transparent px-1.5 pr-2 transition-colors hover:border-workspace-toolbar-border hover:bg-workspace-toolbar-bg"
+              >
+                <Avatar class="size-6.5 rounded-lg ring-1 ring-border/80">
                   <AvatarImage v-if="userInfo.avatar" :src="userInfo.avatar" alt="" />
-                  <AvatarFallback class="bg-foreground text-[11px] font-semibold text-background">
+                  <AvatarFallback class="rounded-lg bg-primary/12 text-[11px] font-semibold text-primary">
                     {{ initials }}
                   </AvatarFallback>
                 </Avatar>
@@ -246,6 +252,7 @@ const SIDEBAR_STORAGE_KEY = 'datax_sidebar_collapsed'
 
 const FLUSH_ROUTES = new Set<string>(['TerminalConnect'])
 const WORKSPACE_ROUTES = new Set<string>([
+  'Dashboard',
   'JobList',
   'JobHistory',
   'TerminalList',
@@ -315,12 +322,12 @@ const layoutMode = computed<LayoutMode>(() => {
 
 const mainClass = computed(() => {
   if (layoutMode.value === 'flush') {
-    return 'flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-canvas'
+    return 'flex min-h-0 flex-1 flex-col overflow-hidden bg-transparent'
   }
   if (layoutMode.value === 'workspace') {
-    return 'flex min-h-0 flex-1 flex-col overflow-y-auto bg-surface-canvas lg:overflow-hidden'
+    return 'flex min-h-0 flex-1 flex-col overflow-y-auto bg-transparent lg:overflow-hidden'
   }
-  return 'flex min-h-0 flex-1 flex-col overflow-y-auto bg-surface-canvas'
+  return 'flex min-h-0 flex-1 flex-col overflow-y-auto bg-transparent'
 })
 
 const contentContainerClass = computed(() => {

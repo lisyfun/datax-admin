@@ -43,7 +43,7 @@ function onPageSizeChange(event: Event) {
 
 <template>
   <div
-    class="flex shrink-0 flex-col gap-3 rounded-b-xl bg-muted/25 px-4 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between"
+    class="flex shrink-0 flex-col gap-3 rounded-b-2xl border-t border-border/70 bg-table-header/60 px-4 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between"
   >
     <div class="flex flex-wrap items-center gap-3 text-muted-foreground tabular-nums">
       <span v-if="total > 0">
@@ -55,7 +55,7 @@ function onPageSizeChange(event: Event) {
       <label v-if="showPageSize" class="flex items-center gap-1.5">
         <span>每页</span>
         <select
-          class="h-7 rounded-md border border-input bg-background px-2 text-xs text-foreground tabular-nums transition-colors outline-none hover:border-foreground/25 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 dark:bg-input/30"
+          class="h-7 rounded-lg border border-input bg-card px-2 text-xs text-foreground shadow-xs tabular-nums transition-colors outline-none hover:border-foreground/25 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 dark:bg-input/30"
           :value="pageSize"
           @change="onPageSizeChange"
         >
@@ -71,7 +71,7 @@ function onPageSizeChange(event: Event) {
         上一页
       </Button>
       <span
-        class="inline-flex h-7 min-w-14 items-center justify-center rounded-md border border-border/70 bg-background/80 px-2.5 text-xs font-medium text-muted-foreground tabular-nums"
+        class="inline-flex h-7 min-w-14 items-center justify-center rounded-lg border border-border/75 bg-card px-2.5 text-xs font-medium text-muted-foreground shadow-xs tabular-nums"
       >
         <span class="text-foreground">{{ page }}</span>
         <span class="mx-1 text-muted-foreground/60">/</span>
