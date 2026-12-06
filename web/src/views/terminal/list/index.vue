@@ -424,7 +424,6 @@
                   ref="keyFileInput"
                   type="file"
                   class="hidden"
-                  accept=".pem,.key,.ppk"
                   @change="handleKeyFileInputChange"
                 />
                 <div class="flex flex-wrap items-center gap-2.5">
@@ -441,7 +440,7 @@
                   </span>
                 </div>
                 <p class="text-xs text-muted-foreground">
-                  {{ formData.id ? '支持 .pem / .key / .ppk，不修改请留空' : '支持 .pem / .key / .ppk 私钥文件' }}
+                  {{ formData.id ? '不修改请留空' : '选择私钥文件（pem / key / ppk 或 id_rsa 等任意文件名）' }}
                 </p>
               </div>
 
