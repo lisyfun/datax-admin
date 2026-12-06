@@ -7,17 +7,17 @@ import (
 // OperationLog 操作日志
 type OperationLog struct {
 	ID          uint      `gorm:"primarykey" json:"id"`
-	UserID      uint      `gorm:"not null;comment:操作用户ID" json:"user_id"`
+	UserID      uint      `gorm:"not null;index;comment:操作用户ID" json:"user_id"`
 	Username    string    `gorm:"size:50;not null;comment:操作用户名" json:"username"`
-	Module      string    `gorm:"size:50;not null;comment:操作模块" json:"module"`
-	Action      string    `gorm:"size:50;not null;comment:操作动作" json:"action"`
+	Module      string    `gorm:"size:50;not null;index:idx_operation_logs_module_action;comment:操作模块" json:"module"`
+	Action      string    `gorm:"size:50;not null;index:idx_operation_logs_module_action;comment:操作动作" json:"action"`
 	Description string    `gorm:"size:500;comment:操作描述" json:"description"`
 	IP          string    `gorm:"size:50;comment:操作IP" json:"ip"`
 	UserAgent   string    `gorm:"size:500;comment:用户代理" json:"user_agent"`
 	RequestData string    `gorm:"type:text;comment:请求数据" json:"request_data"`
-	Status      int       `gorm:"default:1;comment:操作状态 1:成功 0:失败" json:"status"`
+	Status      int       `gorm:"default:1;index;comment:操作状态 1:成功 0:失败" json:"status"`
 	ErrorMsg    string    `gorm:"size:500;comment:错误信息" json:"error_msg"`
-	CreatedAt   time.Time `json:"created_at"`
+	CreatedAt   time.Time `gorm:"index:idx_operation_logs_created_at" json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 

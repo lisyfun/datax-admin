@@ -22,15 +22,70 @@ import (
 	"github.com/gorilla/websocket"
 )
 
+const maxTerminalWSReadLimit = 64 * 1024 // 64KB，防止恶意外发超大 WebSocket 帧触发 OOM
+
+type activeTerminalSession struct {
+	closeFn func()
+}
+
 // TerminalController 终端控制器
 type TerminalController struct {
 	terminalService *services.TerminalService
+	sessionsMu      sync.Mutex
+	sessions        map[uint]map[*activeTerminalSession]struct{}
 }
 
 // NewTerminalController 创建终端控制器
 func NewTerminalController() *TerminalController {
 	return &TerminalController{
 		terminalService: services.NewTerminalService(),
+		sessions:        make(map[uint]map[*activeTerminalSession]struct{}),
+	}
+}
+
+func (c *TerminalController) registerSession(terminalID uint, sess *activeTerminalSession) {
+	c.sessionsMu.Lock()
+	defer c.sessionsMu.Unlock()
+	if c.sessions == nil {
+		c.sessions = make(map[uint]map[*activeTerminalSession]struct{})
+	}
+	if c.sessions[terminalID] == nil {
+		c.sessions[terminalID] = make(map[*activeTerminalSession]struct{})
+	}
+	c.sessions[terminalID][sess] = struct{}{}
+}
+
+// unregisterSession 移除会话并返回该终端是否已无其它活跃会话。
+func (c *TerminalController) unregisterSession(terminalID uint, sess *activeTerminalSession) bool {
+	c.sessionsMu.Lock()
+	defer c.sessionsMu.Unlock()
+	set := c.sessions[terminalID]
+	if set == nil {
+		return true
+	}
+	delete(set, sess)
+	if len(set) == 0 {
+		delete(c.sessions, terminalID)
+		return true
+	}
+	return false
+}
+
+// closeTerminalSessions 主动关闭指定终端的全部活跃 WebSocket/SSH 会话。
+func (c *TerminalController) closeTerminalSessions(terminalID uint) {
+	c.sessionsMu.Lock()
+	set := c.sessions[terminalID]
+	delete(c.sessions, terminalID)
+	var list []*activeTerminalSession
+	for sess := range set {
+		list = append(list, sess)
+	}
+	c.sessionsMu.Unlock()
+
+	for _, sess := range list {
+		if sess.closeFn != nil {
+			sess.closeFn()
+		}
 	}
 }
 
@@ -84,6 +139,7 @@ func (c *TerminalController) DeleteTerminal(ctx *gin.Context) {
 		respondError(ctx, http.StatusBadRequest, "删除终端失败", err)
 		return
 	}
+	c.closeTerminalSessions(uint(id))
 
 	ctx.JSON(http.StatusOK, gin.H{"message": "删除成功"})
 }
@@ -190,6 +246,7 @@ func (c *TerminalController) ConnectTerminal(ctx *gin.Context) {
 		return
 	}
 	defer ws.Close()
+	ws.SetReadLimit(maxTerminalWSReadLimit)
 
 	// gorilla/websocket 不允许并发写，所有写操作必须串行化
 	var writeMu sync.Mutex
@@ -211,14 +268,30 @@ func (c *TerminalController) ConnectTerminal(ctx *gin.Context) {
 	}
 	defer sshClient.Close()
 
+	done := make(chan struct{})
+	var closeOnce sync.Once
+	closeDone := func() { closeOnce.Do(func() { close(done) }) }
+
+	activeSess := &activeTerminalSession{
+		closeFn: func() {
+			closeDone()
+			_ = sshClient.Close()
+			_ = ws.Close()
+		},
+	}
+	c.registerSession(uint(id), activeSess)
+
 	if err := c.terminalService.UpdateTerminalStatus(uint(id), "online"); err != nil {
+		c.unregisterSession(uint(id), activeSess)
 		logger.Error("更新终端状态失败: %v", err)
 		_ = writeJSON(map[string]any{"type": "error", "data": "更新终端状态失败"})
 		return
 	}
 	defer func() {
-		if err := c.terminalService.UpdateTerminalStatus(uint(id), "offline"); err != nil {
-			logger.Error("更新终端状态失败: %v", err)
+		if c.unregisterSession(uint(id), activeSess) {
+			if err := c.terminalService.UpdateTerminalStatus(uint(id), "offline"); err != nil {
+				logger.Error("更新终端状态失败: %v", err)
+			}
 		}
 	}()
 
@@ -228,10 +301,6 @@ func (c *TerminalController) ConnectTerminal(ctx *gin.Context) {
 		pongWait   = 60 * time.Second
 		pingPeriod = 30 * time.Second
 	)
-
-	done := make(chan struct{})
-	var closeOnce sync.Once
-	closeDone := func() { closeOnce.Do(func() { close(done) }) }
 
 	ws.SetPongHandler(func(string) error {
 		_ = ws.SetReadDeadline(time.Now().Add(pongWait))
@@ -262,18 +331,18 @@ func (c *TerminalController) ConnectTerminal(ctx *gin.Context) {
 		buf := make([]byte, 4096)
 		for {
 			n, readErr := sshClient.Read(buf)
+			if n > 0 {
+				if writeErr := writeJSON(map[string]any{"type": "output", "data": string(buf[:n])}); writeErr != nil {
+					logger.Error("发送WebSocket数据失败: %v", writeErr)
+					return
+				}
+			}
 			if readErr != nil {
 				if readErr != io.EOF {
 					logger.Error("读取SSH数据失败: %v", readErr)
 					_ = writeJSON(map[string]any{"type": "error", "data": readErr.Error()})
 				}
 				return
-			}
-			if n > 0 {
-				if writeErr := writeJSON(map[string]any{"type": "output", "data": string(buf[:n])}); writeErr != nil {
-					logger.Error("发送WebSocket数据失败: %v", writeErr)
-					return
-				}
 			}
 		}
 	}()
@@ -406,18 +475,18 @@ func (c *TerminalController) UploadFiles(ctx *gin.Context) {
 	startTime := time.Now()
 	logger.Info("开始处理文件上传请求，文件数量: %d", len(files))
 
-	// 创建SSH客户端
+	// 创建 SFTP 客户端（仅文件传输，无需申请 PTY 或启动交互式 Shell）
 	sshStart := time.Now()
-	sshClient, err := services.NewSSHClientWithAuth(terminal.Host, terminal.Port, terminal.Username, terminal.AuthType, terminal.Password, terminal.KeyFile, terminal.KeyPassphrase)
+	sshClient, err := services.NewSFTPClientWithAuth(terminal.Host, terminal.Port, terminal.Username, terminal.AuthType, terminal.Password, terminal.KeyFile, terminal.KeyPassphrase)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "SSH连接失败"})
 		return
 	}
 	defer sshClient.Close()
-	logger.Info("SSH连接建立耗时: %v", time.Since(sshStart))
+	logger.Info("SFTP连接建立耗时: %v", time.Since(sshStart))
 
-	// 设置最大文件大小限制
-	var maxFileSize = config.GlobalConfig.Server.MaxFileSize * 1024 * 1024
+	// 设置最大文件大小限制（未配置时使用安全默认值，避免 0 导致全部拒绝）
+	maxFileSize := config.GlobalConfig.Server.EffectiveMaxUploadBytes()
 
 	// 上传文件
 	for _, file := range files {
@@ -429,11 +498,17 @@ func (c *TerminalController) UploadFiles(ctx *gin.Context) {
 			return
 		}
 
+		safeFilename := filepath.Base(file.Filename)
+		if safeFilename == "" || safeFilename == "." || safeFilename == ".." {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "无效的文件名"})
+			return
+		}
+
 		// 创建目标文件路径
-		destPath := filepath.Join(uploadPath, file.Filename)
+		destPath := filepath.Join(uploadPath, safeFilename)
 
 		// 生成本地临时文件路径
-		localTmpFile := filepath.Join(os.TempDir(), fmt.Sprintf("upload-%d-%s", time.Now().UnixNano(), file.Filename))
+		localTmpFile := filepath.Join(os.TempDir(), fmt.Sprintf("upload-%d-%s", time.Now().UnixNano(), safeFilename))
 
 		// 保存上传的文件到本地
 		saveStart := time.Now()
@@ -475,6 +550,9 @@ func (c *TerminalController) DisconnectTerminal(ctx *gin.Context) {
 		return
 	}
 
+	// 关闭该终端的所有活跃 WebSocket/SSH 会话
+	c.closeTerminalSessions(uint(id))
+
 	// 更新终端状态为离线
 	if err := c.terminalService.UpdateTerminalStatus(uint(id), "offline"); err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "更新终端状态失败"})
@@ -482,6 +560,13 @@ func (c *TerminalController) DisconnectTerminal(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, gin.H{"message": "终端已断开连接"})
+}
+
+// formatContentDisposition 生成符合 RFC 6266 / RFC 5987 的附件下载响应头，避免非法引号或反斜杠转义。
+func formatContentDisposition(filePath string) string {
+	filename := filepath.Base(filePath)
+	encoded := url.PathEscape(filename)
+	return fmt.Sprintf(`attachment; filename="%s"; filename*=UTF-8''%s`, encoded, encoded)
 }
 
 // DownloadFile 从终端下载文件
@@ -504,7 +589,7 @@ func (c *TerminalController) DownloadFile(ctx *gin.Context) {
 		return
 	}
 
-	sshClient, err := services.NewSSHClientWithAuth(terminal.Host, terminal.Port, terminal.Username, terminal.AuthType, terminal.Password, terminal.KeyFile, terminal.KeyPassphrase)
+	sshClient, err := services.NewSFTPClientWithAuth(terminal.Host, terminal.Port, terminal.Username, terminal.AuthType, terminal.Password, terminal.KeyFile, terminal.KeyPassphrase)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create SSH client"})
 		return
@@ -522,7 +607,7 @@ func (c *TerminalController) DownloadFile(ctx *gin.Context) {
 	// 设置响应头
 	ctx.Header("Content-Description", "File Transfer")
 	ctx.Header("Content-Transfer-Encoding", "binary")
-	ctx.Header("Content-Disposition", fmt.Sprintf(`attachment; filename=\"%s\"`, url.QueryEscape(filepath.Base(filePath))))
+	ctx.Header("Content-Disposition", formatContentDisposition(filePath))
 	ctx.Header("Content-Type", "application/octet-stream")
 	ctx.Header("Content-Length", strconv.FormatInt(size, 10))
 	ctx.Header("Cache-Control", "no-cache")
@@ -561,8 +646,8 @@ func (c *TerminalController) GetFileList(ctx *gin.Context) {
 		return
 	}
 
-	// 创建SSH客户端
-	sshClient, err := services.NewSSHClientWithAuth(terminal.Host, terminal.Port, terminal.Username, terminal.AuthType, terminal.Password, terminal.KeyFile, terminal.KeyPassphrase)
+	// 创建 SFTP 客户端（仅列出目录，无需 PTY/Shell）
+	sshClient, err := services.NewSFTPClientWithAuth(terminal.Host, terminal.Port, terminal.Username, terminal.AuthType, terminal.Password, terminal.KeyFile, terminal.KeyPassphrase)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "SSH连接失败"})
 		return

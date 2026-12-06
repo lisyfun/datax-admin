@@ -565,6 +565,7 @@ const onPageChange = (current: number) => {
 
 const onPageSizeChange = (pageSize: number) => {
   pagination.pageSize = pageSize;
+  pagination.current = 1;
   fetchData();
 };
 
@@ -688,8 +689,13 @@ const confirmDelete = async () => {
 const goToMessages = async (record: KafkaTopic) => {
   try {
     // 先获取分区信息
-    const { data } = await getTopicPartitions(clusterId.value, record.name);
-    const firstPartition = data && data.length > 0 ? data[0] : 0;
+    const res = await getTopicPartitions(clusterId.value, record.name);
+    if (res.data.code !== 0) {
+      toast.error(res.data.message || '获取分区信息失败');
+      return;
+    }
+    const partitionList = Array.isArray(res.data.data) ? res.data.data : [];
+    const firstPartition = partitionList.length > 0 ? partitionList[0] : 0;
 
     // 跳转到消息列表页面
     router.push({
@@ -705,23 +711,28 @@ const goToMessages = async (record: KafkaTopic) => {
       },
     });
   } catch (err) {
-    toast.error('获取分区信息失败');
+    toast.error(getErrorMessage(err, '获取分区信息失败'));
   }
 };
 
 const openConsumer = async (record: KafkaTopic) => {
   try {
-    const { data } = await getTopicPartitions(clusterId.value, record.name);
-    partitions.value = data;
+    const res = await getTopicPartitions(clusterId.value, record.name);
+    if (res.data.code !== 0) {
+      toast.error(res.data.message || '获取分区信息失败');
+      return;
+    }
+    const partitionList = Array.isArray(res.data.data) ? res.data.data : [];
+    partitions.value = partitionList;
     consumerForm.name = record.name;
-    consumerForm.partition = data[0] || 0;
+    consumerForm.partition = partitionList.length > 0 ? partitionList[0] : 0;
     consumerErrors.partition = '';
     consumerErrors.offset = '';
     consumerErrors.count = '';
     messages.value = [];
     consumerVisible.value = true;
   } catch (err) {
-    toast.error('获取分区信息失败');
+    toast.error(getErrorMessage(err, '获取分区信息失败'));
   }
 };
 

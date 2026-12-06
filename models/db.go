@@ -38,63 +38,23 @@ func InitDB() {
 
 	switch dbType {
 	case "mysql":
+		charset := config.GlobalConfig.Database.Charset
+		if charset == "" {
+			charset = "utf8mb4"
+		}
 		dsn := fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?charset=%s&parseTime=True&loc=Local",
 			config.GlobalConfig.Database.Username,
 			config.GlobalConfig.Database.Password,
 			config.GlobalConfig.Database.Host,
 			config.GlobalConfig.Database.Port,
 			config.GlobalConfig.Database.DBName,
-			config.GlobalConfig.Database.Charset,
+			charset,
 		)
 		dialector = mysql.Open(dsn)
 	case "postgres", "postgresql":
-		sslMode := config.GlobalConfig.Database.SSLMode
-		if sslMode == "" {
-			sslMode = "disable"
-		}
-		timeZone := config.GlobalConfig.Database.TimeZone
-		if timeZone == "" {
-			timeZone = "Asia/Shanghai"
-		}
-		schema := config.GlobalConfig.Database.Schema
-		if schema == "" {
-			schema = "public"
-		}
-		dsn := fmt.Sprintf("host=%s user=%s password=%s dbname=%s port=%s sslmode=%s TimeZone=%s search_path=%s",
-			config.GlobalConfig.Database.Host,
-			config.GlobalConfig.Database.Username,
-			config.GlobalConfig.Database.Password,
-			config.GlobalConfig.Database.DBName,
-			config.GlobalConfig.Database.Port,
-			sslMode,
-			timeZone,
-			schema,
-		)
-		dialector = postgres.Open(dsn)
+		dialector = postgres.Open(buildPostgresDSN(config.GlobalConfig.Database))
 	case "gaussdb":
-		sslMode := config.GlobalConfig.Database.SSLMode
-		if sslMode == "" {
-			sslMode = "disable"
-		}
-		timeZone := config.GlobalConfig.Database.TimeZone
-		if timeZone == "" {
-			timeZone = "Asia/Shanghai"
-		}
-		schema := config.GlobalConfig.Database.Schema
-		if schema == "" {
-			schema = "public"
-		}
-		dsn := fmt.Sprintf("host=%s user=%s password=%s dbname=%s port=%s sslmode=%s TimeZone=%s search_path=%s",
-			config.GlobalConfig.Database.Host,
-			config.GlobalConfig.Database.Username,
-			config.GlobalConfig.Database.Password,
-			config.GlobalConfig.Database.DBName,
-			config.GlobalConfig.Database.Port,
-			sslMode,
-			timeZone,
-			schema,
-		)
-		dialector = gaussdb.Open(dsn)
+		dialector = gaussdb.Open(buildPostgresDSN(config.GlobalConfig.Database))
 	default:
 		customLogger.Fatal("不支持的数据库类型: %s", dbType)
 	}
@@ -116,7 +76,17 @@ func InitDB() {
 	// 设置连接池
 	sqlDB.SetMaxIdleConns(config.GlobalConfig.Database.MaxIdleConns)
 	sqlDB.SetMaxOpenConns(config.GlobalConfig.Database.MaxOpenConns)
-	sqlDB.SetConnMaxLifetime(time.Hour * time.Duration(config.GlobalConfig.Database.ConnMaxLifetime))
+	connMaxLifetimeSec := config.GlobalConfig.Database.ConnMaxLifetime
+	if connMaxLifetimeSec <= 0 {
+		connMaxLifetimeSec = 1800
+	}
+	connMaxLifetime := time.Second * time.Duration(connMaxLifetimeSec)
+	sqlDB.SetConnMaxLifetime(connMaxLifetime)
+	connMaxIdleTime := 10 * time.Minute
+	if connMaxLifetime < connMaxIdleTime {
+		connMaxIdleTime = connMaxLifetime
+	}
+	sqlDB.SetConnMaxIdleTime(connMaxIdleTime)
 
 	customLogger.Info("数据库连接成功")
 
@@ -148,22 +118,64 @@ func AutoMigrate() error {
 		&KafkaTopic{},
 		&OperationLog{},
 		&RedisConnection{},
+		&ShellSecurityPolicy{},
 	}
 
+	var firstErr error
 	for _, model := range models {
 		if err := DB.AutoMigrate(model); err != nil {
 			// 忽略外键约束删除错误，这些通常是无害的
 			if !isIgnorableError(err) {
 				customLogger.Error("迁移表失败: %v, 模型: %T", err, model)
+				if firstErr == nil {
+					firstErr = fmt.Errorf("迁移模型 %T 失败: %w", model, err)
+				}
 			}
-			// 继续迁移其他表，不中断整个过程
 			continue
 		}
+	}
+
+	if firstErr != nil {
+		return firstErr
 	}
 
 	customLogger.Info("数据库表结构迁移完成")
 
 	return nil
+}
+
+// buildPostgresDSN 构建 PostgreSQL / GaussDB 连接串，并对参数值进行 libpq 安全转义，
+// 防止密码或参数中的空格、单引号、反斜杠破坏连接串解析。
+func buildPostgresDSN(cfg config.DatabaseConfig) string {
+	sslMode := cfg.SSLMode
+	if sslMode == "" {
+		sslMode = "disable"
+	}
+	timeZone := cfg.TimeZone
+	if timeZone == "" {
+		timeZone = "Asia/Shanghai"
+	}
+	schema := cfg.Schema
+	if schema == "" {
+		schema = "public"
+	}
+	return fmt.Sprintf(
+		"host=%s user=%s password=%s dbname=%s port=%s sslmode=%s TimeZone=%s search_path=%s",
+		quoteLibpqValue(cfg.Host),
+		quoteLibpqValue(cfg.Username),
+		quoteLibpqValue(cfg.Password),
+		quoteLibpqValue(cfg.DBName),
+		quoteLibpqValue(cfg.Port),
+		quoteLibpqValue(sslMode),
+		quoteLibpqValue(timeZone),
+		quoteLibpqValue(schema),
+	)
+}
+
+func quoteLibpqValue(v string) string {
+	escaped := strings.ReplaceAll(v, `\`, `\\`)
+	escaped = strings.ReplaceAll(escaped, `'`, `\'`)
+	return "'" + escaped + "'"
 }
 
 // isIgnorableError 检查是否是可以忽略的错误

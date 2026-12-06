@@ -35,7 +35,9 @@ function go(page: number) {
 
 function onPageSizeChange(event: Event) {
   const value = Number((event.target as HTMLSelectElement).value)
-  if (value > 0) emit('update:pageSize', value)
+  if (value > 0 && value !== props.pageSize) {
+    emit('update:pageSize', value)
+  }
 }
 </script>
 

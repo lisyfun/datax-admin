@@ -7,7 +7,6 @@ import { initTheme } from './lib/theme'
 
 import 'vue-sonner/style.css'
 import './styles/index.css'
-import 'default-passive-events'
 
 // 尽早应用主题，避免首屏闪烁
 initTheme()

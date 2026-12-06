@@ -24,8 +24,8 @@
           <RefreshCw class="size-3.5" :class="iframeLoading && 'animate-spin'" />
           刷新
         </Button>
-        <Button v-if="rawUrl" variant="outline" size="sm" as-child>
-          <a :href="rawUrl" target="_blank" rel="noopener noreferrer">
+        <Button v-if="safeExternalUrl" variant="outline" size="sm" as-child>
+          <a :href="safeExternalUrl" target="_blank" rel="noopener noreferrer">
             <ExternalLink class="size-3.5" />
             新窗口打开
           </a>
@@ -98,12 +98,22 @@ const iframeLoading = ref(true);
 const rawUrl = computed(() => (route.query.url as string) || '');
 const allowed = computed(() => isAllowedIframeUrl(rawUrl.value));
 
+const safeExternalUrl = computed(() => {
+  if (!allowed.value) return '';
+  try {
+    const u = new URL(rawUrl.value);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+    return u.toString();
+  } catch {
+    return '';
+  }
+});
+
 /* 1️⃣ 用计算属性，每次点击都会带新的 _t，使 iframe 重新加载 */
 const url = computed(() => {
-  if (!allowed.value) return '';
-  const raw = rawUrl.value;
+  if (!safeExternalUrl.value) return '';
   try {
-    const u = new URL(raw); // 避免污染原始 url
+    const u = new URL(safeExternalUrl.value); // 避免污染原始 url
     u.searchParams.set('_t', (route.query._t as string) || Date.now().toString());
     return u.toString();
   } catch {

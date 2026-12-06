@@ -2,7 +2,46 @@ import axios from 'axios';
 import type { InternalAxiosRequestConfig, AxiosResponse } from 'axios';
 import { toast } from 'vue-sonner';
 import router from '@/router';
+import { useUserStore } from '@/stores/user';
+import { usePermissionStore } from '@/stores/permission';
+import { useMenuStore } from '@/stores/menu';
 import { encryptData, decryptData, isEncryptionEnabled, type EncryptedResponse } from '@/utils/crypto';
+
+let isHandlingUnauthorized = false;
+
+function handleUnauthorized(): void {
+  if (isHandlingUnauthorized) return;
+  isHandlingUnauthorized = true;
+
+  try {
+    useUserStore().logout();
+    usePermissionStore().resetPermissions();
+    useMenuStore().resetMenuState();
+  } catch {
+    // Pinia 尚未初始化时忽略
+  }
+
+  const releaseGuard = () => {
+    window.setTimeout(() => {
+      isHandlingUnauthorized = false;
+    }, 500);
+  };
+
+  const currentRoute = router.currentRoute.value;
+  if (currentRoute.path !== '/login') {
+    toast.error('登录已过期，请重新登录');
+    const query =
+      currentRoute.fullPath && currentRoute.fullPath !== '/login'
+        ? { redirect: currentRoute.fullPath }
+        : undefined;
+    router
+      .push({ path: '/login', query })
+      .catch(() => {})
+      .finally(releaseGuard);
+  } else {
+    releaseGuard();
+  }
+}
 
 // 创建 axios 实例
 const request = axios.create({
@@ -77,6 +116,11 @@ request.interceptors.response.use(
     return response;
   },
   (error) => {
+    // 主动取消的请求（如 AbortController）静默透传，避免误报网络错误
+    if (axios.isCancel(error) || error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError') {
+      return Promise.reject(error);
+    }
+
     if (error.response) {
       // 错误响应也可能被应用层加密，先尝试解密再取文案
       maybeDecryptResponse(error.response);
@@ -108,9 +152,7 @@ request.interceptors.response.use(
       const message = extractErrorMessage(error.response.data, '');
       switch (status) {
         case 401:
-          toast.error('登录已过期，请重新登录');
-          // 不再需要清除token
-          router.push('/login');
+          handleUnauthorized();
           break;
         case 403:
           toast.error(message || '没有权限访问');

@@ -57,8 +57,23 @@ export default defineConfig(({ mode }) => ({
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
       output: {
-        manualChunks: {
-          'vue-vendor': ['vue', 'vue-router', 'pinia'],
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return
+          if (/[\\/]node_modules[\\/](vue|@vue|vue-router|pinia)[\\/]/.test(id)) {
+            return 'vue-vendor'
+          }
+          if (/[\\/]node_modules[\\/](echarts|zrender)[\\/]/.test(id)) {
+            return 'echarts-vendor'
+          }
+          if (/[\\/]node_modules[\\/]@xterm[\\/]/.test(id)) {
+            return 'xterm-vendor'
+          }
+          if (/[\\/]node_modules[\\/]reka-ui[\\/]/.test(id)) {
+            return 'reka-vendor'
+          }
+          if (/[\\/]node_modules[\\/]@lucide[\\/]vue[\\/]/.test(id)) {
+            return 'lucide-vendor'
+          }
         },
       },
     },

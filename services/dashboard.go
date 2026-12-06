@@ -47,8 +47,8 @@ func RemoveUserOnlineStatus(userID uint) {
 
 // GetOnlineUserCount 获取在线用户数
 func GetOnlineUserCount() int64 {
-	onlineUsersLock.RLock()
-	defer onlineUsersLock.RUnlock()
+	onlineUsersLock.Lock()
+	defer onlineUsersLock.Unlock()
 
 	now := time.Now()
 	count := int64(0)
@@ -68,6 +68,7 @@ func GetOnlineUserCount() int64 {
 // DashboardService 仪表盘服务
 type DashboardService struct {
 	stopChan chan struct{}
+	stopOnce sync.Once
 }
 
 // NewDashboardService 创建仪表盘服务
@@ -81,9 +82,21 @@ func NewDashboardService() *DashboardService {
 	return dashboardSvc
 }
 
-// Stop 停止后台更新任务
+// Stop 停止后台更新任务（幂等）
 func (s *DashboardService) Stop() {
-	close(s.stopChan)
+	if s == nil {
+		return
+	}
+	s.stopOnce.Do(func() {
+		close(s.stopChan)
+	})
+}
+
+// StopDashboardService 停止全局仪表盘后台更新任务（如已初始化）
+func StopDashboardService() {
+	if dashboardSvc != nil {
+		dashboardSvc.Stop()
+	}
 }
 
 // startBackgroundUpdate 启动后台更新任务
@@ -210,7 +223,7 @@ func (s *DashboardService) GetSystemInfo() (*types.SystemInfo, error) {
 
 	// 获取CPU使用率
 	cpuPercent, err := cpu.Percent(time.Second, false)
-	if err != nil {
+	if err != nil || len(cpuPercent) == 0 {
 		cpuPercent = []float64{0}
 	}
 
@@ -253,16 +266,28 @@ func (s *DashboardService) GetSystemInfo() (*types.SystemInfo, error) {
 
 // getVersionQuery 根据数据库类型生成版本查询语句
 func getVersionQuery() string {
-	dbType := config.GlobalConfig.Database.Type
+	return versionQueryForDBType(config.GlobalConfig.Database.Type)
+}
+
+func versionQueryForDBType(dbType string) string {
 	if dbType == "" {
 		dbType = "mysql"
 	}
 
 	switch dbType {
-	case "postgres", "postgresql":
+	case "postgres", "postgresql", "gaussdb":
 		return "SELECT version()"
 	default:
 		return "SELECT VERSION()"
+	}
+}
+
+func jobTrendDateExpr(dialect string) string {
+	switch dialect {
+	case "postgres", "postgresql", "gaussdb":
+		return "TO_CHAR(created_at, 'YYYY-MM-DD')"
+	default:
+		return "DATE_FORMAT(created_at, '%Y-%m-%d')"
 	}
 }
 
@@ -274,31 +299,36 @@ func (s *DashboardService) getJobExecutionTrend() ([]types.JobExecutionTrend, er
 	// 6天前（共7天）
 	startDate := today.AddDate(0, 0, -6)
 
-	var histories []models.JobHistory
-	// 只查询需要的字段
+	type dailyStatusCount struct {
+		Day    string `gorm:"column:day"`
+		Status int    `gorm:"column:status"`
+		Count  int64  `gorm:"column:count"`
+	}
+
+	dateExpr := jobTrendDateExpr(models.DB.Dialector.Name())
+	var rows []dailyStatusCount
 	if err := models.DB.Model(&models.JobHistory{}).
-		Select("status, created_at").
-		Where("created_at >= ?", startDate).
-		Find(&histories).Error; err != nil {
+		Select(dateExpr+" as day, status, count(*) as count").
+		Where("created_at >= ? AND status IN ?", startDate, []int{0, 1}).
+		Group(dateExpr + ", status").
+		Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 
-	// 内存中聚合数据: 日期字符串 -> {成功数, 失败数}
-	statsMap := make(map[string]struct{ Success, Failed int64 })
-
-	for _, h := range histories {
-		dateStr := h.CreatedAt.Format("2006-01-02")
-		stat := statsMap[dateStr]
-		if h.Status == 1 {
-			stat.Success++
-		} else if h.Status == 0 {
-			stat.Failed++
+	// 聚合 SQL 返回的每日成功/失败计数（最多 14 行）
+	statsMap := make(map[string]struct{ Success, Failed int64 }, 7)
+	for _, r := range rows {
+		stat := statsMap[r.Day]
+		if r.Status == 1 {
+			stat.Success += r.Count
+		} else if r.Status == 0 {
+			stat.Failed += r.Count
 		}
-		statsMap[dateStr] = stat
+		statsMap[r.Day] = stat
 	}
 
 	// 构建最近7天的结果，确保日期连续
-	var trends []types.JobExecutionTrend
+	trends := make([]types.JobExecutionTrend, 0, 7)
 	for i := 0; i < 7; i++ {
 		date := startDate.AddDate(0, 0, i)
 		dateStr := date.Format("2006-01-02")

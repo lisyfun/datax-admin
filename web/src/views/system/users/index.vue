@@ -146,13 +146,6 @@
                       <DropdownMenuContent align="end" class="w-36">
                         <DropdownMenuItem
                           v-permission="'system.users.update'"
-                          @select="handleChangePassword(record)"
-                        >
-                          <KeyRound class="size-3.5" />
-                          修改密码
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          v-permission="'system.users.update'"
                           @select="handleResetPassword(record)"
                         >
                           <RefreshCw class="size-3.5" />
@@ -376,82 +369,6 @@
       </DialogContent>
     </Dialog>
 
-    <!-- 修改密码对话框 -->
-    <Dialog :open="showPasswordForm" @update:open="handlePasswordFormOpenChange">
-      <DialogContent class="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>修改密码</DialogTitle>
-          <DialogDescription>请验证旧密码并输入新密码</DialogDescription>
-        </DialogHeader>
-
-        <form class="space-y-4" novalidate @submit.prevent="handlePasswordFormSubmit">
-          <div class="space-y-1.5">
-            <Label for="old-password">旧密码 <span class="text-destructive">*</span></Label>
-            <div class="relative">
-              <Input
-                id="old-password"
-                v-model="passwordForm.oldPassword"
-                :type="passwordVisible.old ? 'text' : 'password'"
-                class="pr-10"
-                placeholder="请输入旧密码"
-                :aria-invalid="!!passwordFormErrors.oldPassword"
-                @input="passwordFormErrors.oldPassword = ''"
-              />
-              <button
-                type="button"
-                class="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                :aria-label="passwordVisible.old ? '隐藏密码' : '显示密码'"
-                @click="passwordVisible.old = !passwordVisible.old"
-              >
-                <EyeOff v-if="passwordVisible.old" class="size-4" />
-                <Eye v-else class="size-4" />
-              </button>
-            </div>
-            <p v-if="passwordFormErrors.oldPassword" role="alert" class="text-xs text-destructive">
-              {{ passwordFormErrors.oldPassword }}
-            </p>
-          </div>
-
-          <div class="space-y-1.5">
-            <Label for="new-password">新密码 <span class="text-destructive">*</span></Label>
-            <div class="relative">
-              <Input
-                id="new-password"
-                v-model="passwordForm.newPassword"
-                :type="passwordVisible.new ? 'text' : 'password'"
-                class="pr-10"
-                placeholder="请输入新密码"
-                :aria-invalid="!!passwordFormErrors.newPassword"
-                @input="passwordFormErrors.newPassword = ''"
-              />
-              <button
-                type="button"
-                class="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                :aria-label="passwordVisible.new ? '隐藏密码' : '显示密码'"
-                @click="passwordVisible.new = !passwordVisible.new"
-              >
-                <EyeOff v-if="passwordVisible.new" class="size-4" />
-                <Eye v-else class="size-4" />
-              </button>
-            </div>
-            <p v-if="passwordFormErrors.newPassword" role="alert" class="text-xs text-destructive">
-              {{ passwordFormErrors.newPassword }}
-            </p>
-          </div>
-        </form>
-
-        <DialogFooter>
-          <Button variant="outline" :disabled="passwordSubmitting" @click="handlePasswordFormCancel">
-            取消
-          </Button>
-          <Button :disabled="passwordSubmitting" @click="handlePasswordFormSubmit">
-            <Loader2 v-if="passwordSubmitting" class="size-4 animate-spin" />
-            确定
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-
     <!-- 重置密码对话框 -->
     <Dialog :open="showResetPasswordForm" @update:open="handleResetPasswordFormOpenChange">
       <DialogContent class="sm:max-w-md">
@@ -523,7 +440,6 @@ import {
   Pencil,
   Trash2,
   UserCog,
-  KeyRound,
   RefreshCw,
   User,
   Lock,
@@ -594,19 +510,6 @@ const userFormErrors = reactive({
   email: '',
 });
 
-// 密码表单
-const showPasswordForm = ref(false);
-const passwordSubmitting = ref(false);
-const passwordForm = reactive({
-  id: 0,
-  oldPassword: '',
-  newPassword: '',
-});
-const passwordFormErrors = reactive({
-  oldPassword: '',
-  newPassword: '',
-});
-
 // 重置密码表单
 const showResetPasswordForm = ref(false);
 const resetSubmitting = ref(false);
@@ -621,7 +524,6 @@ const resetPasswordFormErrors = reactive({
 
 // 密码可见性
 const passwordVisible = reactive({
-  old: false,
   new: false,
   reset: false,
 });
@@ -717,6 +619,7 @@ const handlePageChange = (current: number) => {
 // 处理每页条数变化
 const handlePageSizeChange = (size: number) => {
   pageSize.value = size;
+  page.value = 1;
   fetchUsers();
 };
 
@@ -888,18 +791,6 @@ const handleRoleFormOpenChange = (open: boolean) => {
   if (!open) handleRoleFormCancel();
 };
 
-// 修改密码
-const handleChangePassword = (record: UserInfo) => {
-  passwordForm.id = record.id;
-  passwordForm.oldPassword = '';
-  passwordForm.newPassword = '';
-  passwordFormErrors.oldPassword = '';
-  passwordFormErrors.newPassword = '';
-  passwordVisible.old = false;
-  passwordVisible.new = false;
-  showPasswordForm.value = true;
-};
-
 // 重置密码
 const handleResetPassword = (record: UserInfo) => {
   resetPasswordForm.id = record.id;
@@ -908,47 +799,6 @@ const handleResetPassword = (record: UserInfo) => {
   resetPasswordFormErrors.password = '';
   passwordVisible.reset = false;
   showResetPasswordForm.value = true;
-};
-
-// 提交密码表单
-const handlePasswordFormSubmit = async () => {
-  passwordFormErrors.oldPassword = passwordForm.oldPassword ? '' : '请输入旧密码';
-  passwordFormErrors.newPassword = passwordForm.newPassword ? '' : '请输入新密码';
-  if (passwordFormErrors.oldPassword || passwordFormErrors.newPassword) {
-    toast.error('表单验证失败，请检查输入');
-    return;
-  }
-
-  passwordSubmitting.value = true;
-  try {
-    await userApi.updatePassword({
-      oldPassword: passwordForm.oldPassword,
-      newPassword: passwordForm.newPassword,
-    });
-    toast.success('密码修改成功');
-    showPasswordForm.value = false;
-  } catch (error: any) {
-    if (error.response?.data?.error) {
-      toast.error(error.response.data.error);
-    } else if (error.errors) {
-      toast.error('表单验证失败，请检查输入');
-    } else {
-      toast.error('密码修改失败');
-    }
-  } finally {
-    passwordSubmitting.value = false;
-  }
-};
-
-// 取消密码表单
-const handlePasswordFormCancel = () => {
-  showPasswordForm.value = false;
-  passwordFormErrors.oldPassword = '';
-  passwordFormErrors.newPassword = '';
-};
-
-const handlePasswordFormOpenChange = (open: boolean) => {
-  if (!open) handlePasswordFormCancel();
 };
 
 // 提交重置密码表单

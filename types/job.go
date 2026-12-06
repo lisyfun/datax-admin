@@ -46,8 +46,8 @@ type JobListResponse struct {
 
 // JobHistoryListRequest 任务历史列表请求
 type JobHistoryListRequest struct {
-	Page      int       `form:"page"`
-	PageSize  int       `form:"page_size"`
+	Page      int       `form:"page,default=1" binding:"omitempty,min=1"`
+	PageSize  int       `form:"page_size,default=10" binding:"omitempty,min=1,max=100"`
 	JobID     *int      `form:"job_id"`
 	Status    *int      `form:"status"`
 	Keyword   string    `form:"keyword"`

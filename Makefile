@@ -16,6 +16,8 @@ BACKEND_START_TIMEOUT?=60
 
 # Docker Hub 用户名，可以通过环境变量设置或在命令行传入
 DOCKER_USERNAME?=lisongyu
+# Docker 镜像内置的默认配置模板（切勿默认打包本地含凭据的 config.yaml）
+CONFIG_FILE?=./config-mysql.yaml
 
 # Go 环境变量
 export GO111MODULE=on
@@ -220,45 +222,44 @@ build: $(DIST_DIR)
 	cd $(MAIN_PACKAGE) && GOOS=linux GOARCH=amd64 go build $(LDFLAGS) -o $(DIST_DIR)/$(BINARY_NAME)-linux-amd64 .
 	@echo -e "$(GREEN)构建完成: $(DIST_DIR)/$(BINARY_NAME)-linux-amd64$(NC)"
 
-# 构建 (当前平台)
+# 构建 (ARM64)
 .PHONY: build-arm64
 build-arm64: $(DIST_DIR)
 	@echo -e "$(YELLOW)构建前端...$(NC)"
 	cd $(FRONTEND_DIR) && pnpm install && pnpm run build;
 	@echo -e "$(GREEN)前端构建完成$(NC)"
-	@echo -e "$(YELLOW)构建 Linux AMD64...$(NC)"
+	@echo -e "$(YELLOW)构建 Linux ARM64...$(NC)"
 	cd $(MAIN_PACKAGE) && GOOS=linux GOARCH=arm64 go build $(LDFLAGS) -o $(DIST_DIR)/$(BINARY_NAME)-linux-arm64 .
 	@echo -e "$(GREEN)构建完成: $(DIST_DIR)/$(BINARY_NAME)-linux-arm64$(NC)"
 
 
-# 构建 Docker 镜像
+# 构建 Docker 镜像 (AMD64)
 .PHONY: docker
 docker: build
-	@echo -e "$(YELLOW)构建 Docker 镜像 $(DOCKER_IMAGE):$(VERSION)...$(NC)"
+	@echo -e "$(YELLOW)构建 Docker 镜像 $(DOCKER_IMAGE):$(VERSION)-amd64...$(NC)"
 	docker build --platform linux/amd64 -f docker/Dockerfile \
 		--build-arg BINARY_NAME=$(BINARY_NAME) \
 		--build-arg BINARY_VERSION=linux-amd64 \
 		--build-arg DATAX_VERSION=linux-amd64 \
-		--build-arg CONFIG_FILE=./config.yaml \
+		--build-arg CONFIG_FILE=$(CONFIG_FILE) \
 		-t $(DOCKER_IMAGE):$(VERSION)-amd64 .
 	@echo -e "$(GREEN)Docker 镜像构建完成: $(DOCKER_IMAGE):$(VERSION)-amd64$(NC)"
-	docker save $(DOCKER_IMAGE):$(VERSION)-amd64 > docker/$(DOCKER_IMAGE)-$(VERSION)-amd64.tar
-	@echo -e "$(GREEN)Docker 镜像保存完成: $(DOCKER_IMAGE)-$(VERSION)-amd64.tar$(NC)"
+	mkdir -p $(DIST_DIR)
+	docker save $(DOCKER_IMAGE):$(VERSION)-amd64 > $(DIST_DIR)/$(DOCKER_IMAGE)-$(VERSION)-amd64.tar
+	@echo -e "$(GREEN)Docker 镜像保存完成: $(DIST_DIR)/$(DOCKER_IMAGE)-$(VERSION)-amd64.tar$(NC)"
 
 # 构建 Docker 镜像 (ARM64)
 .PHONY: docker-arm64
 docker-arm64: build-arm64
-	@echo -e "$(YELLOW)构建 ARM64 Docker 镜像 $(DOCKER_IMAGE):$(VERSION)-arm64$(NC)"
-	docker build -f docker/Dockerfile \
+	@echo -e "$(YELLOW)构建 ARM64 Docker 镜像 $(DOCKER_IMAGE):$(VERSION)-arm64...$(NC)"
+	docker build --platform linux/arm64 -f docker/Dockerfile \
 		--build-arg BINARY_NAME=$(BINARY_NAME) \
 		--build-arg BINARY_VERSION=linux-arm64 \
 		--build-arg DATAX_VERSION=linux-arm64 \
-		--build-arg CONFIG_FILE=./config.yaml \
+		--build-arg CONFIG_FILE=$(CONFIG_FILE) \
 		-t $(DOCKER_IMAGE):$(VERSION)-arm64 .
 	@echo -e "$(GREEN)ARM64 Docker 镜像构建完成: $(DOCKER_IMAGE):$(VERSION)-arm64$(NC)"
-	# docker run -it -p 28080:80 $(DOCKER_IMAGE):$(VERSION)-arm64
-	@echo -e "$(GREEN)Docker 容器已启动: $(DOCKER_IMAGE):$(VERSION)-arm64$(NC)"
-	@echo "访问地址: http://localhost:28080/datax/"
+	@echo "如需运行，请执行: make docker-run-arm64 VERSION=$(VERSION)"
 
 
 # docker 启动 amd64
@@ -267,7 +268,8 @@ docker-run:
 	docker run -d \
 		--name datax-admin \
 		-p 28080:80 \
-		-v $(pwd)/logs:/app/logs \
+		-v $(CURDIR)/logs:/app/logs \
+		-v $(CURDIR)/data:/app/data \
 		$(DOCKER_IMAGE):$(VERSION)-amd64
 
 # docker 启动 arm64
@@ -276,7 +278,8 @@ docker-run-arm64:
 	docker run -d \
 		--name datax-admin \
 		-p 28080:80 \
-		-v $(pwd)/logs:/app/logs \
+		-v $(CURDIR)/logs:/app/logs \
+		-v $(CURDIR)/data:/app/data \
 		$(DOCKER_IMAGE):$(VERSION)-arm64
 
 # 构建所有架构的 Docker 镜像

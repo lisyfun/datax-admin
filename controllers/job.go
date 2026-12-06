@@ -6,8 +6,10 @@ import (
 	"datax-admin/services"
 	"datax-admin/types"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -25,7 +27,7 @@ var jobSafeMessages = []string{
 	"任务已在运行",
 	"任务已禁用",
 	"任务未在运行",
-	"Shell 任务未启用（job.shell.enabled=false）",
+	services.ErrShellJobDisabled.Error(),
 	"shell命令不能为空",
 	"Shell 命令不在允许的白名单中",
 	"HTTP URL不能为空",
@@ -35,10 +37,13 @@ var jobSafeMessages = []string{
 	"该执行记录未在运行中或已结束",
 }
 
-// isShellSecurityError 判断是否为 Shell 参数安全策略拦截错误（可直接向用户展示具体拦截原因）。
+// isShellSecurityError 判断是否为 Shell 参数/AST 安全策略拦截错误（可直接向用户展示具体拦截原因）。
 func isShellSecurityError(err error) bool {
 	if err == nil {
 		return false
+	}
+	if services.IsShellPolicyError(err) || errors.Is(err, services.ErrShellJobDisabled) {
+		return true
 	}
 	msg := err.Error()
 	return strings.HasPrefix(msg, "高危命令已被安全策略拦截") ||
@@ -46,6 +51,13 @@ func isShellSecurityError(err error) bool {
 		strings.HasPrefix(msg, "高危环境变量已被安全策略拦截") ||
 		strings.HasPrefix(msg, "非法的环境变量名") ||
 		strings.Contains(msg, "包含非法空字符")
+}
+
+func shellSecurityStatusCode(err error) int {
+	if errors.Is(err, services.ErrShellJobDisabled) {
+		return http.StatusForbidden
+	}
+	return http.StatusBadRequest
 }
 
 // JobController 任务控制器
@@ -64,8 +76,7 @@ func NewJobController() *JobController {
 // Shell 任务等价于服务器命令执行，必须使用独立权限 job.shell.execute，
 // 不能仅凭普通任务权限（job.list.execute 等）操作。
 func (c *JobController) requireShellPermission(ctx *gin.Context) bool {
-	userID := ctx.GetUint("userID")
-	ok, err := middleware.HasAnyPermission(userID, "job.shell.execute")
+	ok, err := middleware.HasAnyPermissionContext(ctx, "job.shell.execute")
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "权限校验失败"})
 		return false
@@ -100,7 +111,7 @@ func (c *JobController) CreateJob(ctx *gin.Context) {
 	userID := ctx.GetUint("userID")
 	if err := c.jobService.CreateJob(&req, userID); err != nil {
 		if isShellSecurityError(err) {
-			ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			ctx.JSON(shellSecurityStatusCode(err), gin.H{"error": err.Error()})
 			return
 		}
 		respondClientError(ctx, http.StatusBadRequest, err, "任务创建失败", jobSafeMessages...)
@@ -138,7 +149,7 @@ func (c *JobController) UpdateJob(ctx *gin.Context) {
 	userID := ctx.GetUint("userID")
 	if err := c.jobService.UpdateJob(uint(jobID), &req, userID); err != nil {
 		if isShellSecurityError(err) {
-			ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			ctx.JSON(shellSecurityStatusCode(err), gin.H{"error": err.Error()})
 			return
 		}
 		respondClientError(ctx, http.StatusBadRequest, err, "任务更新失败", jobSafeMessages...)
@@ -182,6 +193,10 @@ func (c *JobController) StartJob(ctx *gin.Context) {
 	}
 
 	if err := c.jobService.StartJob(uint(jobID)); err != nil {
+		if isShellSecurityError(err) {
+			ctx.JSON(shellSecurityStatusCode(err), gin.H{"error": err.Error()})
+			return
+		}
 		respondClientError(ctx, http.StatusBadRequest, err, "任务启动失败", jobSafeMessages...)
 		return
 	}
@@ -214,7 +229,7 @@ func (c *JobController) GetJobList(ctx *gin.Context) {
 	}
 
 	// 任务参数可能包含数据库口令等凭据，只有持有 job.list.params 的用户才能看到明文
-	includeParams, err := middleware.HasAnyPermission(ctx.GetUint("userID"), "job.list.params")
+	includeParams, err := middleware.HasAnyPermissionContext(ctx, "job.list.params")
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "权限校验失败"})
 		return
@@ -237,7 +252,7 @@ func (c *JobController) GetJobDetail(ctx *gin.Context) {
 		return
 	}
 
-	includeParams, err := middleware.HasAnyPermission(ctx.GetUint("userID"), "job.list.params")
+	includeParams, err := middleware.HasAnyPermissionContext(ctx, "job.list.params")
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "权限校验失败"})
 		return
@@ -335,6 +350,17 @@ func (c *JobController) StreamJobHistoryLog(ctx *gin.Context) {
 		Duration int64  `json:"duration"`
 	}
 
+	statLog := func(path string) (int64, time.Time, bool) {
+		if path == "" {
+			return 0, time.Time{}, false
+		}
+		info, statErr := os.Stat(path)
+		if statErr != nil {
+			return 0, time.Time{}, false
+		}
+		return info.Size(), info.ModTime(), true
+	}
+
 	history, err := c.jobService.GetJobHistoryDetail(uint(historyID))
 	if err != nil {
 		writeSSE("error", gin.H{"error": "获取执行记录失败"})
@@ -344,6 +370,8 @@ func (c *JobController) StreamJobHistoryLog(ctx *gin.Context) {
 	lastOutput := history.Output
 	lastError := history.Error
 	lastStatus := history.Status
+	lastLogPath := history.LogPath
+	lastSize, lastModTime, lastHasFile := statLog(lastLogPath)
 
 	payload := streamPayload{
 		Output:   history.Output,
@@ -368,21 +396,39 @@ func (c *JobController) StreamJobHistoryLog(ctx *gin.Context) {
 		case <-ctx.Request.Context().Done():
 			return
 		case <-ticker.C:
-			current, fetchErr := c.jobService.GetJobHistoryDetail(uint(historyID))
+			current, fetchErr := c.jobService.GetJobHistoryMeta(uint(historyID))
 			if fetchErr != nil {
 				writeSSE("error", gin.H{"error": "读取日志失败"})
 				return
 			}
 
-			changed := current.Output != lastOutput || current.Error != lastError || current.Status != lastStatus
+			size, modTime, hasFile := statLog(current.LogPath)
+			fileChanged := current.LogPath != lastLogPath || hasFile != lastHasFile ||
+				(hasFile && (size != lastSize || !modTime.Equal(lastModTime)))
+			statusChanged := current.Status != lastStatus
+
+			curOutput := lastOutput
+			curError := lastError
+			if fileChanged || statusChanged {
+				if readErr := current.ReadLogFromFile(); readErr == nil {
+					curOutput = current.Output
+					curError = current.Error
+				}
+				lastLogPath = current.LogPath
+				lastSize = size
+				lastModTime = modTime
+				lastHasFile = hasFile
+			}
+
+			changed := curOutput != lastOutput || curError != lastError || statusChanged
 			if changed {
 				idleTicks = 0
-				lastOutput = current.Output
-				lastError = current.Error
+				lastOutput = curOutput
+				lastError = curError
 				lastStatus = current.Status
 				p := streamPayload{
-					Output:   current.Output,
-					Error:    current.Error,
+					Output:   curOutput,
+					Error:    curError,
 					Status:   current.Status,
 					Duration: current.Duration,
 				}
@@ -395,8 +441,8 @@ func (c *JobController) StreamJobHistoryLog(ctx *gin.Context) {
 				}
 			} else if current.Status != -1 {
 				writeSSE("done", streamPayload{
-					Output:   current.Output,
-					Error:    current.Error,
+					Output:   curOutput,
+					Error:    curError,
 					Status:   current.Status,
 					Duration: current.Duration,
 				})
@@ -433,6 +479,10 @@ func (c *JobController) ExecuteJob(ctx *gin.Context) {
 	}
 
 	if err := c.jobService.ExecuteJob(uint(jobID)); err != nil {
+		if isShellSecurityError(err) {
+			ctx.JSON(shellSecurityStatusCode(err), gin.H{"error": err.Error()})
+			return
+		}
 		respondClientError(ctx, http.StatusBadRequest, err, "任务执行失败", jobSafeMessages...)
 		return
 	}
@@ -505,6 +555,10 @@ func (c *JobController) ExecuteJobs(ctx *gin.Context) {
 
 	for _, jobID := range req.IDs {
 		if err := c.jobService.ExecuteJob(jobID); err != nil {
+			if isShellSecurityError(err) {
+				ctx.JSON(shellSecurityStatusCode(err), gin.H{"error": err.Error()})
+				return
+			}
 			respondClientError(ctx, http.StatusBadRequest, err, "任务执行失败", jobSafeMessages...)
 			return
 		}

@@ -20,7 +20,6 @@
               v-model="keyword"
               placeholder="按名称或地址搜索连接…"
               class="pl-8"
-              @input="onSearch"
             />
           </div>
           <Button :variant="showCreate ? 'secondary' : 'default'" @click="toggleCreate">
@@ -220,7 +219,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { Database, Eye, EyeOff, Loader2, Plus, Search, Star, Trash2, X } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { createConnection, deleteConnection, testConnection } from '@/api/redis'
@@ -243,7 +242,10 @@ import { Switch } from '@/components/ui/switch'
 const props = defineProps<{ visible: boolean }>()
 const emit = defineEmits(['update:visible', 'refresh'])
 const store = useRedisStore()
-const keyword = ref('')
+const keyword = computed({
+  get: () => store.keyword,
+  set: (value: string) => store.setKeyword(value),
+})
 const showCreate = ref(false)
 const showPassword = ref(false)
 const confirmDeleteOpen = ref(false)
@@ -253,10 +255,7 @@ const deleting = ref(false)
 const creating = ref(false)
 const testingId = ref<number | undefined>(undefined)
 
-const list = computed(() => {
-  store.setKeyword(keyword.value)
-  return store.filtered()
-})
+const list = computed(() => store.filtered())
 const form = ref({ name: '', host: '', port: 6379, username: '', password: '', db: 0, use_tls: false })
 
 function close() {
@@ -287,10 +286,14 @@ function onDbInput(value: string | number) {
   form.value.db = Number.isNaN(n) ? 0 : n
 }
 
-async function fetchList() {
-  await store.fetchConnections()
-}
-onMounted(fetchList)
+watch(
+  () => props.visible,
+  (visible) => {
+    if (visible && !store.loaded) {
+      store.fetchConnections()
+    }
+  },
+)
 
 async function test(id: number) {
   testingId.value = id
@@ -318,7 +321,7 @@ async function confirmRemove() {
     await deleteConnection(pendingDeleteId.value)
     confirmDeleteOpen.value = false
     toast.success('连接已删除')
-    await fetchList()
+    await store.fetchConnections(true)
     emit('refresh')
   } finally {
     deleting.value = false
@@ -337,7 +340,7 @@ async function create() {
     form.value = { name: '', host: '', port: 6379, username: '', password: '', db: 0, use_tls: false }
     showCreate.value = false
     toast.success('连接创建成功')
-    await fetchList()
+    await store.fetchConnections(true)
     emit('refresh')
   } finally {
     creating.value = false
@@ -346,8 +349,5 @@ async function create() {
 
 function fav(id: number) {
   store.toggleFavorite(id)
-}
-function onSearch() {
-  /* 已通过 computed 自动过滤 */
 }
 </script>

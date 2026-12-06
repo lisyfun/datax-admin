@@ -20,20 +20,20 @@ server:
     - "::1"
 
 db:
-  type: postgres  # 数据库类型: mysql, postgres
+  type: postgres  # 数据库类型: mysql, postgres, gaussdb
   host: host.docker.internal
   port: 15432
   username: postgres
   # 请通过环境变量 DB_PASSWORD 注入
   password: ""
   dbname: datax_admin
+  schema: public   # PostgreSQL / GaussDB Schema
   max_idle_conns: 10
   max_open_conns: 100
-  conn_max_lifetime: 3600
+  conn_max_lifetime: 3600  # 连接最大存活时间（秒）
   log_mode: warn
-  charset: utf8mb4
   time_zone: Asia/Shanghai
-  ssl_mode: disable  # PostgreSQL SSL模式: disable, require, verify-ca, verify-full
+  ssl_mode: disable  # PostgreSQL / GaussDB SSL模式: disable, require, verify-ca, verify-full
 
 datax:
   home: "/app"  # DataX 安装目录
@@ -103,9 +103,12 @@ redis:
 
 # 任务安全配置
 job:
+  # Shell 任务安全策略已升级为基于 mvdan.cc/sh/v3 的 AST 语义校验并存储于数据库（shell_security_policies），
+  # 管理员可在页面「任务管理 → Shell 安全策略」动态管理（含命令白/黑名单、解释器、工作目录、语法防绕过选项等）。
+  # 此处的 job.shell 配置仅在数据库尚无策略记录时作为首次启动的初始种子回退值，后续以数据库策略为准。
   shell:
-    enabled: false             # Shell 任务默认关闭，开启后仍需 job.shell.execute 权限
-    allowed_commands: []       # 命令白名单（完整命令精确匹配）；为空表示允许任意命令（不推荐）
+    enabled: false             # 初始种子：默认关闭 Shell 任务，开启后仍需 job.shell.execute 权限
+    allowed_commands: []       # 初始种子：允许的命令名白名单（AST 校验）；留空表示不限白名单、仅受默认黑名单约束
   http:
     allow_private_networks: false  # 是否允许访问内网/回环/云元数据地址（防 SSRF）
     allowed_hosts: []              # 主机白名单（精确主机名或 *.example.com）；为空不限制

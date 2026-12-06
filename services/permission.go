@@ -188,10 +188,12 @@ func (s *PermissionService) GetUserPermissions(userID uint) ([]types.PermissionR
 			return nil, err
 		}
 	} else {
-		err = models.DB.Distinct("permissions.*").
-			Joins("JOIN role_permissions ON role_permissions.permission_id = permissions.id").
-			Joins("JOIN user_roles ON user_roles.role_id = role_permissions.role_id").
-			Where("user_roles.user_id = ? AND permissions.status = 1", userID).
+		err = models.DB.Model(&models.Permission{}).
+			Distinct("permissions.*").
+			Joins("JOIN role_permissions ON role_permissions.permission_id = permissions.id AND role_permissions.deleted_at IS NULL").
+			Joins("JOIN user_roles ON user_roles.role_id = role_permissions.role_id AND user_roles.deleted_at IS NULL").
+			Joins("JOIN roles ON roles.id = user_roles.role_id AND roles.deleted_at IS NULL AND roles.status = 1").
+			Where("user_roles.user_id = ? AND permissions.deleted_at IS NULL AND permissions.status = 1", userID).
 			Order("permissions.sort").
 			Find(&permissions).Error
 
@@ -241,9 +243,10 @@ func (s *PermissionService) GetUserMenus(userID uint) (*types.PermissionTreeResp
 		query = query.Where("permissions.status = 1 AND permissions.type = 'menu'")
 	} else {
 		query = query.Distinct("permissions.*").
-			Joins("JOIN role_permissions ON role_permissions.permission_id = permissions.id and role_permissions.deleted_at IS NULL").
-			Joins("JOIN user_roles ON user_roles.role_id = role_permissions.role_id").
-			Where("user_roles.user_id = ? AND permissions.status = 1 AND permissions.type = 'menu'", userID)
+			Joins("JOIN role_permissions ON role_permissions.permission_id = permissions.id AND role_permissions.deleted_at IS NULL").
+			Joins("JOIN user_roles ON user_roles.role_id = role_permissions.role_id AND user_roles.deleted_at IS NULL").
+			Joins("JOIN roles ON roles.id = user_roles.role_id AND roles.deleted_at IS NULL AND roles.status = 1").
+			Where("user_roles.user_id = ? AND permissions.deleted_at IS NULL AND permissions.status = 1 AND permissions.type = 'menu'", userID)
 	}
 	err = query.Order("permissions.sort").Find(&allUserPermissions).Error
 

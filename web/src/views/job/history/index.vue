@@ -614,6 +614,7 @@ const onPageChange = (current: number) => {
 
 const onPageSizeChange = (pageSize: number) => {
   if (isUnmounted) return;
+  pagination.current = 1;
   pagination.pageSize = pageSize;
   fetchData();
 };

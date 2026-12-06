@@ -100,6 +100,7 @@ func (c *RedisController) UpdateConnection(ctx *gin.Context) {
 		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
+	c.svc.InvalidateConnection(uint(id))
 	ctx.JSON(http.StatusOK, gin.H{"message": "更新成功"})
 }
 
@@ -113,6 +114,7 @@ func (c *RedisController) DeleteConnection(ctx *gin.Context) {
 		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
+	c.svc.InvalidateConnection(uint(id))
 	ctx.JSON(http.StatusOK, gin.H{"message": "删除成功"})
 }
 
@@ -122,13 +124,10 @@ func (c *RedisController) TestConnection(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "无效的ID"})
 		return
 	}
-	if _, err := c.svc.KeyType(ctx, uint(id), 0, "__ping__"); err != nil {
-		// 使用 svc.getClientByConnectionID + Ping 更直接，此处复用 svc
-		if _, err2 := c.svc.GetTTL(ctx, uint(id), 0, "__ping__"); err2 != nil {
-			logRequestError(ctx, err2)
-			ctx.JSON(http.StatusBadRequest, gin.H{"ok": false, "error": "Redis 连接测试失败"})
-			return
-		}
+	if err := c.svc.Ping(ctx, uint(id), 0); err != nil {
+		logRequestError(ctx, err)
+		ctx.JSON(http.StatusBadRequest, gin.H{"ok": false, "error": "Redis 连接测试失败"})
+		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"ok": true})
 }
@@ -181,17 +180,12 @@ func (c *RedisController) ListKeys(ctx *gin.Context) {
 		respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", err)
 		return
 	}
-	// 可选类型过滤
-	if req.Type != "" {
-		filtered := make([]string, 0, len(keys))
-		for _, k := range keys {
-			typ, e := c.svc.KeyType(ctx, req.ConnID, req.DB, k)
-			if e != nil {
-				continue
-			}
-			if typ == req.Type {
-				filtered = append(filtered, k)
-			}
+	// 可选类型过滤（使用 Pipeline 批量查询 TYPE，避免 N+1 往返）
+	if req.Type != "" && len(keys) > 0 {
+		filtered, filterErr := c.svc.FilterKeysByType(ctx, req.ConnID, req.DB, keys, req.Type)
+		if filterErr != nil {
+			respondError(ctx, http.StatusInternalServerError, "Redis 操作失败", filterErr)
+			return
 		}
 		keys = filtered
 	}
@@ -574,6 +568,10 @@ func (c *RedisController) ExecuteCLIBulk(ctx *gin.Context) {
 	}
 	if len(body.Lines) == 0 {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "命令为空"})
+		return
+	}
+	if len(body.Lines) > services.MaxRedisBulkLines {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "单次批量执行命令条数过多"})
 		return
 	}
 	argvv := make([][]string, len(body.Lines))

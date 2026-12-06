@@ -358,7 +358,7 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, onMounted, onUnmounted, computed, nextTick, inject, watch } from 'vue';
+import { ref, onMounted, onUnmounted, computed, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   Activity,
@@ -377,7 +377,12 @@ import {
   Users,
   XCircle,
 } from '@lucide/vue';
-import * as echarts from 'echarts';
+import * as echarts from 'echarts/core';
+import { LineChart } from 'echarts/charts';
+import { TooltipComponent, GridComponent, DataZoomComponent } from 'echarts/components';
+import { CanvasRenderer } from 'echarts/renderers';
+
+echarts.use([LineChart, TooltipComponent, GridComponent, DataZoomComponent, CanvasRenderer]);
 import { getDashboard } from '@/api/dashboard';
 import { useUserStore } from '@/stores/user';
 import { formatDateTime } from '@/utils/date';
@@ -573,7 +578,6 @@ const envSpecs = computed(() => [
 const chartRef = ref<HTMLElement>();
 let chart: echarts.ECharts | null = null;
 let resizeObserver: ResizeObserver | null = null;
-const collapsed = inject('collapsed', ref(false));
 
 const isDarkTheme = () => document.documentElement.classList.contains('dark');
 
@@ -685,10 +689,17 @@ const buildChartOption = () => {
           borderWidth: 1.5,
         },
         areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: dark ? 'rgba(52, 211, 153, 0.22)' : 'rgba(5, 150, 105, 0.16)' },
-            { offset: 1, color: dark ? 'rgba(52, 211, 153, 0)' : 'rgba(5, 150, 105, 0)' },
-          ]),
+          color: {
+            type: 'linear' as const,
+            x: 0,
+            y: 0,
+            x2: 0,
+            y2: 1,
+            colorStops: [
+              { offset: 0, color: dark ? 'rgba(52, 211, 153, 0.22)' : 'rgba(5, 150, 105, 0.16)' },
+              { offset: 1, color: dark ? 'rgba(52, 211, 153, 0)' : 'rgba(5, 150, 105, 0)' },
+            ],
+          },
         },
       },
       {
@@ -709,10 +720,17 @@ const buildChartOption = () => {
           borderWidth: 1.5,
         },
         areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: dark ? 'rgba(248, 113, 113, 0.2)' : 'rgba(220, 38, 38, 0.14)' },
-            { offset: 1, color: dark ? 'rgba(248, 113, 113, 0)' : 'rgba(220, 38, 38, 0)' },
-          ]),
+          color: {
+            type: 'linear' as const,
+            x: 0,
+            y: 0,
+            x2: 0,
+            y2: 1,
+            colorStops: [
+              { offset: 0, color: dark ? 'rgba(248, 113, 113, 0.2)' : 'rgba(220, 38, 38, 0.14)' },
+              { offset: 1, color: dark ? 'rgba(248, 113, 113, 0)' : 'rgba(220, 38, 38, 0)' },
+            ],
+          },
         },
       },
     ],
@@ -773,13 +791,6 @@ const themeObserver = new MutationObserver(() => {
   if (chart) {
     chart.setOption(buildChartOption(), true);
   }
-});
-
-// 侧边栏折叠动画结束后自适应图表宽度
-watch(collapsed, () => {
-  window.setTimeout(() => {
-    chart?.resize();
-  }, 240);
 });
 
 onMounted(() => {

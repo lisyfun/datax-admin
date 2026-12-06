@@ -163,6 +163,12 @@ func isHTTPS(c *gin.Context) bool {
 	return strings.EqualFold(proto, "https")
 }
 
+// cookieSecure 会话 Cookie 是否带 Secure 标记。
+// 与登录/登出逻辑保持一致：配置项 auth.cookie_secure=true 或请求本身为 HTTPS 时开启。
+func cookieSecure(c *gin.Context) bool {
+	return config.GlobalConfig.Auth.CookieSecure || isHTTPS(c)
+}
+
 // clearSession 立即清除当前会话 Cookie。
 func clearSession(c *gin.Context, session sessions.Session) {
 	session.Clear()
@@ -170,7 +176,7 @@ func clearSession(c *gin.Context, session sessions.Session) {
 		Path:     "/",
 		MaxAge:   -1,
 		HttpOnly: true,
-		Secure:   isHTTPS(c),
+		Secure:   cookieSecure(c),
 		SameSite: http.SameSiteLaxMode,
 	})
 	_ = session.Save()

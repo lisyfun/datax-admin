@@ -17,6 +17,13 @@ import type {
   JobHistoryListResponse,
 } from './types';
 
+import type {
+  ShellSecurityPolicy,
+  ShellSecurityPolicyInput,
+  ShellPolicyValidateRequest,
+  ShellPolicyValidateResult,
+} from '@/types/job';
+
 export type {
   Job,
   JobType,
@@ -32,6 +39,10 @@ export type {
   JobHistory,
   JobHistoryListRequest,
   JobHistoryListResponse,
+  ShellSecurityPolicy,
+  ShellSecurityPolicyInput,
+  ShellPolicyValidateRequest,
+  ShellPolicyValidateResult,
 };
 
 // 获取任务列表
@@ -104,5 +115,24 @@ export function cancelJobHistory(id: number): Promise<AxiosResponse<void>> {
 export function getJobHistoryStreamUrl(id: number): string {
   const base = (import.meta.env.VITE_API_BASE_URL || '/datax/api/v1').replace(/\/$/, '');
   return `${base}/jobs/history/${id}/stream`;
+}
+
+// 获取 Shell 任务安全策略
+export function getShellPolicy(): Promise<AxiosResponse<{ data: ShellSecurityPolicy }>> {
+  return request.get('/jobs/shell-policy');
+}
+
+// 更新 Shell 任务安全策略（仅管理员）
+export function updateShellPolicy(
+  data: ShellSecurityPolicyInput,
+): Promise<AxiosResponse<{ data: ShellSecurityPolicy }>> {
+  return request.put('/jobs/shell-policy', data);
+}
+
+// 预检 Shell 脚本是否符合 AST 安全策略
+export function validateShellScript(
+  data: ShellPolicyValidateRequest,
+): Promise<AxiosResponse<{ data: ShellPolicyValidateResult }>> {
+  return request.post('/jobs/shell-policy/validate', data);
 }
 

@@ -2,6 +2,7 @@ package models
 
 import (
 	"crypto/rand"
+	"database/sql"
 	"datax-admin/config"
 	"datax-admin/utils/logger"
 	"encoding/base64"
@@ -482,33 +483,35 @@ func clearExistingData() error {
 			dbType = "mysql"
 		}
 
-		switch dbType {
-		case "postgres", "postgresql":
-			// PostgreSQL 使用 TRUNCATE 重置序列（更可靠的方法）
+		if isPostgresDialect(dbType) {
+			// PostgreSQL / GaussDB 使用 TRUNCATE 重置序列（更可靠的方法）
 			tables := []string{"permissions", "roles", "users", "role_permissions", "user_roles"}
 			for _, table := range tables {
 				// 使用 TRUNCATE RESTART IDENTITY 重置序列
-				sql := "TRUNCATE TABLE " + table + " RESTART IDENTITY CASCADE"
-				if err := tx.Exec(sql).Error; err != nil {
+				truncateSQL := "TRUNCATE TABLE " + table + " RESTART IDENTITY CASCADE"
+				if err := tx.Exec(truncateSQL).Error; err != nil {
 					logger.Error("重置表 %s 失败: %v", table, err)
-					// 如果 TRUNCATE 失败，尝试手动重置序列
-					seqName := table + "_id_seq"
-					resetSQL := "SELECT setval('" + seqName + "', 1, false)"
-					if err2 := tx.Exec(resetSQL).Error; err2 != nil {
-						logger.Error("手动重置序列 %s 也失败: %v", seqName, err2)
+					// 如果 TRUNCATE 失败，尝试通过 pg_get_serial_sequence 手动重置序列（兼容自定义 schema）
+					var seqName sql.NullString
+					if errSeq := tx.Raw("SELECT pg_get_serial_sequence(?, 'id')", table).Scan(&seqName).Error; errSeq != nil || !seqName.Valid || seqName.String == "" {
+						logger.Error("查询表 %s 的序列名失败: %v", table, errSeq)
+						continue
+					}
+					if err2 := tx.Exec("SELECT setval(?, 1, false)", seqName.String).Error; err2 != nil {
+						logger.Error("手动重置序列 %s 也失败: %v", seqName.String, err2)
 					} else {
-						logger.Info("手动重置序列成功: %s", seqName)
+						logger.Info("手动重置序列成功: %s", seqName.String)
 					}
 				} else {
 					logger.Info("成功重置表和序列: %s", table)
 				}
 			}
-		default:
+		} else {
 			// MySQL 重置自增ID
-			tables := []string{"users", "roles", "permissions"}
+			tables := []string{"users", "roles", "permissions", "role_permissions", "user_roles"}
 			for _, table := range tables {
-				sql := "ALTER TABLE " + table + " AUTO_INCREMENT = 1"
-				if err := tx.Exec(sql).Error; err != nil {
+				alterSQL := "ALTER TABLE " + table + " AUTO_INCREMENT = 1"
+				if err := tx.Exec(alterSQL).Error; err != nil {
 					logger.Error("重置 %s 自增ID失败: %v", table, err)
 				} else {
 					logger.Info("成功重置 %s 自增ID", table)

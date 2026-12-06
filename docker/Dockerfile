@@ -24,7 +24,7 @@ RUN apk add --no-cache tzdata bash curl openssh-client libcap && \
 ARG BINARY_NAME=datax-admin
 ARG BINARY_VERSION=linux-amd64
 ARG DATAX_VERSION=linux-amd64
-ARG CONFIG_FILE=./config.yaml
+ARG CONFIG_FILE=./config-mysql.yaml
 
 
 # 复制前端构建产物

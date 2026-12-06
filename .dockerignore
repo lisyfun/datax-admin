@@ -1,0 +1,34 @@
+# Git & IDE metadata
+.git/
+.gitignore
+.DS_Store
+.vscode/
+.cursor/
+.trae/
+.qoder/
+.orca/
+.spec-workflow/
+
+# Local runtime state, secrets, and debug config (NEVER bake into image)
+config.yaml
+data/
+logs/
+tmp/
+uploads/
+*.local
+*.log
+*.tar
+*.tar.gz
+
+# Heavy frontend dev/source artifacts (image only copies ./web/dist)
+web/node_modules/
+web/src/
+web/public/
+
+# Docs and helper scripts not needed in runtime image
+docs/
+scripts/
+sql/
+tools/
+README.md
+Makefile

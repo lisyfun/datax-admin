@@ -7,6 +7,14 @@
         </Badge>
       </template>
       <template #actions>
+        <Button
+          v-if="canViewShellPolicy"
+          variant="outline"
+          @click="showShellPolicy = true"
+        >
+          <ShieldCheck class="size-4" />
+          Shell 安全策略
+        </Button>
         <Button v-permission="'job.list.create'" @click="handleCreate">
           <Plus class="size-4" />
           新建任务
@@ -335,7 +343,18 @@
       v-model:visible="showForm"
       :is-edit="isEdit"
       :job-data="currentJob"
+      :can-view-shell-policy="canViewShellPolicy"
+      :can-manage-shell-policy="isAdmin"
+      :shell-policy-version="shellPolicyVersion"
       @success="handleFormSuccess"
+      @open-shell-policy="showShellPolicy = true"
+    />
+
+    <!-- Shell 安全策略对话框 -->
+    <ShellPolicyDialog
+      v-model:open="showShellPolicy"
+      :can-edit="isAdmin"
+      @saved="handleShellPolicySaved"
     />
 
     <ConfirmDialog
@@ -368,11 +387,14 @@ import {
   Plus,
   RefreshCw,
   Search,
+  ShieldCheck,
   Terminal,
   Trash2,
   XIcon,
 } from '@lucide/vue';
 import { usePageRefresh } from '@/composables/usePageRefresh';
+import { useUserStore } from '@/stores/user';
+import { usePermissionStore } from '@/stores/permission';
 import PageHeader from '@/components/common/PageHeader.vue';
 import DataPagination from '@/components/common/DataPagination.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
@@ -404,8 +426,32 @@ import {
   executeJobs,
 } from '@/api/job';
 import JobForm from './components/JobForm.vue';
+import ShellPolicyDialog from './components/ShellPolicyDialog.vue';
 
 const router = useRouter();
+const userStore = useUserStore();
+const permissionStore = usePermissionStore();
+
+const isAdmin = computed(() => {
+  const info = userStore.userInfo;
+  if (info?.roles?.some((r) => r.code === 'admin')) return true;
+  if (info?.username === 'admin') return true;
+  return (
+    permissionStore.hasPermissionCode('system.roles.permission') &&
+    permissionStore.hasPermissionCode('system.permissions.update')
+  );
+});
+
+const canViewShellPolicy = computed(
+  () => isAdmin.value || permissionStore.hasPermissionCode('job.shell.execute'),
+);
+
+const showShellPolicy = ref(false);
+const shellPolicyVersion = ref(0);
+
+const handleShellPolicySaved = () => {
+  shellPolicyVersion.value += 1;
+};
 
 const loading = ref(false);
 const renderData = ref<Job[]>([]);
@@ -514,6 +560,7 @@ const onPageChange = (current: number) => {
 };
 
 const onPageSizeChange = (pageSize: number) => {
+  pagination.current = 1;
   pagination.pageSize = pageSize;
   fetchData();
 };

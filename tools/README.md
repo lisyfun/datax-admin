@@ -4,7 +4,7 @@
 
 ## 功能特性
 
-- 🗄️ **多数据库支持**: 支持 MySQL 和 PostgreSQL
+- 🗄️ **多数据库支持**: 支持 MySQL、PostgreSQL 和 GaussDB
 - 📋 **配置文件选择**: 可以指定不同的配置文件
 - 🔄 **安全重置**: 按照外键依赖顺序安全清理数据
 - 🔢 **序列重置**: 自动重置自增ID和序列
@@ -46,7 +46,7 @@ go build -o reset_tool tools/reset_data.go
 
 | 参数 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
-| `-db` | string | mysql | 数据库类型 (mysql\|postgres) |
+| `-db` | string | mysql | 数据库类型 (mysql\|postgres\|gaussdb) |
 | `-config` | string | 自动选择 | 配置文件路径 |
 | `-help` | bool | false | 显示帮助信息 |
 
@@ -89,11 +89,14 @@ ALTER TABLE roles AUTO_INCREMENT = 1;
 ALTER TABLE permissions AUTO_INCREMENT = 1;
 ```
 
-### PostgreSQL
+### PostgreSQL / GaussDB
+工具在事务内通过 `pg_get_serial_sequence` 自动重置全部 5 张表（`users`、`roles`、`permissions`、`role_permissions`、`user_roles`）的序列，兼容自定义 `db.schema`：
 ```sql
-SELECT setval('users_id_seq', 1, false);
-SELECT setval('roles_id_seq', 1, false);
-SELECT setval('permissions_id_seq', 1, false);
+SELECT setval(pg_get_serial_sequence('users', 'id'), 1, false);
+SELECT setval(pg_get_serial_sequence('roles', 'id'), 1, false);
+SELECT setval(pg_get_serial_sequence('permissions', 'id'), 1, false);
+SELECT setval(pg_get_serial_sequence('role_permissions', 'id'), 1, false);
+SELECT setval(pg_get_serial_sequence('user_roles', 'id'), 1, false);
 ```
 
 ## 默认数据
@@ -106,7 +109,7 @@ SELECT setval('permissions_id_seq', 1, false);
 
 ### 默认用户
 - **用户名**: admin
-- **密码**: 首次启动时随机生成并输出到启动日志，或由 `init.default_password` 配置指定
+- **密码**: 未配置 `init.default_password` 时随机生成并写入 `data/initial_admin_password.txt`（权限 0600，不打印到日志），或由 `init.default_password` 配置指定
 - **角色**: 超级管理员
 
 ### 权限菜单
@@ -129,7 +132,7 @@ $ go run tools/reset_data.go -db mysql
 ✅ 数据重置完成！
 👤 默认管理员账号：
    用户名: admin
-   密码: 请查看启动日志中的随机初始密码（或 init.default_password 配置）
+   密码: 已随机生成并写入 data/initial_admin_password.txt（权限 0600，请登录后立即修改并删除该文件）
 ```
 
 ### 示例2: 重置PostgreSQL数据
@@ -146,7 +149,7 @@ $ go run tools/reset_data.go -db postgres
 ✅ 数据重置完成！
 👤 默认管理员账号：
    用户名: admin
-   密码: 请查看启动日志中的随机初始密码（或 init.default_password 配置）
+   密码: 已随机生成并写入 data/initial_admin_password.txt（权限 0600，请登录后立即修改并删除该文件）
 ```
 
 ## 注意事项

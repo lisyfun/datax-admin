@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -19,6 +20,12 @@ var (
 	WarnLogger  *log.Logger
 	ErrorLogger *log.Logger
 	DebugLogger *log.Logger
+
+	logFileMu     sync.Mutex
+	activeLogFile *os.File
+
+	rootDirOnce   sync.Once
+	cachedRootDir string
 )
 
 // Config 日志配置
@@ -45,6 +52,13 @@ func Init() error {
 		return fmt.Errorf("打开日志文件失败: %v", err)
 	}
 
+	logFileMu.Lock()
+	if activeLogFile != nil {
+		_ = activeLogFile.Close()
+	}
+	activeLogFile = logFile
+	logFileMu.Unlock()
+
 	// 同时输出到文件和控制台
 	multiWriter := io.MultiWriter(os.Stdout, logFile)
 
@@ -57,10 +71,22 @@ func Init() error {
 	return nil
 }
 
+// Close 关闭当前打开的日志文件句柄（用于优雅停机）
+func Close() error {
+	logFileMu.Lock()
+	defer logFileMu.Unlock()
+	if activeLogFile == nil {
+		return nil
+	}
+	err := activeLogFile.Close()
+	activeLogFile = nil
+	return err
+}
+
 // formatLog 格式化日志消息
 func formatLog(level, msg string) string {
-	// 获取调用者的文件名和行号
-	_, file, line, ok := runtime.Caller(2)
+	// 获取调用者的文件名和行号（跳过 formatLog -> outputLog -> Info/Warn/Error/Debug/Fatal）
+	_, file, line, ok := runtime.Caller(3)
 	if !ok {
 		file = "unknown"
 		line = 0
@@ -90,55 +116,62 @@ func formatLog(level, msg string) string {
 	)
 }
 
-// getRootDir 获取项目根目录
+// getRootDir 获取项目根目录（使用 sync.Once 缓存，避免每条日志都执行文件系统遍历）
 func getRootDir() string {
-	// 从当前目录开始向上查找 go.mod 文件
-	dir, err := os.Getwd()
-	if err != nil {
-		return ""
-	}
-
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-			return dir
+	rootDirOnce.Do(func() {
+		dir, err := os.Getwd()
+		if err != nil {
+			return
 		}
 
-		parentDir := filepath.Dir(dir)
-		if parentDir == dir {
-			// 已经到达根目录仍未找到 go.mod
-			return ""
+		for {
+			if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+				cachedRootDir = dir
+				return
+			}
+
+			parentDir := filepath.Dir(dir)
+			if parentDir == dir {
+				return
+			}
+			dir = parentDir
 		}
-		dir = parentDir
+	})
+	return cachedRootDir
+}
+
+func outputLog(l *log.Logger, level, format string, v ...any) {
+	msg := fmt.Sprintf(format, v...)
+	formatted := formatLog(level, msg)
+	if l != nil {
+		l.Println(formatted)
+		return
 	}
+	log.Println(formatted)
 }
 
 // Info 记录信息级别的日志
 func Info(format string, v ...any) {
-	msg := fmt.Sprintf(format, v...)
-	InfoLogger.Println(formatLog("INFO", msg))
+	outputLog(InfoLogger, "INFO", format, v...)
 }
 
 // Warn 记录警告级别的日志
 func Warn(format string, v ...any) {
-	msg := fmt.Sprintf(format, v...)
-	WarnLogger.Println(formatLog("WARN", msg))
+	outputLog(WarnLogger, "WARN", format, v...)
 }
 
 // Error 记录错误级别的日志
 func Error(format string, v ...any) {
-	msg := fmt.Sprintf(format, v...)
-	ErrorLogger.Println(formatLog("ERROR", msg))
+	outputLog(ErrorLogger, "ERROR", format, v...)
 }
 
 // Debug 记录调试级别的日志
 func Debug(format string, v ...any) {
-	msg := fmt.Sprintf(format, v...)
-	DebugLogger.Println(formatLog("DEBUG", msg))
+	outputLog(DebugLogger, "DEBUG", format, v...)
 }
 
 // Fatal 记录致命错误并退出程序
 func Fatal(format string, v ...any) {
-	msg := fmt.Sprintf(format, v...)
-	ErrorLogger.Println(formatLog("FATAL", msg))
+	outputLog(ErrorLogger, "FATAL", format, v...)
 	os.Exit(1)
 }

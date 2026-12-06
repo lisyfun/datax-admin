@@ -19,7 +19,7 @@ DataX Admin 是一个基于 Go 和 Vue.js 构建的现代化数据同步任务�
 - 🐳 **容器化部署** - 支持多架构部署（AMD64/ARM64）
 
 ### 技术特性
-- 🎨 **现代化 UI** - 基于 Arco Design Vue 的现代化界面
+- 🎨 **现代化 UI** - 基于 shadcn-vue + Reka UI + Tailwind CSS v4 的现代化界面
 - 🔒 **安全认证** - 基于 Cookie 的会话认证与 RBAC 权限；传输机密性请依赖 HTTPS（前端内置加密仅为混淆，不提供机密性）
 - 🚀 **热重载开发** - 开发环境支持前后端热重载
 - 📱 **响应式设计** - 适配各种屏幕尺寸
@@ -28,44 +28,29 @@ DataX Admin 是一个基于 Go 和 Vue.js 构建的现代化数据同步任务�
 ## 系统要求
 
 - Go 1.27.4 或更高版本（go.mod 已声明 `go 1.27.4`，低于该版本会由 Go 自动下载工具链）
-- Node.js 18 或更高版本
-- 数据库（二选一）：
+- Node.js 22 或更高版本 + pnpm
+- 数据库（三选一）：
   - MySQL 8.0 或更高版本
   - PostgreSQL 12 或更高版本
+  - GaussDB（兼容 PostgreSQL 协议）
 - DataX 环境
 
 ## 快速开始
 
 ### 使用 Docker（推荐）
 
-#### 方式一：Docker Compose（最简单）
-
-**使用 PostgreSQL 数据库：**
-```bash
-# 下载 PostgreSQL 版本的 docker-compose 文件
-curl -O https://raw.githubusercontent.com/lisyfun/datax-admin/main/docker-compose-postgres.yml
-
-# 启动服务（包含 PostgreSQL 数据库）
-docker-compose -f docker-compose-postgres.yml up -d
-```
-
-**使用 MySQL 数据库：**
-```bash
-# 下载 MySQL 版本的 docker-compose 文件
-curl -O https://raw.githubusercontent.com/lisyfun/datax-admin/main/docker-compose-mysql.yml
-
-# 启动服务（包含 MySQL 数据库）
-docker-compose -f docker-compose-mysql.yml up -d
-```
-
-#### 方式二：单独运行容器
-
 1. 拉取镜像
 ```bash
 docker pull lisongyu/datax-admin:latest
 ```
 
-2. 运行容器
+2. 准备持久化目录（容器内应用与 nginx 以 uid/gid 10001 运行）
+```bash
+mkdir -p logs data
+chown -R 10001:10001 logs data
+```
+
+3. 运行容器
 
 **使用 MySQL 数据库：**
 ```bash
@@ -73,52 +58,59 @@ docker run -d \
   --name datax-admin \
   -p 28080:80 \
   -v $(pwd)/logs:/app/logs \
+  -v $(pwd)/data:/app/data \
   -e DB_TYPE=mysql \
-  -e DB_HOST=localhost \
+  -e DB_HOST=host.docker.internal \
   -e DB_PORT=3306 \
   -e DB_USERNAME=root \
   -e DB_PASSWORD=your_password \
-  -e DB_NAME=datax_admin \
+  -e DB_DBNAME=datax_admin \
   -e AUTH_SECRET="$(openssl rand -base64 48)" \
   lisongyu/datax-admin:latest
 ```
 
-**使用 PostgreSQL 数据库：**
+**使用 PostgreSQL / GaussDB 数据库：**
 ```bash
 docker run -d \
   --name datax-admin \
   -p 28080:80 \
   -v $(pwd)/logs:/app/logs \
+  -v $(pwd)/data:/app/data \
   -e DB_TYPE=postgres \
-  -e DB_HOST=localhost \
+  -e DB_HOST=host.docker.internal \
   -e DB_PORT=5432 \
   -e DB_USERNAME=postgres \
   -e DB_PASSWORD=your_password \
-  -e DB_NAME=datax_admin \
+  -e DB_DBNAME=datax_admin \
+  -e DB_SCHEMA=public \
   -e DB_SSL_MODE=disable \
   -e DB_TIME_ZONE=Asia/Shanghai \
   -e AUTH_SECRET="$(openssl rand -base64 48)" \
   lisongyu/datax-admin:latest
 ```
 
+> 说明：Linux 宿主机如未启用 `host.docker.internal`，请将 `DB_HOST` 替换为数据库实际可达 IP/域名，或在 `docker run` 中添加 `--add-host=host.docker.internal:host-gateway`。通过纯 HTTP（非 HTTPS）访问非 localhost 地址时，请额外设置 `-e AUTH_COOKIE_SECURE=false`。
+
 **环境变量说明：**
-- `DB_TYPE`: 数据库类型（默认：mysql，支持：mysql, postgres）
-- `DB_HOST`: 数据库主机地址（默认：localhost）
+- `DB_TYPE`: 数据库类型（默认：mysql，支持：mysql, postgres, gaussdb）
+- `DB_HOST`: 数据库主机地址（默认：host.docker.internal）
 - `DB_PORT`: 数据库端口（MySQL默认：3306，PostgreSQL默认：5432）
 - `DB_USERNAME`: 数据库用户名（默认：root）
 - `DB_PASSWORD`: 数据库密码（必须设置）
-- `DB_NAME`: 数据库名称（默认：datax_admin）
-- `DB_SSL_MODE`: PostgreSQL SSL模式（默认：disable）
+- `DB_DBNAME`: 数据库名称（默认：datax_admin；同时兼容别名 `DB_NAME`）
+- `DB_SCHEMA`: PostgreSQL / GaussDB Schema（默认：public）
+- `DB_SSL_MODE`: PostgreSQL / GaussDB SSL模式（默认：disable）
 - `DB_TIME_ZONE`: 数据库时区（默认：Asia/Shanghai）
 - `AUTH_SECRET`: Session 签名密钥（>=32 字节随机字符串，建议用 `openssl rand -base64 48` 生成；未设置时每次启动随机生成，重启后所有会话失效）
-- `INIT_FORCE_RESET`: 初始化强制重置（默认：false） // 刷新数据库，初始化数据
+- `AUTH_COOKIE_SECURE`: 是否仅通过 HTTPS 发送会话 Cookie（默认：true；纯 HTTP 测试可设为 false）
+- `INIT_FORCE_RESET`: 初始化强制重置（默认：false） // 清空并重新初始化用户、角色和权限数据
 - `INIT_DEFAULT_PASSWORD`: 默认管理员用户密码（首次初始化或 force_reset=true 时生效；留空则随机生成并写入 `data/initial_admin_password.txt`，不会打印到日志）
 
 **注意：** 请确保数据库已创建并可访问，系统会自动创建所需的表结构。
 
 ### 数据库初始化
 
-系统支持 **MySQL** 和 **PostgreSQL** 两种数据库，在运行系统之前，请确保：
+系统支持 **MySQL**、**PostgreSQL** 和 **GaussDB** 数据库，在运行系统之前，请确保：
 
 #### MySQL 数据库
 1. MySQL 数据库服务已启动
@@ -150,11 +142,10 @@ init:
   force_reset: true
 ```
 
-**⚠️ 警告：** 此操作会删除所有现有的用户、角色和权限数据，请谨慎使用！
+**⚠️ 警告：** 此操作会删除所有现有的用户、角色和权限数据，请谨慎使用！完成后请立即将 `force_reset` 改回 `false`。
+也可使用独立重置工具 [`tools/reset_data.go`](tools/README.md) 交互式重置。
 
-详细说明请参考：[强制重置配置说明](FORCE_RESET_CONFIG.md)
-
-访问 http://localhost:28080/datax 即可使用系统。
+访问 http://localhost:28080/datax/ 即可使用系统。
 
 ### 从源码构建
 
@@ -166,8 +157,8 @@ cd datax-admin
 
 2. 使用 Makefile 构建（推荐）
 ```bash
-# 完整构建（前端 + 后端 + Docker）
-make docker
+# 完整构建（前端 + 后端 + AMD64 Docker 镜像；默认内置 config-mysql.yaml 模板）
+make docker VERSION=v1.0.0
 ```
 
 3. 运行容器
@@ -176,13 +167,14 @@ docker run -d \
   --name datax-admin \
   -p 28080:80 \
   -v $(pwd)/logs:/app/logs \
-  -e DB_HOST=localhost \
+  -v $(pwd)/data:/app/data \
+  -e DB_HOST=host.docker.internal \
   -e DB_PORT=3306 \
   -e DB_USERNAME=root \
   -e DB_PASSWORD=your_password \
-  -e DB_NAME=datax_admin \
+  -e DB_DBNAME=datax_admin \
   -e AUTH_SECRET="$(openssl rand -base64 48)" \
-  datax-admin:$(VERSION)-arm64
+  datax-admin:v1.0.0-amd64
 ```
 
 
@@ -202,9 +194,9 @@ make run
 
 ### 构建命令
 
-- `make build` - 构建后端（当前平台）
-- `make build-arm64` - 构建后端（ARM64）
-- `make build-frontend` - 构建前端
+- `make build` - 构建前端和后端（Linux AMD64）
+- `make build-arm64` - 构建前端和后端（Linux ARM64）
+- `make build-frontend` - 仅构建前端
 - `make docker VERSION=v1.0.0` - 构建 Docker 镜像（AMD64）
 - `make docker-arm64 VERSION=v1.0.0` - 构建 Docker 镜像（ARM64）
 - `make docker-all VERSION=v1.0.0` - 构建所有架构的 Docker 镜像
@@ -220,23 +212,25 @@ make run
 
 | 环境变量 | 说明 | 默认值 |
 |---------|------|--------|
-| `DB_TYPE` | 数据库类型 | mysql |
-| `DB_HOST` | 数据库主机地址 | localhost |
+| `DB_TYPE` | 数据库类型（mysql / postgres / gaussdb） | mysql |
+| `DB_HOST` | 数据库主机地址 | host.docker.internal |
 | `DB_PORT` | 数据库端口 | 3306 (MySQL) / 5432 (PostgreSQL) |
 | `DB_USERNAME` | 数据库用户名 | root |
 | `DB_PASSWORD` | 数据库密码 | 无（必须设置） |
-| `DB_NAME` | 数据库名称 | datax_admin |
-| `DB_SSL_MODE` | PostgreSQL SSL模式 | disable |
+| `DB_DBNAME` | 数据库名称（同时兼容别名 `DB_NAME`） | datax_admin |
+| `DB_SCHEMA` | PostgreSQL / GaussDB Schema | public |
+| `DB_SSL_MODE` | PostgreSQL / GaussDB SSL模式 | disable |
 | `DB_TIME_ZONE` | 数据库时区 | Asia/Shanghai |
 | `AUTH_SECRET` | Session 签名密钥（>=32 字节，建议 `openssl rand -base64 48`；不足 32 字节拒绝启动） | 空（每次启动随机生成，重启后会话失效） |
 | `AUTH_ALLOW_REGISTER` | 是否开放公开注册 | false |
+| `AUTH_COOKIE_SECURE` | 是否仅通过 HTTPS 发送会话 Cookie | true |
 | `SECURITY_ENCRYPTION_KEY` | 凭据加密密钥（SSH/Kafka/Redis） | 空（自动生成 `data/encryption.key`） |
+| `INIT_FORCE_RESET` | 是否强制清空并重置默认用户/角色/权限 | false |
 | `INIT_DEFAULT_PASSWORD` | 首次初始化时 admin 的密码 | 空（随机生成并写入 `data/initial_admin_password.txt`，权限 0600） |
-| `SERVER_PORT` | 服务端口 | 28080 |
+| `SERVER_PORT` | 服务端口 | :28080 |
 | `SERVER_LISTEN_ADDR` | 实际监听地址（生产环境建议 `127.0.0.1:28080`） | 空（使用 SERVER_PORT） |
-| `DATAX_HOME` | DataX-Admin 可执行文件路径 | /app |
+| `DATAX_HOME` | DataX 安装目录 | /app |
 | `DATAX_BIN` | DataX 可执行文件路径 | /app/bin/datax |
-| `DATAX_PYTHON` | Python 解释器路径 | python |
 
 ### 配置文件（源码部署）
 
@@ -325,7 +319,19 @@ init:
   force_reset: false        # 是否强制重新初始化数据（会清空现有数据）
   default_password: ""      # 为空时随机生成并写入 password_file（不会打印到日志）
   password_file: "data/initial_admin_password.txt"  # 权限 0600，登录后请删除
+
+# 任务安全配置
+job:
+  # Shell 任务安全策略已改为数据库动态管理（表 shell_security_policies），
+  # 采用 mvdan.cc/sh/v3 进行 Bash/Sh AST 语法树校验（支持命令白/黑名单、解释器、工作目录前缀、
+  # 禁止命令替换/管道/重定向与脚本长度限制）。管理员请在前端「任务管理 → Shell 安全策略」中配置。
+  # 此处的 job.shell 仅在数据库尚无策略记录时作为首次初始化的种子回退值，后续以数据库策略为准。
+  shell:
+    enabled: false
+    allowed_commands: []
 ```
+
+> Shell 任务安全策略：所有 Shell 任务在创建、更新、启动及执行前均会经过基于 `mvdan.cc/sh/v3` 的 AST 安全策略校验（默认关闭且内置高危命令黑名单，拦截动态命令名与命令替换绕过）。管理员可在界面「任务管理 → Shell 安全策略」实时调整策略并在线预检脚本，无需重启服务或修改 YAML；YAML 中的 `job.shell` 仅用于数据库首次无策略记录时的初始种子回退。
 
 > 会话吊销：修改密码、重置密码或登出后，服务端会递增用户的会话版本号，
 > 此前签发的会话 Cookie 立即失效（包括被窃取的 Cookie）。升级到本版本后，
@@ -362,7 +368,7 @@ init:
 
 ```
 datax-admin/
-├── web/                     # 前端项目目录 (Vue 3 + TypeScript + Arco Design)
+├── web/                     # 前端项目目录 (Vue 3 + TypeScript + shadcn-vue + Tailwind CSS v4)
 │   ├── src/
 │   │   ├── api/            # API 接口定义
 │   │   ├── assets/         # 静态资源
@@ -409,7 +415,7 @@ datax-admin/
 
 **前端技术栈：**
 - Vue 3 + TypeScript
-- Arco Design Vue（UI 组件库）
+- shadcn-vue + Reka UI + Tailwind CSS v4（UI 组件与样式）
 - Vite（构建工具）
 - Pinia（状态管理）
 - Vue Router（路由管理）
@@ -419,7 +425,7 @@ datax-admin/
 - Go 1.27.4+
 - Gin（Web 框架）
 - GORM（ORM 框架）
-- MySQL（数据库）
+- MySQL / PostgreSQL / GaussDB（数据库）
 - Cron（任务调度）
 
 ### 开发环境设置

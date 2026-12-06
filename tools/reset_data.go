@@ -8,17 +8,20 @@ package main
 //   go run reset_data.go -config config-mysql.yaml    # 指定配置文件
 
 import (
+	"database/sql"
 	"datax-admin/config"
 	"datax-admin/models"
 	"datax-admin/utils/logger"
 	"flag"
 	"fmt"
 	"os"
+
+	"gorm.io/gorm"
 )
 
 func main() {
 	// 解析命令行参数
-	var dbType = flag.String("db", "mysql", "数据库类型 (mysql|postgres)")
+	var dbType = flag.String("db", "mysql", "数据库类型 (mysql|postgres|gaussdb)")
 	var configFile = flag.String("config", "", "配置文件路径")
 	var help = flag.Bool("help", false, "显示帮助信息")
 	flag.Parse()
@@ -31,7 +34,7 @@ func main() {
 	// 根据参数设置配置文件
 	if *configFile == "" {
 		switch *dbType {
-		case "postgres", "postgresql":
+		case "postgres", "postgresql", "gaussdb":
 			*configFile = "config-postgres.yaml"
 		case "mysql":
 			*configFile = "config-mysql.yaml"
@@ -97,62 +100,73 @@ func main() {
 	fmt.Println("✅ 数据重置完成！")
 	fmt.Println("👤 默认管理员账号：")
 	fmt.Println("   用户名: admin")
-	fmt.Println("   密码: 请查看本次重置的启动日志（未配置 init.default_password 时随机生成）")
+	if config.GlobalConfig.Init.DefaultPassword != "" {
+		fmt.Println("   密码: 使用 init.default_password 配置的密码")
+	} else {
+		fmt.Printf("   密码: 已随机生成并写入 %s（权限 0600，请登录后立即修改并删除该文件）\n", config.GlobalConfig.Init.EffectivePasswordFile())
+	}
 }
 
 func clearAllData() error {
 	db := models.DB
 
-	// 按照外键依赖顺序删除数据
-	if err := db.Exec("DELETE FROM user_roles").Error; err != nil {
-		return fmt.Errorf("删除用户角色关联失败: %v", err)
-	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		// 按照外键依赖顺序删除数据
+		if err := tx.Exec("DELETE FROM user_roles").Error; err != nil {
+			return fmt.Errorf("删除用户角色关联失败: %v", err)
+		}
 
-	if err := db.Exec("DELETE FROM role_permissions").Error; err != nil {
-		return fmt.Errorf("删除角色权限关联失败: %v", err)
-	}
+		if err := tx.Exec("DELETE FROM role_permissions").Error; err != nil {
+			return fmt.Errorf("删除角色权限关联失败: %v", err)
+		}
 
-	if err := db.Exec("DELETE FROM users").Error; err != nil {
-		return fmt.Errorf("删除用户失败: %v", err)
-	}
+		if err := tx.Exec("DELETE FROM users").Error; err != nil {
+			return fmt.Errorf("删除用户失败: %v", err)
+		}
 
-	if err := db.Exec("DELETE FROM roles").Error; err != nil {
-		return fmt.Errorf("删除角色失败: %v", err)
-	}
+		if err := tx.Exec("DELETE FROM roles").Error; err != nil {
+			return fmt.Errorf("删除角色失败: %v", err)
+		}
 
-	if err := db.Exec("DELETE FROM permissions").Error; err != nil {
-		return fmt.Errorf("删除权限失败: %v", err)
-	}
+		if err := tx.Exec("DELETE FROM permissions").Error; err != nil {
+			return fmt.Errorf("删除权限失败: %v", err)
+		}
 
-	// 重置序列/自增ID
-	dbType := config.GlobalConfig.Database.Type
-	if dbType == "" {
-		dbType = "mysql"
-	}
+		// 重置序列/自增ID
+		dbType := config.GlobalConfig.Database.Type
+		if dbType == "" {
+			dbType = "mysql"
+		}
 
-	switch dbType {
-	case "postgres", "postgresql":
-		// PostgreSQL 重置序列
-		sequences := []string{"users_id_seq", "roles_id_seq", "permissions_id_seq"}
-		for _, seq := range sequences {
-			sql := fmt.Sprintf("SELECT setval('%s', 1, false)", seq)
-			if err := db.Exec(sql).Error; err != nil {
-				fmt.Printf("重置序列 %s 失败: %v\n", seq, err)
+		tables := []string{"users", "roles", "permissions", "role_permissions", "user_roles"}
+		switch dbType {
+		case "postgres", "postgresql", "gaussdb":
+			// PostgreSQL / GaussDB 通过 pg_get_serial_sequence 重置全部 5 张表序列（兼容自定义 schema）
+			for _, table := range tables {
+				var seqName sql.NullString
+				if err := tx.Raw("SELECT pg_get_serial_sequence(?, 'id')", table).Scan(&seqName).Error; err != nil {
+					return fmt.Errorf("查询表 %s 的序列失败: %w", table, err)
+				}
+				if !seqName.Valid || seqName.String == "" {
+					continue
+				}
+				if err := tx.Exec("SELECT setval(?, 1, false)", seqName.String).Error; err != nil {
+					return fmt.Errorf("重置序列 %s 失败: %w", seqName.String, err)
+				}
+			}
+		default:
+			// MySQL 重置自增ID
+			for _, table := range tables {
+				alterSQL := fmt.Sprintf("ALTER TABLE %s AUTO_INCREMENT = 1", table)
+				if err := tx.Exec(alterSQL).Error; err != nil {
+					fmt.Printf("重置 %s 自增ID失败: %v\n", table, err)
+				}
 			}
 		}
-	default:
-		// MySQL 重置自增ID
-		tables := []string{"users", "roles", "permissions"}
-		for _, table := range tables {
-			sql := fmt.Sprintf("ALTER TABLE %s AUTO_INCREMENT = 1", table)
-			if err := db.Exec(sql).Error; err != nil {
-				fmt.Printf("重置 %s 自增ID失败: %v\n", table, err)
-			}
-		}
-	}
 
-	fmt.Println("数据清空完成")
-	return nil
+		fmt.Println("数据清空完成")
+		return nil
+	})
 }
 
 func showHelp() {
@@ -163,7 +177,7 @@ func showHelp() {
 	fmt.Println()
 	fmt.Println("选项:")
 	fmt.Println("  -db string")
-	fmt.Println("        数据库类型 (mysql|postgres) (默认: mysql)")
+	fmt.Println("        数据库类型 (mysql|postgres|gaussdb) (默认: mysql)")
 	fmt.Println("  -config string")
 	fmt.Println("        配置文件路径 (如果不指定，会根据 -db 参数自动选择)")
 	fmt.Println("  -help")

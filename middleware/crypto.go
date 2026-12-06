@@ -211,8 +211,12 @@ func handleResponseEncryption(c *gin.Context, writer *responseWriter) error {
 
 	// 检查是否需要加密响应
 	if writer.body.Len() == 0 {
-		// 恢复原始Writer并写入空响应
+		// 恢复原始Writer并刷出已记录的状态码（如 204/4xx/5xx 空响应），避免退化为 200 OK
 		c.Writer = writer.ResponseWriter
+		if writer.statusCode != 0 {
+			c.Writer.WriteHeader(writer.statusCode)
+			c.Writer.WriteHeaderNow()
+		}
 		return nil
 	}
 
@@ -265,6 +269,17 @@ func handleResponseEncryption(c *gin.Context, writer *responseWriter) error {
 		return nil
 	}
 
+	// 先序列化加密响应，失败时保持原始响应与状态码，避免重复 WriteHeader
+	encryptedJSON, err := json.Marshal(encryptedResponse)
+	if err != nil {
+		c.Writer = writer.ResponseWriter
+		if writer.statusCode != 0 {
+			c.Writer.WriteHeader(writer.statusCode)
+		}
+		_, _ = c.Writer.Write(originalData)
+		return nil
+	}
+
 	// 恢复原始Writer
 	c.Writer = writer.ResponseWriter
 
@@ -275,17 +290,6 @@ func handleResponseEncryption(c *gin.Context, writer *responseWriter) error {
 	// 如果有状态码，先写入状态码
 	if writer.statusCode != 0 {
 		c.Writer.WriteHeader(writer.statusCode)
-	}
-
-	// 序列化加密后的数据并写入响应
-	encryptedJSON, err := json.Marshal(encryptedResponse)
-	if err != nil {
-		// 序列化失败，返回原始数据
-		if writer.statusCode != 0 {
-			c.Writer.WriteHeader(writer.statusCode)
-		}
-		_, _ = c.Writer.Write(originalData)
-		return nil
 	}
 
 	// 写入加密后的数据

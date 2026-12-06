@@ -1,6 +1,30 @@
-import type { App, DirectiveBinding } from 'vue';
-import { usePermissionStore } from '@/stores/permission';
+import type { App, DirectiveBinding, WatchStopHandle } from 'vue';
 import { watch } from 'vue';
+import { usePermissionStore } from '@/stores/permission';
+
+type PermissionValue = string | string[] | undefined;
+
+interface PermissionElement extends HTMLElement {
+  _permissionValue?: PermissionValue;
+  _permissionWatcher?: WatchStopHandle;
+}
+
+function applyPermission(
+  el: PermissionElement,
+  permissionStore: ReturnType<typeof usePermissionStore>,
+): void {
+  const value = el._permissionValue;
+  if (!value) {
+    el.style.display = '';
+    return;
+  }
+
+  const hasPermission = Array.isArray(value)
+    ? value.some(code => permissionStore.hasPermission(code))
+    : permissionStore.hasPermission(value);
+
+  el.style.display = hasPermission ? '' : 'none';
+}
 
 /**
  * 权限指令
@@ -9,90 +33,33 @@ import { watch } from 'vue';
  */
 export default {
   install(app: App) {
-    app.directive('permission', {
-      mounted(el: HTMLElement, binding: DirectiveBinding) {
+    app.directive<PermissionElement, PermissionValue>('permission', {
+      mounted(el, binding: DirectiveBinding<PermissionValue>) {
         const permissionStore = usePermissionStore();
-        const { value } = binding;
+        el._permissionValue = binding.value;
 
-        console.log('v-permission directive mounted:', value);
+        applyPermission(el, permissionStore);
 
-        if (!value) {
-          console.warn('v-permission directive requires a permission code');
-          return;
-        }
-
-        // 检查权限的函数
-        const checkPermission = () => {
-          let hasPermission = false;
-
-          if (Array.isArray(value)) {
-            // 如果是数组，检查是否有任意一个权限
-            hasPermission = value.some(code => permissionStore.hasPermission(code));
-          } else {
-            // 如果是字符串，检查单个权限
-            hasPermission = permissionStore.hasPermission(value);
-          }
-
-          console.log(`Permission check for "${value}":`, hasPermission);
-
-          if (!hasPermission) {
-            // 如果没有权限，隐藏元素
-            el.style.display = 'none';
-            console.log(`Element hidden due to missing permission: ${value}`);
-          } else {
-            // 如果有权限，显示元素
-            el.style.display = '';
-            console.log(`Element shown with permission: ${value}`);
-          }
-        };
-
-        // 立即检查一次
-        checkPermission();
-
-        // 监听权限数据变化
-        const stopWatcher = watch(
+        // 浅监听 permissions 引用替换（无需 deep: true），动态绑定值变更也能读取最新 _permissionValue
+        el._permissionWatcher = watch(
           () => permissionStore.permissions,
-          () => {
-            console.log('Permissions changed, rechecking...');
-            checkPermission();
-          },
-          { deep: true }
+          () => applyPermission(el, permissionStore),
         );
-
-        // 将停止监听的函数存储到元素上，以便在卸载时清理
-        (el as any)._permissionWatcher = stopWatcher;
       },
 
-      updated(el: HTMLElement, binding: DirectiveBinding) {
+      updated(el, binding: DirectiveBinding<PermissionValue>) {
+        el._permissionValue = binding.value;
         const permissionStore = usePermissionStore();
-        const { value } = binding;
-
-        if (!value) {
-          return;
-        }
-
-        let hasPermission = false;
-
-        if (Array.isArray(value)) {
-          hasPermission = value.some(code => permissionStore.hasPermission(code));
-        } else {
-          hasPermission = permissionStore.hasPermission(value);
-        }
-
-        if (hasPermission) {
-          el.style.display = '';
-        } else {
-          el.style.display = 'none';
-        }
+        applyPermission(el, permissionStore);
       },
 
-      unmounted(el: HTMLElement) {
-        // 清理监听器
-        if ((el as any)._permissionWatcher) {
-          (el as any)._permissionWatcher();
-          delete (el as any)._permissionWatcher;
+      unmounted(el) {
+        if (el._permissionWatcher) {
+          el._permissionWatcher();
+          delete el._permissionWatcher;
         }
-      }
+        delete el._permissionValue;
+      },
     });
-  }
+  },
 };

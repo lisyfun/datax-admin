@@ -16,16 +16,39 @@ type Cache[T any] struct {
 	items    map[string]Item[T]
 	mu       sync.RWMutex
 	interval time.Duration
+	stopChan chan struct{}
+	stopOnce sync.Once
 }
 
-// NewCache 创建一个新的缓存
+// NewCache 创建一个新的独立缓存；cleanupInterval > 0 时启动后台清理协程，使用完毕可调用 Stop() 释放。
 func NewCache[T any](cleanupInterval time.Duration) *Cache[T] {
-	cache := &Cache[T]{
+	c := &Cache[T]{
 		items:    make(map[string]Item[T]),
 		interval: cleanupInterval,
+		stopChan: make(chan struct{}),
 	}
-	go cache.startCleanup()
-	return cache
+	if cleanupInterval > 0 {
+		go c.startCleanup()
+	}
+	return c
+}
+
+// newManagedCache 创建由 Manager 统一调度清理的缓存，不额外启动独立 ticker 协程。
+func newManagedCache[T any]() *Cache[T] {
+	return &Cache[T]{
+		items:    make(map[string]Item[T]),
+		stopChan: make(chan struct{}),
+	}
+}
+
+// Stop 停止该缓存自身的后台清理协程（幂等）。
+func (c *Cache[T]) Stop() {
+	if c == nil || c.stopChan == nil {
+		return
+	}
+	c.stopOnce.Do(func() {
+		close(c.stopChan)
+	})
 }
 
 // Set 设置缓存项
@@ -88,8 +111,14 @@ func (c *Cache[T]) Cleanup() {
 // startCleanup 启动定期清理
 func (c *Cache[T]) startCleanup() {
 	ticker := time.NewTicker(c.interval)
-	for range ticker.C {
-		c.Cleanup()
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ticker.C:
+			c.Cleanup()
+		case <-c.stopChan:
+			return
+		}
 	}
 }
 

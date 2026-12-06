@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"datax-admin/models"
 	"datax-admin/utils/logger"
 	"fmt"
@@ -13,6 +14,8 @@ import (
 // KafkaTopicService 提供主题管理相关的服务
 type KafkaTopicService struct {
 	kafkaService *KafkaService
+	syncMu       sync.Mutex
+	syncStopChan chan struct{}
 }
 
 // NewKafkaTopicService 创建主题服务实例
@@ -22,10 +25,23 @@ func NewKafkaTopicService(kafkaService *KafkaService) *KafkaTopicService {
 	}
 }
 
+// StopTopicSyncTask 停止主题同步后台任务（幂等）
+func (s *KafkaTopicService) StopTopicSyncTask() {
+	if s == nil {
+		return
+	}
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
+	if s.syncStopChan != nil {
+		close(s.syncStopChan)
+		s.syncStopChan = nil
+	}
+}
+
 // SyncTopics 同步指定集群的主题信息
 func (s *KafkaTopicService) SyncTopics(clusterID uint) error {
-	// 获取集群信息
-	cluster, err := s.kafkaService.GetKafkaCluster(clusterID)
+	// 仅查一次集群元数据，避免每个 topic 重复触发 GetKafkaCluster (健康检查 + 全量 ReadPartitions)
+	cluster, err := s.kafkaService.getClusterByID(clusterID)
 	if err != nil {
 		return fmt.Errorf("获取集群信息失败: %v", err)
 	}
@@ -74,8 +90,10 @@ func (s *KafkaTopicService) SyncTopics(clusterID uint) error {
 				replicas = len(parts[0].Replicas)
 			}
 
-			// 获取主题的日志大小信息
-			_, _, totalSize, err := s.kafkaService.GetTopicInfo(clusterID, name)
+			// 复用已加载的 cluster 元数据，消除 N+1 数据库与全量分区元数据风暴
+			infoCtx, infoCancel := context.WithTimeout(context.Background(), 2*time.Second)
+			_, _, totalSize, err := s.kafkaService.getTopicInfoWithCluster(infoCtx, cluster, name)
+			infoCancel()
 			if err != nil {
 				errChan <- fmt.Errorf("获取主题[%s]信息失败: %v", name, err)
 				return
@@ -132,24 +150,41 @@ func (s *KafkaTopicService) StartTopicSyncTask(syncInterval time.Duration) {
 		syncInterval = 5 * time.Minute // 最小同步间隔5分钟
 	}
 
+	s.syncMu.Lock()
+	if s.syncStopChan != nil {
+		close(s.syncStopChan)
+	}
+	stopCh := make(chan struct{})
+	s.syncStopChan = stopCh
+	s.syncMu.Unlock()
+
 	logger.Info("主题同步任务已启动，同步间隔: %v", syncInterval)
 
-	ticker := time.NewTicker(syncInterval)
 	go func() {
-		for range ticker.C {
-			// 获取所有集群
-			var clusters []models.KafkaCluster
-			if err := models.DB.Find(&clusters).Error; err != nil {
-				logger.Info("获取集群列表失败: %v", err)
-				continue
-			}
+		ticker := time.NewTicker(syncInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stopCh:
+				return
+			case <-ticker.C:
+				var clusters []models.KafkaCluster
+				if err := models.DB.Find(&clusters).Error; err != nil {
+					logger.Info("获取集群列表失败: %v", err)
+					continue
+				}
 
-			// 为每个集群同步主题信息
-			for _, cluster := range clusters {
-				if err := s.SyncTopics(cluster.ID); err != nil {
-					logger.Info("同步集群[%s]主题信息失败: %v", cluster.Name, err)
-				} else {
-					logger.Info("成功同步集群[%s]主题信息", cluster.Name)
+				for _, cluster := range clusters {
+					select {
+					case <-stopCh:
+						return
+					default:
+					}
+					if err := s.SyncTopics(cluster.ID); err != nil {
+						logger.Info("同步集群[%s]主题信息失败: %v", cluster.Name, err)
+					} else {
+						logger.Info("成功同步集群[%s]主题信息", cluster.Name)
+					}
 				}
 			}
 		}
@@ -158,6 +193,14 @@ func (s *KafkaTopicService) StartTopicSyncTask(syncInterval time.Duration) {
 
 // GetTopics 获取主题列表
 func (s *KafkaTopicService) GetTopics(clusterID uint, page, pageSize int, search string) (*KafkaTopicListResponse, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 10
+	} else if pageSize > 100 {
+		pageSize = 100
+	}
 	// 先检查数据库中是否有该集群的主题数据
 	var count int64
 	if err := models.DB.Model(&models.KafkaTopic{}).Where("cluster_id = ? AND name != ?", clusterID, "__consumer_offsets").Count(&count).Error; err != nil {

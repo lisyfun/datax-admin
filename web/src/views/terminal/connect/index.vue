@@ -237,7 +237,7 @@
           </div>
         </template>
         <template v-else>
-          <div id="terminal" class="terminal-content"></div>
+          <div id="terminal" ref="terminalMountRef" class="terminal-content"></div>
         </template>
 
         <!-- 操作提示 -->
@@ -279,7 +279,7 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { toast } from 'vue-sonner';
 import {
@@ -307,7 +307,6 @@ import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { WebglAddon } from '@xterm/addon-webgl';
 import '@xterm/xterm/css/xterm.css';
-import { backendConfig } from '@/config';
 
 const route = useRoute();
 const router = useRouter();
@@ -316,15 +315,21 @@ const terminalId = computed(() => Number(route.params.id));
 const terminalInfo = ref<TerminalInfo>();
 const connecting = ref(false);
 const connected = ref(false);
-const canConnect = ref(false);
 const isFullscreen = ref(false);
 const showInfoPanel = ref(true);
 const terminalContainer = ref<HTMLElement>();
+const terminalMountRef = ref<HTMLElement>();
 let terminal: Terminal | null = null;
+let fitAddon: FitAddon | null = null;
+let webglAddon: WebglAddon | null = null;
 let socket: WebSocket | null = null;
 let resizeTimer: number | null = null;
 let reconnectTimer: number | null = null;
+let fullscreenFitTimer: number | null = null;
+let copyTipTimer: number | null = null;
+let pasteTipTimer: number | null = null;
 let resizeObserver: ResizeObserver | null = null;
+let reconnectAttempts = 0;
 let isUnmounted = false;
 
 const RECONNECT_INTERVAL = 3000; // 3秒后尝试重连
@@ -340,22 +345,56 @@ const hasSelection = ref(false);
 const showCopyTip = ref(false);
 const showPasteTip = ref(false);
 
+const triggerCopyTip = () => {
+  showCopyTip.value = true;
+  if (copyTipTimer) clearTimeout(copyTipTimer);
+  copyTipTimer = window.setTimeout(() => {
+    showCopyTip.value = false;
+    copyTipTimer = null;
+  }, 1000);
+};
+
+const triggerPasteTip = () => {
+  showPasteTip.value = true;
+  if (pasteTipTimer) clearTimeout(pasteTipTimer);
+  pasteTipTimer = window.setTimeout(() => {
+    showPasteTip.value = false;
+    pasteTipTimer = null;
+  }, 1000);
+};
+
+const removeFullscreenClasses = () => {
+  document.documentElement.classList.remove('terminal-fullscreen');
+  document.body.classList.remove('terminal-fullscreen-body');
+};
+
 // 从本地存储加载字体设置
 const loadFontSettings = () => {
-  if (terminalId.value) {
-    const savedSettings = localStorage.getItem(`terminal_settings_${terminalId.value}`);
-    if (savedSettings) {
-      const settings = JSON.parse(savedSettings);
-      fontSize.value = settings.fontSize || 14;
-      isBold.value = settings.fontWeight === 'bold';
-      lineHeight.value = settings.lineHeight || 1.3;
-    }
+  if (!Number.isFinite(terminalId.value) || terminalId.value <= 0) return;
+  const savedSettings = localStorage.getItem(`terminal_settings_${terminalId.value}`);
+  if (!savedSettings) return;
+  try {
+    const settings = JSON.parse(savedSettings);
+    const parsedSize = Number(settings?.fontSize);
+    const parsedLineHeight = Number(settings?.lineHeight);
+    fontSize.value =
+      Number.isFinite(parsedSize) && parsedSize >= 8 && parsedSize <= 32 ? parsedSize : 14;
+    isBold.value = settings?.fontWeight === 'bold';
+    lineHeight.value =
+      Number.isFinite(parsedLineHeight) && parsedLineHeight >= 1.0 && parsedLineHeight <= 2.0
+        ? Math.round(parsedLineHeight * 10) / 10
+        : 1.3;
+  } catch {
+    // 本地存储损坏时回退默认值
+    fontSize.value = 14;
+    isBold.value = false;
+    lineHeight.value = 1.3;
   }
 };
 
 // 保存字体设置到本地存储
 const saveFontSettings = () => {
-  if (terminalId.value) {
+  if (Number.isFinite(terminalId.value) && terminalId.value > 0) {
     localStorage.setItem(
       `terminal_settings_${terminalId.value}`,
       JSON.stringify({
@@ -367,17 +406,34 @@ const saveFontSettings = () => {
   }
 };
 
+const fitTerminal = () => {
+  if (!terminal || !fitAddon) return;
+  try {
+    fitAddon.fit();
+  } catch {
+    // 容器未挂载或尺寸为 0 时忽略
+  }
+};
+
+const sendTerminalResize = () => {
+  if (socket?.readyState === WebSocket.OPEN && terminal) {
+    socket.send(JSON.stringify({
+      type: 'resize',
+      data: JSON.stringify({
+        cols: terminal.cols,
+        rows: terminal.rows,
+      }),
+    }));
+  }
+};
+
 // 应用字体设置到终端
 const applyFontSettings = () => {
   if (terminal) {
     terminal.options.fontSize = fontSize.value;
     terminal.options.fontWeight = isBold.value ? 'bold' : 'normal';
     terminal.options.lineHeight = lineHeight.value;
-
-    // 重新适配终端大小
-    const fitAddon = new FitAddon();
-    terminal.loadAddon(fitAddon);
-    fitAddon.fit();
+    fitTerminal();
   }
 };
 
@@ -484,16 +540,80 @@ const formatDate = (date: string) => {
 };
 
 // 获取终端信息
-const fetchTerminalInfo = async () => {
-  if (!Number.isFinite(terminalId.value) || terminalId.value <= 0) return;
+const fetchTerminalInfo = async (): Promise<TerminalInfo | undefined> => {
+  if (!Number.isFinite(terminalId.value) || terminalId.value <= 0) return undefined;
   try {
     const res = await terminalApi.getTerminalById(terminalId.value);
     terminalInfo.value = res.data;
-  } catch (error) {
-    if (isUnmounted) return;
+    return res.data;
+  } catch {
+    if (isUnmounted) return undefined;
     toast.error('获取终端信息失败');
     router.push('/terminal/list');
+    return undefined;
   }
+};
+
+const buildWsUrl = () => {
+  const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const wsHost = window.location.host;
+  const basePath = window.location.pathname.split('/')[1] || '';
+  return `${wsProtocol}//${wsHost}/${basePath ? basePath + '/' : ''}ws/terminals/${terminalId.value}`;
+};
+
+// 清理 xterm 实例、addon 与 ResizeObserver
+const disposeTerminal = () => {
+  if (resizeTimer) {
+    clearTimeout(resizeTimer);
+    resizeTimer = null;
+  }
+  if (fullscreenFitTimer) {
+    clearTimeout(fullscreenFitTimer);
+    fullscreenFitTimer = null;
+  }
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+
+  if (webglAddon) {
+    try {
+      webglAddon.dispose();
+    } catch {
+      // 忽略已释放的 WebGL 上下文
+    }
+    webglAddon = null;
+  }
+  if (fitAddon) {
+    try {
+      fitAddon.dispose();
+    } catch {
+      // ignore
+    }
+    fitAddon = null;
+  }
+  if (terminal) {
+    terminal.dispose();
+    terminal = null;
+  }
+};
+
+// 统一清理会话（定时器 + WebSocket + xterm + ResizeObserver）
+const cleanupSession = (closeReason = '清理会话') => {
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  if (socket) {
+    const existing = socket;
+    socket = null;
+    existing.onopen = null;
+    existing.onmessage = null;
+    existing.onclose = null;
+    existing.onerror = null;
+    if (existing.readyState === WebSocket.OPEN || existing.readyState === WebSocket.CONNECTING) {
+      existing.close(1000, closeReason);
+    }
+  }
+  disposeTerminal();
 };
 
 // 初始化终端
@@ -501,10 +621,12 @@ const initTerminal = () => {
   if (!terminalContainer.value) return;
 
   // 等待DOM元素准备好
-  const terminalElement = document.getElementById('terminal');
+  const terminalElement = terminalMountRef.value || document.getElementById('terminal');
   if (!terminalElement) {
     return;
   }
+
+  disposeTerminal();
 
   // 创建终端实例
   terminal = new Terminal({
@@ -543,16 +665,23 @@ const initTerminal = () => {
     rightClickSelectsWord: true, // 右键选中单词
   });
 
-  // 添加插件
-  const fitAddon = new FitAddon();
+  // 添加插件（复用单一 FitAddon 实例）
+  fitAddon = new FitAddon();
   terminal.loadAddon(fitAddon);
   terminal.loadAddon(new WebLinksAddon());
 
   // 添加WebGL渲染插件提高性能
   try {
-    const webglAddon = new WebglAddon();
-    terminal.loadAddon(webglAddon);
-  } catch (e) {
+    const addon = new WebglAddon();
+    addon.onContextLoss(() => {
+      addon.dispose();
+      if (webglAddon === addon) {
+        webglAddon = null;
+      }
+    });
+    terminal.loadAddon(addon);
+    webglAddon = addon;
+  } catch {
     // WebGL渲染初始化失败，将使用Canvas渲染
   }
 
@@ -570,7 +699,7 @@ const initTerminal = () => {
   terminal.open(terminalElement);
 
   // 调整终端大小
-  fitAddon.fit();
+  fitTerminal();
 
   // 全屏模式下调整xterm元素样式
   if (isFullscreen.value) {
@@ -583,27 +712,15 @@ const initTerminal = () => {
   // 监听窗口大小变化
   resizeObserver?.disconnect();
   resizeObserver = new ResizeObserver(() => {
-    // 防抖动处理
     if (resizeTimer) {
       clearTimeout(resizeTimer);
     }
 
     resizeTimer = window.setTimeout(() => {
+      resizeTimer = null;
       if (isUnmounted) return;
-      if (fitAddon) {
-        fitAddon.fit();
-      }
-
-      // 发送新的终端大小到服务器
-      if (socket?.readyState === WebSocket.OPEN && terminal) {
-        socket.send(JSON.stringify({
-          type: 'resize',
-          data: JSON.stringify({
-            cols: terminal.cols,
-            rows: terminal.rows,
-          }),
-        }));
-      }
+      fitTerminal();
+      sendTerminalResize();
     }, 100);
   });
   resizeObserver.observe(terminalContainer.value);
@@ -633,12 +750,109 @@ const initTerminal = () => {
 
   // 全屏模式下需要额外调整布局
   if (isFullscreen.value && terminal) {
-    setTimeout(() => {
-      const fitAddon = new FitAddon();
-      terminal?.loadAddon(fitAddon);
-      fitAddon.fit();
+    fullscreenFitTimer = window.setTimeout(() => {
+      fullscreenFitTimer = null;
+      if (!isUnmounted) {
+        fitTerminal();
+      }
     }, 100);
   }
+};
+
+// 为新建和重连的 WebSocket 统一绑定事件处理
+const attachSocketHandlers = (ws: WebSocket, isReconnect = false) => {
+  ws.onopen = async () => {
+    if (isUnmounted || socket !== ws) {
+      ws.onclose = null;
+      ws.close(1000, '组件卸载');
+      return;
+    }
+
+    reconnectAttempts = 0;
+    connected.value = true;
+    connecting.value = false;
+
+    if (!terminal) {
+      await nextTick();
+      if (isUnmounted || socket !== ws) return;
+      initTerminal();
+    }
+
+    toast.success(isReconnect ? '终端重新连接成功' : '终端连接成功');
+    terminal?.focus();
+    sendTerminalResize();
+  };
+
+  ws.onmessage = (event) => {
+    if (isUnmounted || socket !== ws) return;
+    try {
+      const data = JSON.parse(event.data);
+      switch (data.type) {
+        case 'output':
+          terminal?.write(data.data);
+          break;
+        case 'error':
+          toast.error(data.data);
+          break;
+        default:
+          break;
+      }
+    } catch {
+      // 解析WebSocket消息失败，静默处理
+    }
+  };
+
+  ws.onclose = (event) => {
+    if (isUnmounted || socket !== ws) return;
+    socket = null;
+    connected.value = false;
+    connecting.value = false;
+    disposeTerminal();
+
+    if (event.code !== 1000) {
+      if (!isReconnect) {
+        toast.warning('终端连接已断开，正在尝试重新连接...');
+      }
+      scheduleReconnect();
+    } else if (event.reason !== '用户主动关闭连接') {
+      toast.warning('终端连接已断开');
+    }
+  };
+
+  ws.onerror = () => {
+    if (isUnmounted || socket !== ws) return;
+    if (!isReconnect) {
+      toast.error('终端连接失败');
+    }
+  };
+};
+
+// 重连调度
+const scheduleReconnect = () => {
+  if (isUnmounted || !Number.isFinite(terminalId.value) || terminalId.value <= 0) {
+    return;
+  }
+  if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+    reconnectAttempts = 0;
+    toast.error('重连失败，请手动重新连接');
+    return;
+  }
+
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+  }
+
+  reconnectAttempts += 1;
+  reconnectTimer = window.setTimeout(() => {
+    reconnectTimer = null;
+    if (isUnmounted || !Number.isFinite(terminalId.value) || terminalId.value <= 0) {
+      return;
+    }
+    connecting.value = true;
+    const ws = new WebSocket(buildWsUrl());
+    socket = ws;
+    attachSocketHandlers(ws, true);
+  }, RECONNECT_INTERVAL);
 };
 
 // 连接终端
@@ -649,108 +863,29 @@ const handleConnect = async () => {
 
   try {
     connecting.value = true;
+    reconnectAttempts = 0;
 
-    // 如果已经连接，先断开现有连接
-    if (connected.value) {
-      if (socket) {
-        socket.close(1000, '重新连接');
-      }
-      if (terminal) {
-        terminal.clear();
-        terminal.dispose();
-        terminal = null;
-      }
-      connected.value = false;
-      await nextTick();
-    }
+    // 统一清理旧连接、旧终端与定时器
+    cleanupSession('重新连接');
 
     // 先设置连接状态，让DOM元素显示出来
     connected.value = true;
-
-    // 等待DOM更新
     await nextTick();
+    if (isUnmounted) return;
 
-    // 重新初始化终端
+    // 初始化终端
     initTerminal();
     if (!terminal) {
       throw new Error('终端初始化失败');
     }
 
-    // 关闭已存在的连接
-    if (socket) {
-      socket.close();
-    }
-
-    // 动态构建WebSocket URL
-    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsHost = window.location.host;
-    const basePath = window.location.pathname.split('/')[1] || '';
-    const wsUrl = `${wsProtocol}//${wsHost}/${basePath ? basePath + '/' : ''}ws/terminals/${terminalId.value}`;
-
-    socket = new WebSocket(wsUrl);
-
-    socket.onopen = () => {
-      connected.value = true;
-      toast.success('终端连接成功');
-      terminal?.focus();
-
-      // 发送终端大小
-      if (terminal && socket) {
-        const resizeData = {
-          type: 'resize',
-          data: JSON.stringify({
-            cols: terminal.cols,
-            rows: terminal.rows,
-          }),
-        };
-        socket.send(JSON.stringify(resizeData));
-      }
-    };
-
-    socket.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        switch (data.type) {
-          case 'output':
-            terminal?.write(data.data);
-            break;
-          case 'error':
-            toast.error(data.data);
-            break;
-          default:
-            // 收到未知类型的消息，静默处理
-            break;
-        }
-      } catch (error) {
-        // 解析WebSocket消息失败，静默处理
-      }
-    };
-
-    socket.onclose = (event) => {
-      if (isUnmounted) return;
-      // 只有在非用户主动关闭的情况下才处理重连
-      if (event.code !== 1000) {
-        connected.value = false;
-        toast.warning('终端连接已断开，正在尝试重新连接...');
-        handleReconnect();
-      } else {
-        connected.value = false;
-        if (event.reason !== '用户主动关闭连接') {
-          toast.warning('终端连接已断开');
-        }
-      }
-    };
-
-    socket.onerror = () => {
-      if (isUnmounted) return;
-      connected.value = false;
-      toast.error('终端连接失败');
-    };
-
-  } catch (error) {
+    const ws = new WebSocket(buildWsUrl());
+    socket = ws;
+    attachSocketHandlers(ws, false);
+  } catch {
+    cleanupSession('连接失败');
     toast.error('连接终端失败');
-    connected.value = false;  // 连接失败时重置状态
-  } finally {
+    connected.value = false;
     connecting.value = false;
   }
 };
@@ -760,11 +895,7 @@ const toggleInfoPanel = () => {
   showInfoPanel.value = !showInfoPanel.value;
 
   nextTick(() => {
-    if (terminal) {
-      const fitAddon = new FitAddon();
-      terminal.loadAddon(fitAddon);
-      fitAddon.fit();
-    }
+    fitTerminal();
   });
 };
 
@@ -775,27 +906,18 @@ const toggleFullscreen = () => {
   // 全屏模式下默认隐藏信息面板
   if (isFullscreen.value) {
     showInfoPanel.value = false;
-    // 添加全屏样式到body和html
     document.documentElement.classList.add('terminal-fullscreen');
     document.body.classList.add('terminal-fullscreen-body');
   } else {
     showInfoPanel.value = true;
-    // 移除全屏样式
-    document.documentElement.classList.remove('terminal-fullscreen');
-    document.body.classList.remove('terminal-fullscreen-body');
+    removeFullscreenClasses();
   }
 
   nextTick(() => {
     if (terminal) {
-      // 调整字体大小
-      terminal.options.fontSize = isFullscreen.value ? 14 : 12;
+      fitTerminal();
 
-      const fitAddon = new FitAddon();
-      terminal.loadAddon(fitAddon);
-      fitAddon.fit();
-
-      // 全屏模式下调整xterm元素样式
-      const terminalElement = document.getElementById('terminal');
+      const terminalElement = terminalMountRef.value || document.getElementById('terminal');
       if (terminalElement) {
         const xtermElement = terminalElement.querySelector('.xterm');
         if (xtermElement) {
@@ -811,85 +933,13 @@ const handleBack = () => {
   router.push('/terminal/list');
 };
 
-// 计算终端容器高度
-const getTerminalHeight = () => {
-  if (isFullscreen.value) {
-    return showInfoPanel.value ? 'calc(100vh - 180px)' : 'calc(100vh - 75px)';
-  } else {
-    return showInfoPanel.value ? '550px' : '650px';
-  }
-};
-
 // 关闭终端连接
 const handleDisconnect = () => {
-  // 清除重连定时器
-  if (reconnectTimer) {
-    clearTimeout(reconnectTimer);
-    reconnectTimer = null;
-  }
-  if (socket) {
-    socket.close(1000, '用户主动关闭连接');
-    socket = null;
-  }
-  if (terminal) {
-    terminal.clear();
-    terminal = null;
-  }
+  reconnectAttempts = 0;
+  cleanupSession('用户主动关闭连接');
   connected.value = false;
+  connecting.value = false;
   toast.success('终端连接已关闭');
-};
-
-// 添加重连机制
-const handleReconnect = () => {
-  if (isUnmounted || !Number.isFinite(terminalId.value) || terminalId.value <= 0) {
-    return;
-  }
-  let reconnectAttempts = 0;
-
-  const attemptReconnect = () => {
-    if (isUnmounted || !Number.isFinite(terminalId.value) || terminalId.value <= 0) {
-      return;
-    }
-    if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
-      toast.error('重连失败，请手动重新连接');
-      return;
-    }
-
-    reconnectAttempts++;
-
-    // 重新创建WebSocket连接
-    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsHost = window.location.host;
-    const basePath = window.location.pathname.split('/')[1] || '';
-    const wsUrl = `${wsProtocol}//${wsHost}/${basePath ? basePath + '/' : ''}ws/terminals/${terminalId.value}`;
-
-    socket = new WebSocket(wsUrl);
-
-    socket.onopen = () => {
-      if (isUnmounted) {
-        socket?.close(1000, '组件卸载');
-        return;
-      }
-      connected.value = true;
-      reconnectAttempts = 0;
-      toast.success('终端重新连接成功');
-      terminal?.focus();
-    };
-
-    socket.onclose = (event) => {
-      if (isUnmounted) return;
-      if (event.code !== 1000) {
-        // 如果不是主动关闭，继续尝试重连
-        reconnectTimer = window.setTimeout(attemptReconnect, RECONNECT_INTERVAL);
-      }
-    };
-
-    socket.onerror = () => {
-      // 重连过程中发生错误，静默处理
-    };
-  };
-
-  attemptReconnect();
 };
 
 // 自动复制选中内容到剪贴板
@@ -949,11 +999,7 @@ function fallbackCopyTextToClipboard(text: string) {
 
 // 显示复制成功的反馈
 const showCopiedFeedback = () => {
-  // 显示一个小提示，表明复制成功
-  showCopyTip.value = true;
-  setTimeout(() => {
-    showCopyTip.value = false;
-  }, 1000);
+  triggerCopyTip();
 };
 
 // 处理右键点击，直接粘贴
@@ -966,13 +1012,12 @@ const handleRightClick = async (e: MouseEvent) => {
       const text = await navigator.clipboard.readText();
       if (text && socket?.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ type: 'input', data: text }));
-        showPasteTip.value = true;
-        setTimeout(() => { showPasteTip.value = false; }, 1000);
+        triggerPasteTip();
       } else {
         toast.warning('剪贴板为空，请先复制内容');
       }
       return;
-    } catch (err) {
+    } catch {
       // 失败降级
     }
   }
@@ -989,13 +1034,12 @@ const handleRightClick = async (e: MouseEvent) => {
       const text = textArea.value;
       if (text && socket?.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ type: 'input', data: text }));
-        showPasteTip.value = true;
-        setTimeout(() => { showPasteTip.value = false; }, 1000);
+        triggerPasteTip();
         pasted = true;
       }
     }
     document.body.removeChild(textArea);
-  } catch (e) {
+  } catch {
     // 失败
   }
 
@@ -1025,9 +1069,7 @@ const handlePasteEvent = async (event: ClipboardEvent) => {
     if (text && text.trim()) {
       if (socket?.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ type: 'input', data: text }));
-        showPasteTip.value = true;
-        setTimeout(() => { showPasteTip.value = false; }, 1000);
-        console.log('右键粘贴成功:', text.length, '个字符');
+        triggerPasteTip();
       } else {
         toast.warning('终端连接已断开');
       }
@@ -1161,9 +1203,7 @@ const handleKeyDown = async (event: KeyboardEvent) => {
       if (text && text.trim()) {
         if (socket?.readyState === WebSocket.OPEN) {
           socket.send(JSON.stringify({ type: 'input', data: text }));
-          showPasteTip.value = true;
-          setTimeout(() => { showPasteTip.value = false; }, 1000);
-          console.log('粘贴成功:', text.length, '个字符');
+          triggerPasteTip();
         } else {
           toast.warning('终端连接已断开');
         }
@@ -1185,8 +1225,7 @@ const handleKeyDown = async (event: KeyboardEvent) => {
       const text = await readClipboard();
       if (text && text.trim() && socket?.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ type: 'input', data: text }));
-        showPasteTip.value = true;
-        setTimeout(() => { showPasteTip.value = false; }, 1000);
+        triggerPasteTip();
       } else if (!text || !text.trim()) {
         toast.warning('剪贴板内容为空');
       }
@@ -1197,13 +1236,28 @@ const handleKeyDown = async (event: KeyboardEvent) => {
   }
 };
 
+// 监听路由终端 ID 变化，切换时自动清理并重连
+watch(terminalId, async (newId, oldId) => {
+  if (newId === oldId || isUnmounted) return;
+  reconnectAttempts = 0;
+  cleanupSession('切换终端');
+  connected.value = false;
+  connecting.value = false;
+  terminalInfo.value = undefined;
+  loadFontSettings();
+  const info = await fetchTerminalInfo();
+  if (!isUnmounted && info?.status === 'online') {
+    handleConnect();
+  }
+});
+
 // 组件挂载
 onMounted(async () => {
-  await fetchTerminalInfo();
+  const info = await fetchTerminalInfo();
   loadFontSettings(); // 加载字体设置
 
   // 自动触发连接
-  if (terminalInfo.value && terminalInfo.value.status === 'online') {
+  if (!isUnmounted && info?.status === 'online') {
     handleConnect();
   }
 
@@ -1220,10 +1274,6 @@ const handleTerminalClick = () => {
   if (terminal && connected.value) {
     terminal.focus();
   }
-  // 确保容器获得焦点以接收键盘事件
-  if (terminalContainer.value) {
-    terminalContainer.value.focus();
-  }
 };
 
 // 处理终端容器焦点事件
@@ -1236,29 +1286,19 @@ const handleTerminalFocus = () => {
 // 组件卸载前清理
 onBeforeUnmount(() => {
   isUnmounted = true;
+  reconnectAttempts = 0;
+  cleanupSession('组件卸载');
+  removeFullscreenClasses();
 
-  // 清除重连与尺寸定时器
-  if (reconnectTimer) {
-    clearTimeout(reconnectTimer);
-    reconnectTimer = null;
+  if (copyTipTimer) {
+    clearTimeout(copyTipTimer);
+    copyTipTimer = null;
   }
-  if (resizeTimer) {
-    clearTimeout(resizeTimer);
-    resizeTimer = null;
+  if (pasteTipTimer) {
+    clearTimeout(pasteTipTimer);
+    pasteTipTimer = null;
   }
-  resizeObserver?.disconnect();
-  resizeObserver = null;
 
-  if (socket) {
-    socket.onclose = null;
-    socket.onerror = null;
-    socket.close(1000, '组件卸载');
-    socket = null;
-  }
-  if (terminal) {
-    terminal.dispose();
-    terminal = null;
-  }
   // 移除事件监听
   if (terminalContainer.value) {
     terminalContainer.value.removeEventListener('paste', handlePasteEvent);
@@ -1282,7 +1322,7 @@ body.terminal-fullscreen-body {
 }
 </style>
 
-<style lang="less" scoped>
+<style scoped>
 .terminal-connect {
   padding: 0;
   height: 100dvh;
@@ -1310,47 +1350,47 @@ body.terminal-fullscreen-body {
   display: flex;
   flex-direction: column;
   min-height: 0;
-
-  &.connected {
-    padding: 10px 12px;
-  }
-
-  .terminal-placeholder {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: min(440px, calc(100% - 32px));
-    text-align: center;
-  }
-
-  .terminal-content {
-    width: 100%;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    background-color: #0c0f16;
-
-    :deep(.xterm) {
-      height: 100% !important;
-      display: flex;
-      flex-direction: column;
-      padding-left: 6px;
-
-      .xterm-viewport {
-        flex: 1;
-      }
-
-      canvas {
-        padding: 0;
-        margin: 0;
-      }
-    }
-  }
 }
 
-// 复制粘贴操作反馈
+.terminal-container.connected {
+  padding: 10px 12px;
+}
+
+.terminal-container .terminal-placeholder {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(440px, calc(100% - 32px));
+  text-align: center;
+}
+
+.terminal-container .terminal-content {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background-color: #0c0f16;
+}
+
+.terminal-container .terminal-content :deep(.xterm) {
+  height: 100% !important;
+  display: flex;
+  flex-direction: column;
+  padding-left: 6px;
+}
+
+.terminal-container .terminal-content :deep(.xterm .xterm-viewport) {
+  flex: 1;
+}
+
+.terminal-container .terminal-content :deep(.xterm canvas) {
+  padding: 0;
+  margin: 0;
+}
+
+/* 复制粘贴操作反馈 */
 .action-feedback {
   position: absolute;
   background-color: rgba(15, 23, 42, 0.88);
@@ -1366,15 +1406,15 @@ body.terminal-fullscreen-body {
   gap: 6px;
   z-index: 100;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
 
-  &.copy-feedback {
-    top: 16px;
-    right: 16px;
-  }
+.action-feedback.copy-feedback {
+  top: 16px;
+  right: 16px;
+}
 
-  &.paste-feedback {
-    bottom: 16px;
-    right: 16px;
-  }
+.action-feedback.paste-feedback {
+  bottom: 16px;
+  right: 16px;
 }
 </style>

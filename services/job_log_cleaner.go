@@ -5,12 +5,20 @@ import (
 	"datax-admin/utils/logger"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
+)
+
+const (
+	jobLogCleanBatchSize = 500
+	jobLogCleanupHour    = 2
 )
 
 // JobLogCleaner 任务日志清理器
 type JobLogCleaner struct {
-	maxAge time.Duration // 日志保留时间
+	maxAge   time.Duration // 日志保留时间
+	mu       sync.Mutex
+	stopChan chan struct{}
 }
 
 // NewJobLogCleaner 创建日志清理器
@@ -20,26 +28,60 @@ func NewJobLogCleaner(maxAge time.Duration) *JobLogCleaner {
 	}
 }
 
-// CleanOldLogs 清理过期的日志文件
+// Stop 停止自动清理后台任务（幂等）
+func (c *JobLogCleaner) Stop() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.stopChan != nil {
+		close(c.stopChan)
+		c.stopChan = nil
+	}
+}
+
+// nextDailyCleanupDelay 计算距离下一次 targetHour:00:00 的等待时间。
+func nextDailyCleanupDelay(now time.Time, targetHour int) time.Duration {
+	next := time.Date(now.Year(), now.Month(), now.Day(), targetHour, 0, 0, 0, now.Location())
+	if !next.After(now) {
+		next = next.AddDate(0, 0, 1)
+	}
+	return next.Sub(now)
+}
+
+// CleanOldLogs 分批清理过期的日志文件与历史记录
 func (c *JobLogCleaner) CleanOldLogs() error {
 	logger.Info("开始清理过期的任务日志文件...")
 
 	// 计算过期时间
 	expireTime := time.Now().Add(-c.maxAge)
 
-	// 查询过期的历史记录
-	var histories []models.JobHistory
-	if err := models.DB.Where("created_at < ?", expireTime).Find(&histories).Error; err != nil {
-		return err
-	}
-
 	deletedCount := 0
 	errorCount := 0
+	var totalRowsDeleted int64
 
-	// 删除对应的日志文件
-	for _, history := range histories {
-		if history.LogPath != "" {
-			if err := os.Remove(history.LogPath); err != nil {
+	for {
+		var histories []models.JobHistory
+		if err := models.DB.Select("id", "log_path").
+			Where("created_at < ?", expireTime).
+			Order("id ASC").
+			Limit(jobLogCleanBatchSize).
+			Find(&histories).Error; err != nil {
+			return err
+		}
+		if len(histories) == 0 {
+			break
+		}
+
+		ids := make([]uint, 0, len(histories))
+		for _, history := range histories {
+			ids = append(ids, history.ID)
+			if history.LogPath == "" {
+				continue
+			}
+			// 复用目录边界校验，避免数据库 log_path 被篡改后误删 logs/jobs 之外的文件
+			if err := removeJobLogFile(history.LogPath); err != nil {
 				if !os.IsNotExist(err) {
 					logger.Info("删除日志文件失败: %s, 错误: %v", history.LogPath, err)
 					errorCount++
@@ -48,16 +90,20 @@ func (c *JobLogCleaner) CleanOldLogs() error {
 				deletedCount++
 			}
 		}
-	}
 
-	// 删除数据库记录
-	result := models.DB.Where("created_at < ?", expireTime).Delete(&models.JobHistory{})
-	if result.Error != nil {
-		return result.Error
+		result := models.DB.Where("id IN ?", ids).Delete(&models.JobHistory{})
+		if result.Error != nil {
+			return result.Error
+		}
+		totalRowsDeleted += result.RowsAffected
+
+		if len(histories) < jobLogCleanBatchSize {
+			break
+		}
 	}
 
 	logger.Info("日志清理完成: 删除了 %d 个日志文件, %d 条数据库记录, %d 个错误",
-		deletedCount, result.RowsAffected, errorCount)
+		deletedCount, totalRowsDeleted, errorCount)
 
 	return nil
 }
@@ -82,10 +128,10 @@ func (c *JobLogCleaner) CleanOrphanedLogs() error {
 		return err
 	}
 
-	// 创建数据库中存在的文件路径映射
-	dbPathMap := make(map[string]bool)
+	// 创建数据库中存在的文件路径映射（规范化路径避免相对路径写法差异误删）
+	dbPathMap := make(map[string]bool, len(dbLogPaths))
 	for _, path := range dbLogPaths {
-		dbPathMap[path] = true
+		dbPathMap[filepath.Clean(path)] = true
 	}
 
 	deletedCount := 0
@@ -103,11 +149,10 @@ func (c *JobLogCleaner) CleanOrphanedLogs() error {
 		}
 
 		// 检查文件是否在数据库中存在
-		if !dbPathMap[path] {
+		if !dbPathMap[filepath.Clean(path)] {
 			// 检查文件是否过期（超过7天的孤立文件）
 			if time.Since(info.ModTime()) > 7*24*time.Hour {
-				// #nosec G122 -- path 来自对应用自身日志目录的 Walk，删除的只是过期日志文件
-				if err := os.Remove(path); err != nil {
+				if err := removeJobLogFile(path); err != nil {
 					logger.Info("删除孤立日志文件失败: %s, 错误: %v", path, err)
 					errorCount++
 				} else {
@@ -128,33 +173,43 @@ func (c *JobLogCleaner) CleanOrphanedLogs() error {
 	return nil
 }
 
-// StartAutoCleanup 启动自动清理（每天凌晨2点执行）
+// StartAutoCleanup 启动自动清理（启动后执行一次，之后每天凌晨2点精确触发）
 func (c *JobLogCleaner) StartAutoCleanup() {
+	c.mu.Lock()
+	if c.stopChan != nil {
+		close(c.stopChan)
+	}
+	stopCh := make(chan struct{})
+	c.stopChan = stopCh
+	c.mu.Unlock()
+
 	go func() {
-		ticker := time.NewTicker(24 * time.Hour)
-		defer ticker.Stop()
+		c.runCleanupOnce()
 
-		// 立即执行一次清理
-		if err := c.CleanOldLogs(); err != nil {
-			logger.Info("自动清理任务日志失败: %v", err)
-		}
-
-		if err := c.CleanOrphanedLogs(); err != nil {
-			logger.Info("自动清理孤立日志失败: %v", err)
-		}
-
-		for range ticker.C {
-			// 检查是否是凌晨2点
-			now := time.Now()
-			if now.Hour() == 2 {
-				if err := c.CleanOldLogs(); err != nil {
-					logger.Info("自动清理任务日志失败: %v", err)
+		for {
+			delay := nextDailyCleanupDelay(time.Now(), jobLogCleanupHour)
+			timer := time.NewTimer(delay)
+			select {
+			case <-stopCh:
+				if !timer.Stop() {
+					select {
+					case <-timer.C:
+					default:
+					}
 				}
-
-				if err := c.CleanOrphanedLogs(); err != nil {
-					logger.Info("自动清理孤立日志失败: %v", err)
-				}
+				return
+			case <-timer.C:
+				c.runCleanupOnce()
 			}
 		}
 	}()
+}
+
+func (c *JobLogCleaner) runCleanupOnce() {
+	if err := c.CleanOldLogs(); err != nil {
+		logger.Info("自动清理任务日志失败: %v", err)
+	}
+	if err := c.CleanOrphanedLogs(); err != nil {
+		logger.Info("自动清理孤立日志失败: %v", err)
+	}
 }

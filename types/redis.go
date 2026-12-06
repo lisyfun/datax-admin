@@ -7,7 +7,7 @@ type CreateRedisConnectionRequest struct {
 	Port     int    `json:"port" binding:"min=1,max=65535"`
 	Username string `json:"username"`
 	Password string `json:"password"`
-	DB       int    `json:"db"`
+	DB       int    `json:"db" binding:"min=0,max=15"`
 	UseTLS   bool   `json:"use_tls"`
 }
 
@@ -18,7 +18,7 @@ type UpdateRedisConnectionRequest struct {
 	Port     int    `json:"port" binding:"min=1,max=65535"`
 	Username string `json:"username"`
 	Password string `json:"password"`
-	DB       int    `json:"db"`
+	DB       int    `json:"db" binding:"min=0,max=15"`
 	UseTLS   bool   `json:"use_tls"`
 }
 
@@ -49,10 +49,10 @@ type RedisConnectionListResponse struct {
 // RedisKeysRequest 键列表请求
 type RedisKeysRequest struct {
 	ConnID  uint   `form:"conn_id" binding:"required"`
-	DB      int    `form:"db,default=0"`
+	DB      int    `form:"db,default=0" binding:"min=0,max=15"`
 	Pattern string `form:"pattern"`
 	Cursor  uint64 `form:"cursor,default=0"`
-	Count   int64  `form:"count,default=100"`
+	Count   int64  `form:"count,default=100" binding:"min=1,max=1000"`
 	Type    string `form:"type"` // 可选过滤类型
 }
 
@@ -66,6 +66,6 @@ type RedisKeyValueResponse struct {
 // RedisExpireRequest 设置过期请求
 type RedisExpireRequest struct {
 	ConnID  uint  `json:"conn_id" binding:"required"`
-	DB      int   `json:"db,default=0"`
+	DB      int   `json:"db,default=0" binding:"min=0,max=15"`
 	Seconds int64 `json:"seconds"`
 }

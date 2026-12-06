@@ -1,4 +1,4 @@
-import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router';
+import { createRouter, createWebHashHistory } from 'vue-router';
 import type { RouteRecordRaw } from 'vue-router';
 import { toast } from 'vue-sonner';
 import type { AppRouteRecordRaw } from './types';
@@ -346,8 +346,8 @@ router.beforeEach(async (to, from, next) => {
   const userStore = useUserStore();
 
   try {
-    // 尝试获取用户信息，如果成功表示已登录
-    await userStore.getUserInfo();
+    // 复用已缓存的用户信息并并发去重，避免每次路由切换阻塞请求 /user/info
+    await userStore.ensureUserInfo();
   } catch (err) {
     // 获取用户信息失败，表示未登录
     if (to.path !== '/login') {

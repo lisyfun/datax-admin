@@ -9,14 +9,29 @@ import (
 	"datax-admin/models"
 	"datax-admin/utils/logger"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/redis/go-redis/v9"
+)
+
+const (
+	redisMinDB              = 0
+	redisMaxDB              = 15
+	maxRedisListCount       = 1000
+	maxRedisExportCount     = 1000
+	maxRedisCountBatch      = 1000
+	maxRedisCountIterations = 200
+	maxRedisCollectionItems = 1000
+	// MaxRedisBulkLines 批量 CLI 单次允许的最大命令条数
+	MaxRedisBulkLines = 100
+	redisLookupTimeout = 5 * time.Second
 )
 
 var (
@@ -62,9 +77,46 @@ func redisRootCAs() *x509.CertPool {
 	return redisCAs
 }
 
+// validateRedisDB 校验 Redis DB 索引范围（默认 0..15），防止恶意构造任意 DB 导致客户端池无限增长。
+func validateRedisDB(db int) error {
+	if db < redisMinDB || db > redisMaxDB {
+		return fmt.Errorf("无效的 Redis DB 索引: %d (允许范围 %d-%d)", db, redisMinDB, redisMaxDB)
+	}
+	return nil
+}
+
+func redisAllowlistMatchIP(ip net.IP, allowed []string) bool {
+	for _, raw := range allowed {
+		entry := strings.TrimSpace(raw)
+		if entry == "" {
+			continue
+		}
+		if parsed := net.ParseIP(entry); parsed != nil && parsed.Equal(ip) {
+			return true
+		}
+		if _, cidr, err := net.ParseCIDR(entry); err == nil && cidr.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+func redisAllowlistMatchHost(host string, allowed []string) bool {
+	for _, raw := range allowed {
+		if strings.EqualFold(strings.TrimSpace(raw), host) {
+			return true
+		}
+	}
+	return false
+}
+
 // validateRedisTarget 按 redis.allowed_hosts 限制连接目标。
 // 白名单为空时保持向后兼容（不限制）；配置后支持精确主机名、IP 与 CIDR。
 func validateRedisTarget(host string) error {
+	return validateRedisTargetWithContext(context.Background(), host)
+}
+
+func validateRedisTargetWithContext(ctx context.Context, host string) error {
 	allowed := config.GlobalConfig.Redis.AllowedHosts
 	if len(allowed) == 0 {
 		return nil
@@ -74,48 +126,93 @@ func validateRedisTarget(host string) error {
 		return fmt.Errorf("Redis 主机为空")
 	}
 
-	matchIP := func(ip net.IP) bool {
-		for _, raw := range allowed {
-			entry := strings.TrimSpace(raw)
-			if entry == "" {
-				continue
-			}
-			if parsed := net.ParseIP(entry); parsed != nil && parsed.Equal(ip) {
-				return true
-			}
-			if _, cidr, err := net.ParseCIDR(entry); err == nil && cidr.Contains(ip) {
-				return true
-			}
-		}
-		return false
-	}
-
 	if ip := net.ParseIP(host); ip != nil {
-		if matchIP(ip) {
+		if redisAllowlistMatchIP(ip, allowed) {
 			return nil
 		}
 		return fmt.Errorf("Redis 主机 %s 不在允许的白名单中", host)
 	}
 
-	for _, raw := range allowed {
-		if strings.EqualFold(strings.TrimSpace(raw), host) {
-			return nil
-		}
+	if redisAllowlistMatchHost(host, allowed) {
+		return nil
 	}
 
-	ips, err := net.LookupIP(host)
+	lookupCtx, cancel := context.WithTimeout(ctx, redisLookupTimeout)
+	defer cancel()
+	ips, err := net.DefaultResolver.LookupIP(lookupCtx, "ip", host)
 	if err != nil {
 		return fmt.Errorf("解析 Redis 主机失败: %v", err)
 	}
+	if len(ips) == 0 {
+		return fmt.Errorf("解析 Redis 主机失败: 无可用地址")
+	}
+	// 所有解析出的 IP 都必须在白名单内，防止多 A 记录或 DNS 重绑定绕过
 	for _, ip := range ips {
-		if matchIP(ip) {
-			return nil
+		if !redisAllowlistMatchIP(ip, allowed) {
+			return fmt.Errorf("Redis 主机 %s 解析地址 %s 不在允许的白名单中", host, ip.String())
 		}
 	}
-	return fmt.Errorf("Redis 主机 %s 不在允许的白名单中", host)
+	return nil
 }
 
-// 危险命令黑名单：防止通过命令控制台修改实例配置、主从关系、加载模块或清空数据。
+// newRedisSafeDialer 返回在拨号阶段校验白名单的自定义 Dialer，消除 DNS 重绑定窗口。
+func newRedisSafeDialer() func(ctx context.Context, network, addr string) (net.Conn, error) {
+	baseDialer := &net.Dialer{
+		Timeout:   redisLookupTimeout,
+		KeepAlive: 30 * time.Second,
+	}
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		allowed := config.GlobalConfig.Redis.AllowedHosts
+		if len(allowed) == 0 {
+			return baseDialer.DialContext(ctx, network, addr)
+		}
+
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, fmt.Errorf("无效的 Redis 地址: %v", err)
+		}
+		host = strings.ToLower(strings.TrimSpace(host))
+
+		if ip := net.ParseIP(host); ip != nil {
+			if !redisAllowlistMatchIP(ip, allowed) {
+				return nil, fmt.Errorf("Redis 主机 %s 不在允许的白名单中", host)
+			}
+			return baseDialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		}
+
+		if redisAllowlistMatchHost(host, allowed) {
+			return baseDialer.DialContext(ctx, network, addr)
+		}
+
+		lookupCtx, cancel := context.WithTimeout(ctx, redisLookupTimeout)
+		defer cancel()
+		ips, err := net.DefaultResolver.LookupIP(lookupCtx, "ip", host)
+		if err != nil {
+			return nil, fmt.Errorf("解析 Redis 主机失败: %v", err)
+		}
+		if len(ips) == 0 {
+			return nil, fmt.Errorf("解析 Redis 主机失败: 无可用地址")
+		}
+		for _, ip := range ips {
+			if !redisAllowlistMatchIP(ip, allowed) {
+				return nil, fmt.Errorf("Redis 主机 %s 解析地址 %s 不在允许的白名单中", host, ip.String())
+			}
+		}
+
+		// 直接拨号已校验的 IP，避免二次 DNS 查询引发重绑定
+		var lastErr error
+		for _, ip := range ips {
+			conn, dialErr := baseDialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+			if dialErr == nil {
+				return conn, nil
+			}
+			lastErr = dialErr
+		}
+		return nil, lastErr
+	}
+}
+
+// 危险命令黑名单：防止通过命令控制台修改实例配置、主从关系、加载模块、污染连接池 DB 或阻塞实例。
 var redisDangerousCommands = map[string]bool{
 	"CONFIG":       true,
 	"SLAVEOF":      true,
@@ -128,6 +225,10 @@ var redisDangerousCommands = map[string]bool{
 	"SCRIPT":       true,
 	"EVAL":         true,
 	"EVALSHA":      true,
+	"EVAL_RO":      true,
+	"EVALSHA_RO":   true,
+	"FCALL":        true,
+	"FCALL_RO":     true,
 	"FUNCTION":     true,
 	"ACL":          true,
 	"MIGRATE":      true,
@@ -141,6 +242,9 @@ var redisDangerousCommands = map[string]bool{
 	"CLUSTER":      true,
 	"FAILOVER":     true,
 	"SWAPDB":       true,
+	"SELECT":       true,
+	"KEYS":         true,
+	"CLIENT":       true,
 }
 
 // checkRedisCommand 拦截危险命令；redis.allow_dangerous_commands=true 时放行。
@@ -165,10 +269,37 @@ var (
 
 func clientKey(connID uint, db int) string { return fmt.Sprintf("%d:%d", connID, db) }
 
+// InvalidateConnection 关闭并移除指定连接 ID 缓存的全部 Redis 客户端（所有 DB）。
+// 在连接更新或删除时调用，避免继续复用旧配置/已删连接。
+func (s *RedisService) InvalidateConnection(connID uint) {
+	prefix := fmt.Sprintf("%d:", connID)
+	var toClose []*redis.Client
+
+	redisClientsMu.Lock()
+	for k, c := range redisClients {
+		if strings.HasPrefix(k, prefix) {
+			delete(redisClients, k)
+			if c != nil {
+				toClose = append(toClose, c)
+			}
+		}
+	}
+	redisClientsMu.Unlock()
+
+	for _, c := range toClose {
+		_ = c.Close()
+	}
+}
+
 // getClientByConnectionIDAndDB 根据连接ID与DB获取/创建 Redis 客户端
 func (s *RedisService) getClientByConnectionIDAndDB(ctx context.Context, connID uint, db int) (*redis.Client, error) {
+	if err := validateRedisDB(db); err != nil {
+		return nil, err
+	}
+
+	key := clientKey(connID, db)
 	redisClientsMu.RLock()
-	if c, ok := redisClients[clientKey(connID, db)]; ok {
+	if c, ok := redisClients[key]; ok {
 		redisClientsMu.RUnlock()
 		return c, nil
 	}
@@ -181,17 +312,21 @@ func (s *RedisService) getClientByConnectionIDAndDB(ctx context.Context, connID 
 	}
 
 	// 限制连接目标（redis.allowed_hosts）
-	if err := validateRedisTarget(conn.Host); err != nil {
+	if err := validateRedisTargetWithContext(ctx, conn.Host); err != nil {
 		return nil, err
 	}
 
 	// 构建 options
-	addr := fmt.Sprintf("%s:%d", conn.Host, conn.Port)
+	addr := net.JoinHostPort(conn.Host, strconv.Itoa(conn.Port))
 	opts := &redis.Options{
-		Addr:     addr,
-		Username: conn.Username,
-		Password: conn.Password,
-		DB:       db,
+		Addr:         addr,
+		Username:     conn.Username,
+		Password:     conn.Password,
+		DB:           db,
+		Dialer:       newRedisSafeDialer(),
+		DialTimeout:  redisLookupTimeout,
+		ReadTimeout:  10 * time.Second,
+		WriteTimeout: 10 * time.Second,
 	}
 
 	// UseTLS 开启时启用 TLS，默认校验证书与主机名
@@ -200,17 +335,32 @@ func (s *RedisService) getClientByConnectionIDAndDB(ctx context.Context, connID 
 	}
 
 	client := redis.NewClient(opts)
-	// 连接测试
+	// 连接测试；失败时必须立即关闭客户端避免泄漏连接池与 goroutine
 	if err := client.Ping(ctx).Err(); err != nil {
+		_ = client.Close()
 		return nil, err
 	}
 
-	// 缓存客户端
+	// 写锁下二次检查，避免并发创建时覆盖泄漏旧客户端
 	redisClientsMu.Lock()
-	redisClients[clientKey(connID, db)] = client
+	if existing, ok := redisClients[key]; ok {
+		redisClientsMu.Unlock()
+		_ = client.Close()
+		return existing, nil
+	}
+	redisClients[key] = client
 	redisClientsMu.Unlock()
 
 	return client, nil
+}
+
+// Ping 测试指定连接的连通性
+func (s *RedisService) Ping(ctx context.Context, connID uint, db int) error {
+	client, err := s.getClientByConnectionIDAndDB(ctx, connID, db)
+	if err != nil {
+		return err
+	}
+	return client.Ping(ctx).Err()
 }
 
 // fingerprint 生成简单指纹（用于日志或调试，不含敏感信息）
@@ -227,10 +377,51 @@ func (s *RedisService) ListKeys(ctx context.Context, connID uint, db int, patter
 	}
 	if count <= 0 {
 		count = 100
+	} else if count > maxRedisListCount {
+		count = maxRedisListCount
 	}
 	iter := client.Scan(ctx, cursor, pattern, count)
 	keys, nextCursor, err = iter.Result()
 	return
+}
+
+// FilterKeysByType 使用 Pipeline 批量查询键类型并按指定类型过滤，避免 N+1 往返。
+func (s *RedisService) FilterKeysByType(ctx context.Context, connID uint, db int, keys []string, targetType string) ([]string, error) {
+	if targetType == "" || len(keys) == 0 {
+		return keys, nil
+	}
+	client, err := s.getClientByConnectionIDAndDB(ctx, connID, db)
+	if err != nil {
+		return nil, err
+	}
+	pipe := client.Pipeline()
+	cmds := make([]*redis.StatusCmd, len(keys))
+	for i, k := range keys {
+		cmds[i] = pipe.Type(ctx, k)
+	}
+	if _, execErr := pipe.Exec(ctx); execErr != nil && execErr != redis.Nil {
+		// 单个 key 失败时继续检查成功的命令结果，全部失败才返回错误
+		allFailed := true
+		for _, cmd := range cmds {
+			if cmd.Err() == nil {
+				allFailed = false
+				break
+			}
+		}
+		if allFailed {
+			return nil, execErr
+		}
+	}
+	filtered := make([]string, 0, len(keys))
+	for i, cmd := range cmds {
+		if cmd.Err() != nil {
+			continue
+		}
+		if cmd.Val() == targetType {
+			filtered = append(filtered, keys[i])
+		}
+	}
+	return filtered, nil
 }
 
 // KeyType 获取 key 类型
@@ -242,7 +433,7 @@ func (s *RedisService) KeyType(ctx context.Context, connID uint, db int, key str
 	return client.Type(ctx, key).Result()
 }
 
-// GetValue 根据类型读取值
+// GetValue 根据类型读取值（对集合类型做上限保护，防止超大 key 触发 OOM）
 func (s *RedisService) GetValue(ctx context.Context, connID uint, db int, key string) (typ string, value any, err error) {
 	client, err := s.getClientByConnectionIDAndDB(ctx, connID, db)
 	if err != nil {
@@ -257,19 +448,166 @@ func (s *RedisService) GetValue(ctx context.Context, connID uint, db int, key st
 		val, e := client.Get(ctx, key).Result()
 		return typ, val, e
 	case "hash":
-		m, e := client.HGetAll(ctx, key).Result()
-		return typ, m, e
+		m := make(map[string]string)
+		var cursor uint64
+		for {
+			if err := ctx.Err(); err != nil {
+				return typ, nil, err
+			}
+			kvs, next, e := client.HScan(ctx, key, cursor, "", 200).Result()
+			if e != nil {
+				return typ, nil, e
+			}
+			for i := 0; i+1 < len(kvs); i += 2 {
+				m[kvs[i]] = kvs[i+1]
+				if len(m) >= maxRedisCollectionItems {
+					return typ, m, nil
+				}
+			}
+			cursor = next
+			if cursor == 0 {
+				break
+			}
+		}
+		return typ, m, nil
 	case "list":
-		arr, e := client.LRange(ctx, key, 0, -1).Result()
+		arr, e := client.LRange(ctx, key, 0, maxRedisCollectionItems-1).Result()
 		return typ, arr, e
 	case "set":
-		arr, e := client.SMembers(ctx, key).Result()
-		return typ, arr, e
+		arr := make([]string, 0)
+		var cursor uint64
+		for {
+			if err := ctx.Err(); err != nil {
+				return typ, nil, err
+			}
+			members, next, e := client.SScan(ctx, key, cursor, "", 200).Result()
+			if e != nil {
+				return typ, nil, e
+			}
+			for _, member := range members {
+				arr = append(arr, member)
+				if len(arr) >= maxRedisCollectionItems {
+					return typ, arr, nil
+				}
+			}
+			cursor = next
+			if cursor == 0 {
+				break
+			}
+		}
+		return typ, arr, nil
 	case "zset":
-		zs, e := client.ZRangeWithScores(ctx, key, 0, -1).Result()
+		zs, e := client.ZRangeWithScores(ctx, key, 0, maxRedisCollectionItems-1).Result()
 		return typ, zs, e
 	default:
 		return typ, nil, nil
+	}
+}
+
+// parseRedisStringSlice 将 []string 或 JSON 解码后的 []any 转换为 []string。
+func parseRedisStringSlice(value any) ([]string, error) {
+	switch v := value.(type) {
+	case []string:
+		return v, nil
+	case []any:
+		res := make([]string, 0, len(v))
+		for _, item := range v {
+			if item == nil {
+				return nil, fmt.Errorf("collection element cannot be nil")
+			}
+			switch elem := item.(type) {
+			case string:
+				res = append(res, elem)
+			case float64, int, int64, uint64, bool, json.Number:
+				res = append(res, fmt.Sprint(elem))
+			default:
+				b, err := json.Marshal(elem)
+				if err != nil {
+					return nil, fmt.Errorf("unsupported element type: %T", item)
+				}
+				res = append(res, string(b))
+			}
+		}
+		return res, nil
+	default:
+		return nil, fmt.Errorf("unsupported slice value type: %T", value)
+	}
+}
+
+// parseRedisFloat 将 JSON/Go 数值转换为 float64（用于 ZSet score）。
+func parseRedisFloat(v any) (float64, error) {
+	switch n := v.(type) {
+	case float64:
+		return n, nil
+	case float32:
+		return float64(n), nil
+	case int:
+		return float64(n), nil
+	case int64:
+		return float64(n), nil
+	case uint64:
+		return float64(n), nil
+	case json.Number:
+		return n.Float64()
+	case string:
+		return strconv.ParseFloat(strings.TrimSpace(n), 64)
+	default:
+		return 0, fmt.Errorf("invalid zset score type: %T", v)
+	}
+}
+
+// parseRedisZSetMembers 将 []redis.Z 或 JSON 解码后的 []any 转换为 []redis.Z。
+func parseRedisZSetMembers(value any) ([]redis.Z, error) {
+	switch v := value.(type) {
+	case []redis.Z:
+		return v, nil
+	case []any:
+		res := make([]redis.Z, 0, len(v))
+		for _, item := range v {
+			switch elem := item.(type) {
+			case redis.Z:
+				res = append(res, elem)
+			case map[string]any:
+				var rawScore, rawMember any
+				var hasScore, hasMember bool
+				for k, val := range elem {
+					switch strings.ToLower(k) {
+					case "score":
+						rawScore = val
+						hasScore = true
+					case "member":
+						rawMember = val
+						hasMember = true
+					}
+				}
+				if !hasScore || !hasMember || rawMember == nil {
+					return nil, fmt.Errorf("zset element requires score and member")
+				}
+				score, err := parseRedisFloat(rawScore)
+				if err != nil {
+					return nil, err
+				}
+				var member any
+				switch m := rawMember.(type) {
+				case string:
+					member = m
+				case float64, int, int64, uint64, bool, json.Number:
+					member = fmt.Sprint(m)
+				default:
+					b, err := json.Marshal(m)
+					if err != nil {
+						return nil, fmt.Errorf("unsupported zset member type: %T", rawMember)
+					}
+					member = string(b)
+				}
+				res = append(res, redis.Z{Score: score, Member: member})
+			default:
+				return nil, fmt.Errorf("unsupported zset element type: %T", item)
+			}
+		}
+		return res, nil
+	default:
+		return nil, fmt.Errorf("unsupported zset value type: %T", value)
 	}
 }
 
@@ -298,47 +636,43 @@ func (s *RedisService) SetValue(ctx context.Context, connID uint, db int, key st
 			return fmt.Errorf("unsupported hash value type")
 		}
 	case "list":
-		switch v := value.(type) {
-		case []string:
-			if err := client.Del(ctx, key).Err(); err != nil {
+		items, err := parseRedisStringSlice(value)
+		if err != nil {
+			return fmt.Errorf("unsupported list value type: %w", err)
+		}
+		if err := client.Del(ctx, key).Err(); err != nil {
+			return err
+		}
+		if len(items) > 0 {
+			if err := client.RPush(ctx, key, toAnySlice(items)...).Err(); err != nil {
 				return err
 			}
-			if len(v) > 0 {
-				if err := client.RPush(ctx, key, toAnySlice(v)...).Err(); err != nil {
-					return err
-				}
-			}
-		default:
-			return fmt.Errorf("unsupported list value type")
 		}
 	case "set":
-		switch v := value.(type) {
-		case []string:
-			if err := client.Del(ctx, key).Err(); err != nil {
+		members, err := parseRedisStringSlice(value)
+		if err != nil {
+			return fmt.Errorf("unsupported set value type: %w", err)
+		}
+		if err := client.Del(ctx, key).Err(); err != nil {
+			return err
+		}
+		if len(members) > 0 {
+			if err := client.SAdd(ctx, key, toAnySlice(members)...).Err(); err != nil {
 				return err
 			}
-			if len(v) > 0 {
-				if err := client.SAdd(ctx, key, toAnySlice(v)...).Err(); err != nil {
-					return err
-				}
-			}
-		default:
-			return fmt.Errorf("unsupported set value type")
 		}
 	case "zset":
-		// value 期望为 []redis.Z
-		switch v := value.(type) {
-		case []redis.Z:
-			if err := client.Del(ctx, key).Err(); err != nil {
+		members, err := parseRedisZSetMembers(value)
+		if err != nil {
+			return fmt.Errorf("unsupported zset value type: %w", err)
+		}
+		if err := client.Del(ctx, key).Err(); err != nil {
+			return err
+		}
+		if len(members) > 0 {
+			if err := client.ZAdd(ctx, key, members...).Err(); err != nil {
 				return err
 			}
-			if len(v) > 0 {
-				if err := client.ZAdd(ctx, key, v...).Err(); err != nil {
-					return err
-				}
-			}
-		default:
-			return fmt.Errorf("unsupported zset value type")
 		}
 	default:
 		return fmt.Errorf("unsupported type: %s", typ)
@@ -413,6 +747,11 @@ func (s *RedisService) RenameKey(ctx context.Context, connID uint, db int, key s
 
 // CopyKey 使用 Redis COPY 命令
 func (s *RedisService) CopyKey(ctx context.Context, connID uint, db int, key string, destKey string, replace bool, destDB *int) (bool, error) {
+	if destDB != nil {
+		if err := validateRedisDB(*destDB); err != nil {
+			return false, err
+		}
+	}
 	client, err := s.getClientByConnectionIDAndDB(ctx, connID, db)
 	if err != nil {
 		return false, err
@@ -433,6 +772,9 @@ func (s *RedisService) CopyKey(ctx context.Context, connID uint, db int, key str
 
 // MoveKey 移动到目标DB
 func (s *RedisService) MoveKey(ctx context.Context, connID uint, db int, key string, destDB int) (bool, error) {
+	if err := validateRedisDB(destDB); err != nil {
+		return false, err
+	}
 	client, err := s.getClientByConnectionIDAndDB(ctx, connID, db)
 	if err != nil {
 		return false, err
@@ -460,14 +802,22 @@ type ExportItem struct {
 func (s *RedisService) ExportKeys(ctx context.Context, connID uint, db int, pattern string, count int64) ([]ExportItem, error) {
 	if count <= 0 {
 		count = 100
+	} else if count > maxRedisExportCount {
+		count = maxRedisExportCount
 	}
 	next, keys, err := s.ListKeys(ctx, connID, db, pattern, 0, count)
 	_ = next
 	if err != nil {
 		return nil, err
 	}
+	if int64(len(keys)) > count {
+		keys = keys[:count]
+	}
 	items := make([]ExportItem, 0, len(keys))
 	for _, k := range keys {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		typ, val, err := s.GetValue(ctx, connID, db, k)
 		if err != nil {
 			continue
@@ -485,10 +835,15 @@ func (s *RedisService) CountKeys(ctx context.Context, connID uint, db int, patte
 	}
 	if batch <= 0 {
 		batch = 100
+	} else if batch > maxRedisCountBatch {
+		batch = maxRedisCountBatch
 	}
 	var cursor uint64 = 0
 	var total int64 = 0
-	for {
+	for iter := 0; iter < maxRedisCountIterations; iter++ {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
 		keys, next, e := client.Scan(ctx, cursor, pattern, batch).Result()
 		if e != nil {
 			return 0, e
@@ -576,12 +931,18 @@ func normalizeResult(v any) any {
 }
 
 func (s *RedisService) ExecuteBulk(ctx context.Context, connID uint, db int, lines [][]string) ([]any, error) {
+	if len(lines) > MaxRedisBulkLines {
+		return nil, fmt.Errorf("单次批量执行命令条数不能超过 %d", MaxRedisBulkLines)
+	}
 	client, err := s.getClientByConnectionIDAndDB(ctx, connID, db)
 	if err != nil {
 		return nil, err
 	}
 	results := make([]any, len(lines))
 	for i, argv := range lines {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if len(argv) == 0 {
 			results[i] = nil
 			continue

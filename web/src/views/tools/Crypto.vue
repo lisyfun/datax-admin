@@ -27,14 +27,14 @@
                 v-if="activeTab === '1'"
                 v-model="aesKey"
                 :type="showKey ? 'text' : 'password'"
-                placeholder="请输入 AES 密钥"
+                placeholder="请输入 16/24/32 位 AES 密钥"
                 class="h-8 pr-16 font-mono text-xs"
               />
               <Input
                 v-else
                 v-model="sm4Key"
                 :type="showKey ? 'text' : 'password'"
-                placeholder="请输入 SM4 加密 key"
+                placeholder="请输入 32 位十六进制 SM4 密钥"
                 class="h-8 pr-16 font-mono text-xs"
               />
               <div class="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-1">
@@ -466,7 +466,10 @@ import {
   Trash2,
   Unlock,
 } from '@lucide/vue'
-import CryptoJS from 'crypto-js'
+import CryptoCore from 'crypto-js/core'
+import AES from 'crypto-js/aes'
+import Utf8 from 'crypto-js/enc-utf8'
+import Pkcs7 from 'crypto-js/pad-pkcs7'
 import { sm4 } from 'sm-crypto'
 import PageHeader from '@/components/common/PageHeader.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -488,22 +491,18 @@ const activeTab = ref('1')
 const showKey = ref(true)
 
 // AES
-const aesKey = ref('upbest@2019_best')
+const aesKey = ref('')
 const aesEncryptInput = ref('')
 const aesEncryptResult = ref('')
 const aesDecryptInput = ref('')
 const aesDecryptResult = ref('')
 
 // SM4
-const sm4Key = ref('BC13D6BD076F612567EE1B145A85CCBC')
+const sm4Key = ref('')
 const sm4EncryptInput = ref('')
 const sm4EncryptResult = ref('')
 const sm4DecryptInput = ref('')
 const sm4DecryptResult = ref('')
-
-// AES 密钥和向量
-const AES_KEY = 'upbest@2019_best'
-const AES_IV = 'upbest@2019_best'
 
 // JSON 格式化相关
 const showJsonModal = ref(false)
@@ -748,13 +747,17 @@ const handleAesEncrypt = () => {
       toast.warning('请输入需要加密的内容')
       return
     }
-    const key = CryptoJS.enc.Utf8.parse(aesKey.value)
-    const iv = CryptoJS.enc.Utf8.parse(aesKey.value)
+    if (!aesKey.value) {
+      toast.warning('请输入 AES 密钥')
+      return
+    }
+    const key = Utf8.parse(aesKey.value)
+    const iv = Utf8.parse(aesKey.value)
 
-    const encrypted = CryptoJS.AES.encrypt(aesEncryptInput.value, key, {
+    const encrypted = AES.encrypt(aesEncryptInput.value, key, {
       iv: iv,
-      mode: CryptoJS.mode.CBC,
-      padding: CryptoJS.pad.Pkcs7
+      mode: CryptoCore.mode.CBC,
+      padding: Pkcs7
     })
 
     aesEncryptResult.value = encrypted.toString()
@@ -771,16 +774,20 @@ const handleAesDecrypt = () => {
       toast.warning('请输入需要解密的内容')
       return
     }
-    const key = CryptoJS.enc.Utf8.parse(aesKey.value)
-    const iv = CryptoJS.enc.Utf8.parse(aesKey.value)
+    if (!aesKey.value) {
+      toast.warning('请输入 AES 密钥')
+      return
+    }
+    const key = Utf8.parse(aesKey.value)
+    const iv = Utf8.parse(aesKey.value)
 
-    const decrypted = CryptoJS.AES.decrypt(aesDecryptInput.value, key, {
+    const decrypted = AES.decrypt(aesDecryptInput.value, key, {
       iv: iv,
-      mode: CryptoJS.mode.CBC,
-      padding: CryptoJS.pad.Pkcs7
+      mode: CryptoCore.mode.CBC,
+      padding: Pkcs7
     })
 
-    aesDecryptResult.value = decrypted.toString(CryptoJS.enc.Utf8)
+    aesDecryptResult.value = decrypted.toString(Utf8)
     toast.success('解密成功')
 
     // 尝试解析 JSON

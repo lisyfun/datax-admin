@@ -87,8 +87,8 @@ func (cm *CryptoManager) Decrypt(ciphertext string) ([]byte, error) {
 	iv := data[:aes.BlockSize]
 	cipherData := data[aes.BlockSize:]
 
-	// 检查密文长度是否为块大小的倍数
-	if len(cipherData)%aes.BlockSize != 0 {
+	// 检查密文长度是否为块大小的非零倍数
+	if len(cipherData) == 0 || len(cipherData)%aes.BlockSize != 0 {
 		return nil, errors.New("密文长度不正确")
 	}
 
@@ -187,16 +187,25 @@ func pkcs7Pad(data []byte, blockSize int) []byte {
 	return append(data, padtext...)
 }
 
-// pkcs7Unpad 去除PKCS7填充
+// pkcs7Unpad 去除并严格校验 PKCS7 填充
 func pkcs7Unpad(data []byte) ([]byte, error) {
 	length := len(data)
-	if length == 0 {
-		return nil, errors.New("数据为空")
+	if length == 0 || length%aes.BlockSize != 0 {
+		return nil, errors.New("填充数据长度错误")
 	}
 
 	unpadding := int(data[length-1])
-	if unpadding > length {
+	if unpadding < 1 || unpadding > aes.BlockSize || unpadding > length {
 		return nil, errors.New("填充长度错误")
+	}
+
+	// 常量时间校验全部填充字节均等于 unpadding
+	var diff byte
+	for i := length - unpadding; i < length; i++ {
+		diff |= data[i] ^ byte(unpadding)
+	}
+	if diff != 0 {
+		return nil, errors.New("填充内容错误")
 	}
 
 	return data[:(length - unpadding)], nil

@@ -1,4 +1,16 @@
+import type { AxiosRequestConfig, AxiosResponse } from 'axios';
 import request from '@/utils/request';
+
+export interface KafkaApiResponse<T> {
+  code: number;
+  message: string;
+  data: T;
+}
+
+export interface KafkaPagedData<T> {
+  items: T[];
+  total: number;
+}
 
 // Cluster APIs
 export interface KafkaCluster {
@@ -83,7 +95,7 @@ export interface KafkaMessage {
   offset: number;
   key: string;
   value: string;
-  timestamp: string;
+  timestamp: string | number;
 }
 
 export interface KafkaConsumeParams {
@@ -95,7 +107,10 @@ export interface KafkaConsumeParams {
   groupId?: string;
 }
 
-export function queryTopicList(clusterId: number, params: KafkaTopicQuery) {
+export function queryTopicList(
+  clusterId: number,
+  params: KafkaTopicQuery,
+): Promise<AxiosResponse<KafkaApiResponse<KafkaPagedData<KafkaTopic>>>> {
   return request.get(`/kafka/clusters/${clusterId}/topics`, { params });
 }
 
@@ -111,7 +126,10 @@ export function deleteTopic(clusterId: number, topicName: string) {
   return request.delete(`/kafka/clusters/${clusterId}/topics/${topicName}`);
 }
 
-export function getTopicPartitions(clusterId: number, topicName: string) {
+export function getTopicPartitions(
+  clusterId: number,
+  topicName: string,
+): Promise<AxiosResponse<KafkaApiResponse<number[]>>> {
   return request.get(`/kafka/clusters/${clusterId}/topics/${topicName}/partitions`);
 }
 
@@ -121,18 +139,31 @@ export interface KafkaTopicInfo {
   size: number;
 }
 
-export function getTopicInfo(clusterId: number, topicName: string) {
+export function getTopicInfo(
+  clusterId: number,
+  topicName: string,
+): Promise<AxiosResponse<KafkaApiResponse<KafkaTopicInfo>>> {
   return request.get(`/kafka/clusters/${clusterId}/topics/${topicName}/info`);
 }
 
-export function consumeMessages(clusterId: number, topicName: string, params: KafkaConsumeParams, config?: any) {
+export function consumeMessages(
+  clusterId: number,
+  topicName: string,
+  params: KafkaConsumeParams,
+  config?: AxiosRequestConfig,
+): Promise<AxiosResponse<KafkaApiResponse<KafkaMessage[]>>> {
   return request.get(`/kafka/clusters/${clusterId}/topics/${topicName}/messages`, {
     params,
     ...config
   });
 }
 
-export function getPartitionOffset(clusterId: number, topicName: string, partition: number, offsetType: string) {
+export function getPartitionOffset(
+  clusterId: number,
+  topicName: string,
+  partition: number,
+  offsetType: string,
+): Promise<AxiosResponse<KafkaApiResponse<number>>> {
   return request.get(`/kafka/clusters/${clusterId}/topics/${topicName}/partitions/${partition}/offset`, {
     params: { type: offsetType }
   });

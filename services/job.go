@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"datax-admin/config"
 	"datax-admin/models"
 	"datax-admin/types"
 	"datax-admin/utils/cron"
@@ -31,9 +30,9 @@ type JobService struct {
 	runningExecutions map[uint]context.CancelFunc
 }
 
-// ErrShellJobDisabled 表示 Shell 任务在当前配置下被禁用。
-// 同步校验（ExecuteJob/StartJob）与异步执行共用同一文案，便于控制器映射为 4xx。
-var ErrShellJobDisabled = errors.New("Shell 任务未启用（job.shell.enabled=false）")
+// ErrShellJobDisabled 表示 Shell 任务在当前安全策略下未启用。
+// 同步校验（CreateJob/UpdateJob/ExecuteJob/StartJob）与异步执行共用同一文案，便于控制器映射为 4xx。
+var ErrShellJobDisabled = errors.New("Shell 任务未启用，请在「任务管理 - Shell 安全策略」中开启")
 
 var (
 	jobServiceInstance *JobService
@@ -76,9 +75,10 @@ func (s *JobService) InitJobScheduler() error {
 	for _, job := range jobs {
 		jobCopy := job // 创建副本避免闭包问题
 
-		// Shell 任务默认关闭：即使数据库中已有运行中的 Shell 任务，也不再调度执行
-		if jobCopy.Type == models.JobTypeShell && !config.GlobalConfig.Job.Shell.Enabled {
-			logger.Info("Shell 任务已被禁用，跳过加载任务 [%s] (ID: %d)", job.Name, job.ID)
+		// Shell 任务默认关闭：若当前 DB 策略未开启 Shell 任务，则不再调度执行
+		shellEnabled, policyErr := GetShellPolicyService().IsShellEnabled()
+		if jobCopy.Type == models.JobTypeShell && (policyErr != nil || !shellEnabled) {
+			logger.Info("Shell 任务已被安全策略禁用，跳过加载任务 [%s] (ID: %d)", job.Name, job.ID)
 			if updateErr := models.DB.Model(&jobCopy).Update("status", models.JobStatusStop).Error; updateErr != nil {
 				logger.Info("更新任务状态失败: %v", updateErr)
 			}
@@ -364,8 +364,19 @@ func (s *JobService) GetJobList(req *types.JobListRequest, includeParams bool) (
 		return nil, err
 	}
 
+	page := req.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := req.PageSize
+	if pageSize < 1 {
+		pageSize = 10
+	} else if pageSize > 100 {
+		pageSize = 100
+	}
+
 	// 获取分页数据
-	if err := query.Limit(req.PageSize).Offset((req.Page - 1) * req.PageSize).
+	if err := query.Limit(pageSize).Offset((page - 1) * pageSize).
 		Order("id DESC").Find(&jobs).Error; err != nil {
 		return nil, err
 	}
@@ -456,10 +467,21 @@ func (s *JobService) GetJobHistoryList(req *types.JobHistoryListRequest) (*types
 		return nil, err
 	}
 
+	page := req.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := req.PageSize
+	if pageSize < 1 {
+		pageSize = 10
+	} else if pageSize > 100 {
+		pageSize = 100
+	}
+
 	// 添加排序和分页
 	if err := query.Order("job_histories.id DESC").
-		Limit(req.PageSize).
-		Offset((req.Page - 1) * req.PageSize).
+		Limit(pageSize).
+		Offset((page - 1) * pageSize).
 		Find(&items).Error; err != nil {
 		return nil, err
 	}
@@ -490,8 +512,9 @@ func (s *JobService) GetJobHistoryList(req *types.JobHistoryListRequest) (*types
 	}, nil
 }
 
-// GetJobHistoryDetail 获取任务执行历史详情
-func (s *JobService) GetJobHistoryDetail(historyID uint) (*models.JobHistory, error) {
+// GetJobHistoryMeta 获取任务执行历史元数据（不读取日志文件），
+// 供 SSE 轮询结合文件 stat 判断是否需要重新读取日志文件。
+func (s *JobService) GetJobHistoryMeta(historyID uint) (*models.JobHistory, error) {
 	var item struct {
 		models.JobHistory
 		JobName string `json:"job_name"`
@@ -507,6 +530,15 @@ func (s *JobService) GetJobHistoryDetail(historyID uint) (*models.JobHistory, er
 
 	history := item.JobHistory
 	history.JobName = item.JobName
+	return &history, nil
+}
+
+// GetJobHistoryDetail 获取任务执行历史详情
+func (s *JobService) GetJobHistoryDetail(historyID uint) (*models.JobHistory, error) {
+	history, err := s.GetJobHistoryMeta(historyID)
+	if err != nil {
+		return nil, err
+	}
 
 	// 从文件读取日志内容
 	if err := history.ReadLogFromFile(); err != nil {
@@ -516,7 +548,7 @@ func (s *JobService) GetJobHistoryDetail(historyID uint) (*models.JobHistory, er
 		history.Error = ""
 	}
 
-	return &history, nil
+	return history, nil
 }
 
 // validateAndSerializeParams 验证并序列化任务参数
@@ -524,11 +556,6 @@ func (s *JobService) validateAndSerializeParams(jobType string, params any) (str
 	var err error
 	switch models.JobType(jobType) {
 	case models.JobTypeShell:
-		// Shell 任务等价于服务器命令执行：默认关闭，需在配置中显式开启，
-		// 并可进一步通过 allowed_commands 限制命令白名单。
-		if !config.GlobalConfig.Job.Shell.Enabled {
-			return "", errors.New("Shell 任务未启用（job.shell.enabled=false）")
-		}
 		var shellParams models.JobShellParams
 		if err = mapToStruct(params, &shellParams); err != nil {
 			return "", err
@@ -536,17 +563,9 @@ func (s *JobService) validateAndSerializeParams(jobType string, params any) (str
 		if err = ValidateShellParams(&shellParams); err != nil {
 			return "", err
 		}
-		if len(config.GlobalConfig.Job.Shell.AllowedCommands) > 0 {
-			allowed := false
-			for _, cmd := range config.GlobalConfig.Job.Shell.AllowedCommands {
-				if strings.TrimSpace(cmd) == strings.TrimSpace(shellParams.Command) {
-					allowed = true
-					break
-				}
-			}
-			if !allowed {
-				return "", errors.New("Shell 命令不在允许的白名单中")
-			}
+		// 通过 DB 动态管理的 AST 安全策略校验（启用状态、解释器、工作目录、命令白/黑名单、防绕过语法）
+		if err = GetShellPolicyService().ValidateShellJobParams(&shellParams); err != nil {
+			return "", err
 		}
 		var data []byte
 		data, err = json.Marshal(shellParams)
@@ -683,10 +702,11 @@ func (s *JobService) executeJob(job *models.Job) {
 	// 根据任务类型执行不同的逻辑
 	switch job.Type {
 	case models.JobTypeShell:
-		// 再次兜底校验，避免配置关闭后仍通过已有的定时任务执行 Shell 命令
-		if !config.GlobalConfig.Job.Shell.Enabled {
+		// 再次兜底校验：读取最新 DB 安全策略，避免策略关闭后仍通过已调度任务执行 Shell 命令
+		shellEnabled, policyErr := GetShellPolicyService().IsShellEnabled()
+		if policyErr != nil || !shellEnabled {
 			history.Status = 0
-			if logErr := history.WriteLogToFile("", "Shell 任务未启用（job.shell.enabled=false），拒绝执行"); logErr != nil {
+			if logErr := history.WriteLogToFile("", ErrShellJobDisabled.Error()+"，拒绝执行"); logErr != nil {
 				logger.Info("写入日志文件失败: %v", logErr)
 			}
 			return
@@ -708,15 +728,38 @@ func mapToStruct(in any, out any) error {
 	return json.Unmarshal(bytes, out)
 }
 
-// validateExecutable 校验任务在当前配置下是否允许执行。
+// validateExecutable 校验任务在当前安全策略下是否允许执行。
 // 必须在返回成功响应前同步调用：拒绝原因不能等到异步执行阶段才产生，
 // 否则接口会返回 200 而实际未执行。
 func (s *JobService) validateExecutable(job *models.Job) error {
 	if job.Status == models.JobStatusDisabled {
 		return errors.New("任务已禁用")
 	}
-	if job.Type == models.JobTypeShell && !config.GlobalConfig.Job.Shell.Enabled {
-		return ErrShellJobDisabled
+	if job.Type == models.JobTypeShell {
+		shellEnabled, err := GetShellPolicyService().IsShellEnabled()
+		if err != nil {
+			return err
+		}
+		if !shellEnabled {
+			return ErrShellJobDisabled
+		}
+		// 若已有任务参数，按最新 DB 安全策略重新做 AST 校验（防止策略收紧后旧任务绕过）
+		if job.Params != "" {
+			rawParams, decErr := secret.Decrypt(job.Params)
+			if decErr != nil {
+				return fmt.Errorf("解密任务参数失败: %v", decErr)
+			}
+			var shellParams models.JobShellParams
+			if unmarshalErr := json.Unmarshal([]byte(rawParams), &shellParams); unmarshalErr != nil {
+				return fmt.Errorf("解析Shell参数失败: %v", unmarshalErr)
+			}
+			if err := ValidateShellParams(&shellParams); err != nil {
+				return err
+			}
+			if err := GetShellPolicyService().ValidateShellJobParams(&shellParams); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -734,7 +777,7 @@ func (s *JobService) CheckJobsExecutable(jobIDs []uint) ([]JobExecutableCheck, e
 	checks := make([]JobExecutableCheck, 0, len(jobIDs))
 	for _, jobID := range jobIDs {
 		var job models.Job
-		if err := models.DB.Select("id", "type", "status").First(&job, jobID).Error; err != nil {
+		if err := models.DB.Select("id", "type", "status", "params").First(&job, jobID).Error; err != nil {
 			return nil, err
 		}
 		check := JobExecutableCheck{ID: job.ID, Type: job.Type}

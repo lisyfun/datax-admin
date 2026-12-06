@@ -342,6 +342,7 @@
 <script lang="ts" setup>
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import axios from 'axios';
 import { toast } from 'vue-sonner';
 import type { AcceptableValue } from 'reka-ui';
 import {
@@ -367,7 +368,13 @@ import {
   Search,
   XIcon,
 } from '@lucide/vue';
-import { consumeMessages, getTopicPartitions, getTopicInfo, getPartitionOffset } from '@/api/kafka';
+import {
+  consumeMessages,
+  getTopicPartitions,
+  getTopicInfo,
+  getPartitionOffset,
+  type KafkaMessage,
+} from '@/api/kafka';
 import { formatDateTime } from '@/utils/date';
 import PageHeader from '@/components/common/PageHeader.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
@@ -395,6 +402,8 @@ const expandedMessages = ref<boolean[]>([]);
 const topicInfoLoaded = ref(false);
 const copiedIndex = ref<number | null>(null);
 let copyTimer: ReturnType<typeof setTimeout> | undefined;
+let activeAbortController: AbortController | null = null;
+let isUnmounted = false;
 
 // 从路由参数中获取信息
 const clusterId = parseInt(route.params.clusterId as string, 10);
@@ -444,15 +453,6 @@ const formatValue = (value: string) => {
     return value;
   }
 };
-
-// 定义消息类型接口
-interface KafkaMessage {
-  partition: number;
-  offset: number;
-  key: string;
-  value: string;
-  timestamp: number;
-}
 
 // 获取主题分区信息
 const fetchPartitions = async () => {
@@ -515,6 +515,17 @@ const fetchTopicInfo = async () => {
 
 // 获取消息列表
 const fetchMessages = async () => {
+  // 中止之前的未完成请求，避免并发竞态
+  if (activeAbortController) {
+    activeAbortController.abort();
+    activeAbortController = null;
+  }
+
+  const controller = new AbortController();
+  activeAbortController = controller;
+  let timedOut = false;
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
   loading.value = true;
   messages.value = []; // 清空之前的消息
   expandedMessages.value = []; // 清空展开状态
@@ -527,6 +538,7 @@ const fetchMessages = async () => {
     } else if (offsetReset.value === 'latest') {
       // 如果没有指定偏移量，但选择了"最新"模式，先获取最新偏移量
       const latestOffset = await getPartitionOffset(clusterId, topicName, searchForm.partition, 'latest');
+      if (isUnmounted || activeAbortController !== controller) return;
       if (latestOffset.data && latestOffset.data.code === 0) {
         // 调整偏移量以获取最新的消息
         actualOffset = Math.max(0, latestOffset.data.data - searchForm.count);
@@ -539,8 +551,10 @@ const fetchMessages = async () => {
     }
 
     // 设置请求超时
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000); // 15秒超时
+    timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 15000); // 15秒超时
 
     const res = await consumeMessages(clusterId, topicName, {
       partition: searchForm.partition,
@@ -551,7 +565,7 @@ const fetchMessages = async () => {
       groupId: searchForm.groupId,
     }, { signal: controller.signal });
 
-    clearTimeout(timeoutId);
+    if (isUnmounted || activeAbortController !== controller) return;
 
     if (res.data.code === 0) {
       messages.value = res.data.data || ([] as KafkaMessage[]);
@@ -562,26 +576,29 @@ const fetchMessages = async () => {
         toast.info('没有找到符合条件的消息');
       } else {
         toast.success(`成功获取 ${messages.value.length} 条消息`);
-
-        // 如果获取到消息，记录获取到的消息偏移量范围
-        if (messages.value.length > 0) {
-          const firstMessageOffset = messages.value[0].offset;
-          const lastMessageOffset = messages.value[messages.value.length - 1].offset;
-          console.log(`获取到的消息偏移量范围: ${firstMessageOffset} - ${lastMessageOffset}`);
-        }
       }
     } else {
       toast.error(res.data.message || '获取消息失败');
     }
   } catch (err: any) {
-    console.error('获取消息失败:', err);
-    if (err.name === 'AbortError') {
-      toast.error('请求超时，请尝试减少消息数量或使用更精确的过滤条件');
-    } else {
+    if (axios.isCancel(err) || err?.name === 'AbortError' || err?.code === 'ERR_CANCELED') {
+      if (timedOut && !isUnmounted) {
+        toast.error('请求超时，请尝试减少消息数量或使用更精确的过滤条件');
+      }
+      return;
+    }
+    if (!isUnmounted) {
+      console.error('获取消息失败:', err);
       toast.error(err.response?.data?.message || '获取消息失败，请检查网络连接或服务器状态');
     }
   } finally {
-    loading.value = false;
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId);
+    }
+    if (activeAbortController === controller) {
+      activeAbortController = null;
+      loading.value = false;
+    }
   }
 };
 
@@ -594,26 +611,30 @@ const handlePartitionSelectChange = (value: AcceptableValue) => {
 
 // 分区变更
 const handlePartitionChange = async () => {
-  console.log('分区变更，重新获取偏移量');
+  try {
+    // 根据当前的offsetReset模式获取相应的偏移量
+    const res = await getPartitionOffset(clusterId, topicName, searchForm.partition, searchForm.offsetReset);
+    if (isUnmounted) return;
+    if (res.data.code === 0) {
+      const actualOffset = res.data.data;
 
-  // 根据当前的offsetReset模式获取相应的偏移量
-  const res = await getPartitionOffset(clusterId, topicName, searchForm.partition, searchForm.offsetReset);
-  if (res.data.code === 0) {
-    const actualOffset = res.data.data;
-    console.log(`分区变更后获取到${searchForm.offsetReset}偏移量: ${actualOffset}`);
+      if (searchForm.offsetReset === 'latest') {
+        // 如果是最新模式，计算起始偏移量以获取最新的消息
+        searchForm.offset = Math.max(0, actualOffset - searchForm.count);
+      } else {
+        // 如果是最早模式，直接使用返回的偏移量
+        searchForm.offset = actualOffset;
+      }
 
-    if (searchForm.offsetReset === 'latest') {
-      // 如果是最新模式，计算起始偏移量以获取最新的消息
-      searchForm.offset = Math.max(0, actualOffset - searchForm.count);
+      // 获取消息
+      fetchMessages();
     } else {
-      // 如果是最早模式，直接使用返回的偏移量
-      searchForm.offset = actualOffset;
+      toast.error(res.data.message || `获取${searchForm.offsetReset}偏移量失败`);
     }
-
-    // 获取消息
-    fetchMessages();
-  } else {
-    toast.error(res.data.message || `获取${searchForm.offsetReset}偏移量失败`);
+  } catch (err: any) {
+    if (!isUnmounted) {
+      toast.error(err?.response?.data?.message || `获取${searchForm.offsetReset}偏移量失败`);
+    }
   }
 };
 
@@ -621,30 +642,34 @@ const handlePartitionChange = async () => {
 const handleOffsetSwitchChange = async (value: string | number | boolean) => {
   const checked = Boolean(value);
   const newMode = checked ? 'latest' : 'earliest';
-  console.log(`偏移量模式切换为: ${newMode}`);
 
   offsetReset.value = newMode;
   searchForm.offsetReset = newMode;
 
-  // 通过API获取实际偏移量
-  const res = await getPartitionOffset(clusterId, topicName, searchForm.partition, newMode);
-  if (res.data.code === 0) {
-    const actualOffset = res.data.data;
-    console.log(`获取到${newMode}偏移量: ${actualOffset}`);
+  try {
+    // 通过API获取实际偏移量
+    const res = await getPartitionOffset(clusterId, topicName, searchForm.partition, newMode);
+    if (isUnmounted) return;
+    if (res.data.code === 0) {
+      const actualOffset = res.data.data;
 
-    if (newMode === 'latest') {
-      // 如果是最新模式，计算起始偏移量以获取最新的消息
-      searchForm.offset = Math.max(0, actualOffset - searchForm.count);
-      console.log(`计算最新模式的起始偏移量: ${searchForm.offset} (最新偏移量: ${actualOffset} - 消息数量: ${searchForm.count})`);
+      if (newMode === 'latest') {
+        // 如果是最新模式，计算起始偏移量以获取最新的消息
+        searchForm.offset = Math.max(0, actualOffset - searchForm.count);
+      } else {
+        // 如果是最早模式，直接使用返回的偏移量
+        searchForm.offset = actualOffset;
+      }
+
+      // 获取消息
+      fetchMessages();
     } else {
-      // 如果是最早模式，直接使用返回的偏移量
-      searchForm.offset = actualOffset;
+      toast.error(res.data.message || `获取${newMode}偏移量失败`);
     }
-
-    // 获取消息
-    fetchMessages();
-  } else {
-    toast.error(res.data.message || `获取${newMode}偏移量失败`);
+  } catch (err: any) {
+    if (!isUnmounted) {
+      toast.error(err?.response?.data?.message || `获取${newMode}偏移量失败`);
+    }
   }
 };
 
@@ -801,6 +826,11 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  isUnmounted = true;
+  if (activeAbortController) {
+    activeAbortController.abort();
+    activeAbortController = null;
+  }
   clearTimeout(copyTimer);
 });
 </script>

@@ -24,18 +24,46 @@ func isReservedRoleCode(code string) bool {
 
 // isAdminUser 判断用户是否拥有启用的管理员角色
 func isAdminUser(userID uint) (bool, error) {
+	return isAdminUserWithDB(models.DB, userID)
+}
+
+func isAdminUserWithDB(db *gorm.DB, userID uint) (bool, error) {
 	var count int64
-	err := models.DB.Table("user_roles").
+	err := db.Table("user_roles").
 		Joins("JOIN roles ON roles.id = user_roles.role_id").
 		Where("user_roles.user_id = ? AND user_roles.deleted_at IS NULL AND roles.deleted_at IS NULL AND roles.status = 1 AND roles.code = ?", userID, "admin").
 		Count(&count).Error
 	return count > 0, err
 }
 
+// isLastEnabledAdminWithDB 判断用户是否为最后一个启用状态的管理员
+func isLastEnabledAdminWithDB(db *gorm.DB, userID uint) (bool, error) {
+	isAdmin, err := isAdminUserWithDB(db, userID)
+	if err != nil || !isAdmin {
+		return false, err
+	}
+
+	var adminCount int64
+	err = db.Table("users").
+		Joins("JOIN user_roles ON user_roles.user_id = users.id AND user_roles.deleted_at IS NULL").
+		Joins("JOIN roles ON roles.id = user_roles.role_id AND roles.deleted_at IS NULL AND roles.status = 1").
+		Where("roles.code = ? AND users.status = 1 AND users.deleted_at IS NULL", "admin").
+		Distinct("users.id").
+		Count(&adminCount).Error
+	if err != nil {
+		return false, err
+	}
+	return adminCount <= 1, nil
+}
+
 // userPermissionIDSet 返回用户当前持有的全部权限 ID
 func userPermissionIDSet(userID uint) (map[uint]struct{}, error) {
+	return userPermissionIDSetWithDB(models.DB, userID)
+}
+
+func userPermissionIDSetWithDB(db *gorm.DB, userID uint) (map[uint]struct{}, error) {
 	var ids []uint
-	err := models.DB.Table("permissions").
+	err := db.Table("permissions").
 		Joins("JOIN role_permissions ON role_permissions.permission_id = permissions.id AND role_permissions.deleted_at IS NULL").
 		Joins("JOIN user_roles ON user_roles.role_id = role_permissions.role_id AND user_roles.deleted_at IS NULL").
 		Joins("JOIN roles ON roles.id = user_roles.role_id AND roles.deleted_at IS NULL AND roles.status = 1").
@@ -50,6 +78,70 @@ func userPermissionIDSet(userID uint) (map[uint]struct{}, error) {
 		set[id] = struct{}{}
 	}
 	return set, nil
+}
+
+// deduplicateUintIDs 去重并保持原顺序
+func deduplicateUintIDs(ids []uint) []uint {
+	if len(ids) == 0 {
+		return nil
+	}
+	seen := make(map[uint]struct{}, len(ids))
+	out := make([]uint, 0, len(ids))
+	for _, id := range ids {
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	return out
+}
+
+// validateRoleAssignment 校验角色分配合法性：
+// 1. 所有角色必须存在且启用
+// 2. 非管理员不能分配内置 admin 角色
+// 3. 非管理员分配的角色权限不得超出自身权限集合
+func validateRoleAssignment(db *gorm.DB, operatorID uint, operatorIsAdmin bool, rawRoleIDs []uint) ([]models.Role, []uint, error) {
+	roleIDs := deduplicateUintIDs(rawRoleIDs)
+	if len(roleIDs) == 0 {
+		return nil, nil, nil
+	}
+
+	var roles []models.Role
+	if err := db.Where("id IN ? AND status = 1", roleIDs).Find(&roles).Error; err != nil {
+		return nil, nil, err
+	}
+	if len(roles) != len(roleIDs) {
+		return nil, nil, errors.New("存在无效或已禁用的角色")
+	}
+
+	for _, role := range roles {
+		if strings.EqualFold(role.Code, "admin") && !operatorIsAdmin {
+			return nil, nil, errors.New("仅管理员可以分配管理员角色")
+		}
+	}
+
+	if !operatorIsAdmin {
+		ownedSet, err := userPermissionIDSetWithDB(db, operatorID)
+		if err != nil {
+			return nil, nil, err
+		}
+		var assignedPermIDs []uint
+		if err := db.Table("role_permissions").
+			Joins("JOIN permissions ON permissions.id = role_permissions.permission_id AND permissions.deleted_at IS NULL AND permissions.status = 1").
+			Where("role_permissions.role_id IN ? AND role_permissions.deleted_at IS NULL", roleIDs).
+			Distinct("role_permissions.permission_id").
+			Pluck("role_permissions.permission_id", &assignedPermIDs).Error; err != nil {
+			return nil, nil, err
+		}
+		for _, permID := range assignedPermIDs {
+			if _, ok := ownedSet[permID]; !ok {
+				return nil, nil, errors.New("无权分配超出自身权限范围的角色")
+			}
+		}
+	}
+
+	return roles, roleIDs, nil
 }
 
 // RoleService 角色服务
@@ -235,58 +327,63 @@ func (s *RoleService) GetRolePermissions(roleID uint) ([]uint, error) {
 }
 
 // UpdateUserRoles 更新用户角色。
-// 禁止修改自己的角色（防止自我提权），且只有管理员可以分配内置 admin 角色；
+// 禁止修改自己的角色（防止自我提权），非管理员不得修改管理员账号的角色，
+// 禁止移除最后一个启用管理员的 admin 角色；
 // 非管理员分配角色时，目标角色的权限不得超出其自身权限范围。
 func (s *RoleService) UpdateUserRoles(operatorID uint, operatorIsAdmin bool, userID uint, req *types.UpdateUserRolesRequest) error {
 	if operatorID == userID {
 		return errors.New("不能修改自己的角色")
 	}
 
-	var roles []models.Role
-	if len(req.RoleIDs) > 0 {
-		if err := models.DB.Where("id IN ? AND status = 1", req.RoleIDs).Find(&roles).Error; err != nil {
+	return models.DB.Transaction(func(tx *gorm.DB) error {
+		var targetUser models.User
+		if err := tx.First(&targetUser, userID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return errors.New("用户不存在")
+			}
 			return err
 		}
-		if len(roles) != len(req.RoleIDs) {
-			return errors.New("存在无效或已禁用的角色")
-		}
-	}
 
-	for _, role := range roles {
-		if strings.EqualFold(role.Code, "admin") && !operatorIsAdmin {
-			return errors.New("仅管理员可以分配管理员角色")
-		}
-	}
-
-	if !operatorIsAdmin {
-		ownedSet, err := userPermissionIDSet(operatorID)
+		targetIsAdmin, err := isAdminUserWithDB(tx, userID)
 		if err != nil {
 			return err
 		}
-		var assignedPermIDs []uint
-		if len(req.RoleIDs) > 0 {
-			if err := models.DB.Model(&models.RolePermission{}).
-				Where("role_id IN ? AND deleted_at IS NULL", req.RoleIDs).
-				Distinct("permission_id").
-				Pluck("permission_id", &assignedPermIDs).Error; err != nil {
-				return err
-			}
+		if targetIsAdmin && !operatorIsAdmin {
+			return errors.New("仅管理员可以修改管理员账号的角色")
 		}
-		for _, permID := range assignedPermIDs {
-			if _, ok := ownedSet[permID]; !ok {
-				return errors.New("无权分配超出自身权限范围的角色")
-			}
-		}
-	}
 
-	return models.DB.Transaction(func(tx *gorm.DB) error {
+		roles, roleIDs, err := validateRoleAssignment(tx, operatorID, operatorIsAdmin, req.RoleIDs)
+		if err != nil {
+			return err
+		}
+
+		// 若目标用户当前是管理员，且新角色列表中不再包含 admin，则不得移除最后一个启用管理员
+		if targetIsAdmin {
+			keepsAdmin := false
+			for _, role := range roles {
+				if strings.EqualFold(role.Code, "admin") {
+					keepsAdmin = true
+					break
+				}
+			}
+			if !keepsAdmin {
+				last, err := isLastEnabledAdminWithDB(tx, userID)
+				if err != nil {
+					return err
+				}
+				if last {
+					return errors.New("系统至少需要保留一个启用的管理员")
+				}
+			}
+		}
+
 		// 删除原有角色
 		if err := tx.Where("user_id = ?", userID).Delete(&models.UserRole{}).Error; err != nil {
 			return err
 		}
 
 		// 添加新角色
-		for _, roleID := range req.RoleIDs {
+		for _, roleID := range roleIDs {
 			ur := &models.UserRole{
 				UserID: userID,
 				RoleID: roleID,

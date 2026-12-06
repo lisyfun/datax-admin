@@ -1,15 +1,20 @@
 package main
 
 import (
+	"context"
 	"datax-admin/config"
 	"datax-admin/middleware"
 	"datax-admin/models"
 	"datax-admin/routes"
 	"datax-admin/services"
+	"datax-admin/utils/cache"
 	"datax-admin/utils/logger"
 	"datax-admin/utils/secret"
 	"errors"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -60,8 +65,9 @@ func main() {
 	kafkaTopicService.StartTopicSyncTask(5 * time.Minute)
 
 	// 启动任务日志清理器
+	var logCleaner *services.JobLogCleaner
 	if config.GlobalConfig.JobLog.AutoCleanup {
-		logCleaner := services.NewJobLogCleaner(time.Duration(config.GlobalConfig.JobLog.MaxAge) * 24 * time.Hour)
+		logCleaner = services.NewJobLogCleaner(time.Duration(config.GlobalConfig.JobLog.MaxAge) * 24 * time.Hour)
 		logCleaner.StartAutoCleanup()
 		logger.Info("任务日志自动清理器已启动，保留天数: %d", config.GlobalConfig.JobLog.MaxAge)
 	}
@@ -110,8 +116,49 @@ func main() {
 		WriteTimeout:      config.GlobalConfig.Server.EffectiveWriteTimeout(),
 		IdleTimeout:       config.GlobalConfig.Server.EffectiveIdleTimeout(),
 	}
-	logger.Info("服务启动成功，监听地址 %s（生产环境建议仅监听 127.0.0.1 并由 nginx 反向代理）", addr)
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	// 监听系统终止信号，执行优雅停机
+	signalCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stopSignals()
+
+	srvErrCh := make(chan error, 1)
+	go func() {
+		logger.Info("服务启动成功，监听地址 %s（生产环境建议仅监听 127.0.0.1 并由 nginx 反向代理）", addr)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			srvErrCh <- err
+		}
+	}()
+
+	select {
+	case err := <-srvErrCh:
 		logger.Fatal("服务启动失败: %v", err)
+	case <-signalCtx.Done():
+		logger.Info("收到退出信号，开始优雅停机...")
 	}
+
+	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancelShutdown()
+
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		logger.Error("HTTP 服务优雅关闭失败: %v", err)
+	}
+
+	// 停止后台定时任务与资源池
+	kafkaService.StopHealthCheck()
+	kafkaTopicService.StopTopicSyncTask()
+	if logCleaner != nil {
+		logCleaner.Stop()
+	}
+	services.StopDashboardService()
+	cache.GetManager().Stop()
+
+	if models.DB != nil {
+		if sqlDB, err := models.DB.DB(); err == nil {
+			if closeErr := sqlDB.Close(); closeErr != nil {
+				logger.Error("关闭数据库连接池失败: %v", closeErr)
+			}
+		}
+	}
+
+	logger.Info("服务已优雅退出")
+	_ = logger.Close()
 }

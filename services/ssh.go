@@ -1,16 +1,21 @@
 package services
 
 import (
+	"datax-admin/config"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"time"
 
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
 )
+
+const sshKeepAliveTimeout = 10 * time.Second
 
 // SSHClient SSH客户端结构
 type SSHClient struct {
@@ -27,34 +32,53 @@ type SSHClient struct {
 	keyPassphrase string // 添加密钥密码字段
 }
 
-// NewSSHClient 创建新的SSH客户端（密码认证）
-func NewSSHClient(host string, port int, username, password string) (*SSHClient, error) {
+// dialSSH 建立底层 SSH TCP 连接（不创建会话或 SFTP）
+func dialSSH(host string, port int, username, authType, password, keyContent, keyPassphrase string) (*ssh.Client, error) {
+	var authMethod ssh.AuthMethod
+	if authType == "key" {
+		var signer ssh.Signer
+		var err error
+		if keyPassphrase != "" {
+			signer, err = ssh.ParsePrivateKeyWithPassphrase([]byte(keyContent), []byte(keyPassphrase))
+		} else {
+			signer, err = ssh.ParsePrivateKey([]byte(keyContent))
+		}
+		if err != nil {
+			return nil, fmt.Errorf("解析私钥失败: %v", err)
+		}
+		authMethod = ssh.PublicKeys(signer)
+	} else {
+		authMethod = ssh.Password(password)
+	}
+
 	hostKeyCB, err := hostKeyCallback()
 	if err != nil {
 		return nil, fmt.Errorf("初始化主机密钥校验失败: %v", err)
 	}
-	config := &ssh.ClientConfig{
-		User: username,
-		Auth: []ssh.AuthMethod{
-			ssh.Password(password),
-		},
+	sshCfg := &ssh.ClientConfig{
+		User:            username,
+		Auth:            []ssh.AuthMethod{authMethod},
 		HostKeyCallback: hostKeyCB,
 		Timeout:         30 * time.Second,
 	}
 
-	addr := fmt.Sprintf("%s:%d", host, port)
-	client, err := ssh.Dial("tcp", addr, config)
+	addr := net.JoinHostPort(host, strconv.Itoa(port))
+	client, err := ssh.Dial("tcp", addr, sshCfg)
 	if err != nil {
 		return nil, fmt.Errorf("SSH连接失败: %v", err)
 	}
+	return client, nil
+}
 
+// initInteractiveSSH 在已建立的 ssh.Client 上初始化 SFTP、PTY 与交互式 Shell。
+// 任意步骤失败时确保清理已创建的 sftpClient、session 和 client，避免资源泄漏。
+func initInteractiveSSH(client *ssh.Client, authType, password, keyContent, keyPassphrase string) (*SSHClient, error) {
 	session, err := client.NewSession()
 	if err != nil {
 		_ = client.Close()
 		return nil, fmt.Errorf("创建SSH会话失败: %v", err)
 	}
 
-	// 创建SFTP客户端
 	sftpClient, err := sftp.NewClient(client)
 	if err != nil {
 		_ = session.Close()
@@ -62,42 +86,41 @@ func NewSSHClient(host string, port int, username, password string) (*SSHClient,
 		return nil, fmt.Errorf("创建SFTP客户端失败: %v", err)
 	}
 
-	// 请求伪终端
+	cleanup := func() {
+		_ = session.Close()
+		_ = sftpClient.Close()
+		_ = client.Close()
+	}
+
 	if err = session.RequestPty("xterm", 40, 80, ssh.TerminalModes{
 		ssh.ECHO:          1,
 		ssh.TTY_OP_ISPEED: 14400,
 		ssh.TTY_OP_OSPEED: 14400,
 	}); err != nil {
-		_ = session.Close()
-		_ = client.Close()
+		cleanup()
 		return nil, fmt.Errorf("请求伪终端失败: %v", err)
 	}
 
 	stdin, err := session.StdinPipe()
 	if err != nil {
-		_ = session.Close()
-		_ = client.Close()
+		cleanup()
 		return nil, fmt.Errorf("获取标准输入失败: %v", err)
 	}
 
 	stdout, err := session.StdoutPipe()
 	if err != nil {
-		_ = session.Close()
-		_ = client.Close()
+		cleanup()
 		return nil, fmt.Errorf("获取标准输出失败: %v", err)
 	}
 
 	stderr, err := session.StderrPipe()
 	if err != nil {
-		_ = session.Close()
-		_ = client.Close()
+		cleanup()
 		return nil, fmt.Errorf("获取标准错误失败: %v", err)
 	}
 
-	// 启动shell
 	if err := session.Shell(); err != nil {
-		_ = session.Close()
-		_ = client.Close()
+		cleanup()
 		return nil, fmt.Errorf("启动Shell失败: %v", err)
 	}
 
@@ -108,135 +131,94 @@ func NewSSHClient(host string, port int, username, password string) (*SSHClient,
 		stdin:         stdin,
 		stdout:        stdout,
 		stderr:        stderr,
-		password:      password,   // 保存密码
-		authType:      "password", // 密码认证
-		keyContent:    "",
-		keyPassphrase: "",
+		password:      password,
+		authType:      authType,
+		keyContent:    keyContent,
+		keyPassphrase: keyPassphrase,
 	}, nil
+}
+
+// NewSSHClient 创建新的SSH客户端（密码认证）
+func NewSSHClient(host string, port int, username, password string) (*SSHClient, error) {
+	client, err := dialSSH(host, port, username, "password", password, "", "")
+	if err != nil {
+		return nil, err
+	}
+	return initInteractiveSSH(client, "password", password, "", "")
 }
 
 // NewSSHClientWithKey 创建新的SSH客户端（密钥认证）
 func NewSSHClientWithKey(host string, port int, username, keyContent, keyPassphrase string) (*SSHClient, error) {
-	// 解析私钥
-	var signer ssh.Signer
-	var err error
-
-	if keyPassphrase != "" {
-		// 带密码的私钥
-		signer, err = ssh.ParsePrivateKeyWithPassphrase([]byte(keyContent), []byte(keyPassphrase))
-	} else {
-		// 不带密码的私钥
-		signer, err = ssh.ParsePrivateKey([]byte(keyContent))
-	}
-
+	client, err := dialSSH(host, port, username, "key", "", keyContent, keyPassphrase)
 	if err != nil {
-		return nil, fmt.Errorf("解析私钥失败: %v", err)
+		return nil, err
 	}
-
-	hostKeyCB, err := hostKeyCallback()
-	if err != nil {
-		return nil, fmt.Errorf("初始化主机密钥校验失败: %v", err)
-	}
-	config := &ssh.ClientConfig{
-		User: username,
-		Auth: []ssh.AuthMethod{
-			ssh.PublicKeys(signer),
-		},
-		HostKeyCallback: hostKeyCB,
-		Timeout:         30 * time.Second,
-	}
-
-	addr := fmt.Sprintf("%s:%d", host, port)
-	client, err := ssh.Dial("tcp", addr, config)
-	if err != nil {
-		return nil, fmt.Errorf("SSH连接失败: %v", err)
-	}
-
-	session, err := client.NewSession()
-	if err != nil {
-		_ = client.Close()
-		return nil, fmt.Errorf("创建SSH会话失败: %v", err)
-	}
-
-	// 创建SFTP客户端
-	sftpClient, err := sftp.NewClient(client)
-	if err != nil {
-		_ = session.Close()
-		_ = client.Close()
-		return nil, fmt.Errorf("创建SFTP客户端失败: %v", err)
-	}
-
-	// 请求伪终端
-	if err = session.RequestPty("xterm", 40, 80, ssh.TerminalModes{
-		ssh.ECHO:          1,
-		ssh.TTY_OP_ISPEED: 14400,
-		ssh.TTY_OP_OSPEED: 14400,
-	}); err != nil {
-		_ = session.Close()
-		_ = client.Close()
-		return nil, fmt.Errorf("请求伪终端失败: %v", err)
-	}
-
-	stdin, err := session.StdinPipe()
-	if err != nil {
-		_ = session.Close()
-		_ = client.Close()
-		return nil, fmt.Errorf("获取标准输入失败: %v", err)
-	}
-
-	stdout, err := session.StdoutPipe()
-	if err != nil {
-		_ = session.Close()
-		_ = client.Close()
-		return nil, fmt.Errorf("获取标准输出失败: %v", err)
-	}
-
-	stderr, err := session.StderrPipe()
-	if err != nil {
-		_ = session.Close()
-		_ = client.Close()
-		return nil, fmt.Errorf("获取标准错误失败: %v", err)
-	}
-
-	// 启动shell
-	if err := session.Shell(); err != nil {
-		_ = session.Close()
-		_ = client.Close()
-		return nil, fmt.Errorf("启动Shell失败: %v", err)
-	}
-
-	return &SSHClient{
-		client:        client,
-		session:       session,
-		sftpClient:    sftpClient,
-		stdin:         stdin,
-		stdout:        stdout,
-		stderr:        stderr,
-		password:      "",            // 密钥认证不需要密码
-		authType:      "key",         // 密钥认证
-		keyContent:    keyContent,    // 保存密钥内容
-		keyPassphrase: keyPassphrase, // 保存密钥密码
-	}, nil
+	return initInteractiveSSH(client, "key", "", keyContent, keyPassphrase)
 }
 
-// NewSSHClientWithAuth 根据认证类型创建SSH客户端
+// NewSSHClientWithAuth 根据认证类型创建SSH客户端（含交互式 PTY/Shell + SFTP）
 func NewSSHClientWithAuth(host string, port int, username, authType, password, keyContent, keyPassphrase string) (*SSHClient, error) {
 	if authType == "key" {
 		return NewSSHClientWithKey(host, port, username, keyContent, keyPassphrase)
-	} else {
-		return NewSSHClient(host, port, username, password)
 	}
+	return NewSSHClient(host, port, username, password)
 }
 
-// KeepAlive 返回一个发送 keepalive@openssh.com 的函数和一个关闭通知 channel
-// ponytail: 最简单的 SSH keep-alive 方案，不需要额外的依赖
+// NewSFTPClientWithAuth 创建仅用于文件传输的 SFTP 客户端，不申请 PTY 也不启动交互式 Shell。
+func NewSFTPClientWithAuth(host string, port int, username, authType, password, keyContent, keyPassphrase string) (*SSHClient, error) {
+	if authType != "key" {
+		authType = "password"
+	}
+	client, err := dialSSH(host, port, username, authType, password, keyContent, keyPassphrase)
+	if err != nil {
+		return nil, err
+	}
+	sftpClient, err := sftp.NewClient(client)
+	if err != nil {
+		_ = client.Close()
+		return nil, fmt.Errorf("创建SFTP客户端失败: %v", err)
+	}
+	return &SSHClient{
+		client:        client,
+		sftpClient:    sftpClient,
+		password:      password,
+		authType:      authType,
+		keyContent:    keyContent,
+		keyPassphrase: keyPassphrase,
+	}, nil
+}
+
+// KeepAlive 返回一个带超时上限的 keepalive@openssh.com 探测函数和关闭通知 channel。
+// 当探测失败或超过 sshKeepAliveTimeout（半开连接）时主动关闭底层连接并通知调用方退出。
 func (s *SSHClient) KeepAlive() (func(), <-chan struct{}) {
 	done := make(chan struct{})
 	var once sync.Once
+	fail := func() {
+		once.Do(func() {
+			close(done)
+			_ = s.Close()
+		})
+	}
 	fn := func() {
-		_, _, err := s.client.SendRequest("keepalive@openssh.com", true, nil)
-		if err != nil {
-			once.Do(func() { close(done) })
+		if s.client == nil {
+			fail()
+			return
+		}
+		resCh := make(chan error, 1)
+		go func() {
+			_, _, err := s.client.SendRequest("keepalive@openssh.com", true, nil)
+			resCh <- err
+		}()
+		timer := time.NewTimer(sshKeepAliveTimeout)
+		defer timer.Stop()
+		select {
+		case err := <-resCh:
+			if err != nil {
+				fail()
+			}
+		case <-timer.C:
+			fail()
+		case <-done:
 		}
 	}
 	return fn, done
@@ -252,18 +234,22 @@ func (s *SSHClient) Read(p []byte) (int, error) {
 	return s.stdout.Read(p)
 }
 
-// Close 关闭SSH连接
+// Close 关闭SSH连接（按 session -> sftpClient -> client 顺序关闭）
 func (s *SSHClient) Close() error {
 	var err error
 	s.closeOnce.Do(func() {
 		if s.session != nil {
 			_ = s.session.Close()
 		}
-		if s.client != nil {
-			err = s.client.Close()
-		}
 		if s.sftpClient != nil {
-			err = s.sftpClient.Close()
+			if closeErr := s.sftpClient.Close(); closeErr != nil && err == nil {
+				err = closeErr
+			}
+		}
+		if s.client != nil {
+			if closeErr := s.client.Close(); closeErr != nil && err == nil {
+				err = closeErr
+			}
 		}
 	})
 	return err
@@ -277,6 +263,41 @@ func (s *SSHClient) ResizeTerminal(width, height int) error {
 // ProgressCallback 定义进度回调函数类型
 type ProgressCallback func(current, total int64)
 
+// copyStreamWithLimit 按 Go io.Reader 语义先处理 n > 0 再判断 err == io.EOF，
+// 防止最后一块数据伴随 io.EOF 返回时被截断，同时支持可选的最大字节数限制与进度回调。
+func copyStreamWithLimit(dst io.Writer, src io.Reader, bufSize int, maxBytes int64, fileSize int64, progressCb ProgressCallback) (int64, error) {
+	if bufSize <= 0 {
+		bufSize = 32 * 1024
+	}
+	buf := make([]byte, bufSize)
+	var total int64
+	for {
+		n, readErr := src.Read(buf)
+		if n > 0 {
+			if maxBytes > 0 && total+int64(n) > maxBytes {
+				return total, fmt.Errorf("文件大小超过限制(%d字节)", maxBytes)
+			}
+			written, writeErr := dst.Write(buf[:n])
+			total += int64(written)
+			if writeErr != nil {
+				return total, fmt.Errorf("写入文件失败: %w", writeErr)
+			}
+			if written != n {
+				return total, io.ErrShortWrite
+			}
+			if progressCb != nil {
+				progressCb(total, fileSize)
+			}
+		}
+		if readErr != nil {
+			if readErr == io.EOF {
+				return total, nil
+			}
+			return total, fmt.Errorf("读取文件失败: %w", readErr)
+		}
+	}
+}
+
 // UploadFileWithTemp 通过临时文件上传
 func (c *SSHClient) UploadFileWithTemp(src io.Reader, destPath string, fileSize int64, progressCb ProgressCallback) error {
 	if c.client == nil {
@@ -289,41 +310,12 @@ func (c *SSHClient) UploadFileWithTemp(src io.Reader, destPath string, fileSize 
 		return fmt.Errorf("创建临时文件失败: %v", err)
 	}
 	tempPath := tempFile.Name()
-	// 注意：这里不再使用defer删除临时文件，因为异步上传还需要使用
 
-	// 保存文件到临时目录
-	buf := make([]byte, 1024*1024) // 1MB缓冲区
-	var total int64
-
-	for {
-		n, err := src.Read(buf)
-		if err != nil {
-			if err != io.EOF {
-				_ = tempFile.Close()
-				_ = os.Remove(tempPath)
-				return fmt.Errorf("读取文件失败: %v", err)
-			}
-			break
-		}
-		if n == 0 {
-			break
-		}
-
-		if _, err := tempFile.Write(buf[:n]); err != nil {
-			_ = tempFile.Close()
-			_ = os.Remove(tempPath)
-			return fmt.Errorf("写入临时文件失败: %v", err)
-		}
-
-		total += int64(n)
-		if progressCb != nil {
-			progressCb(total, fileSize)
-		}
-
-		// 每传输10MB记录一次进度（静默处理，不输出日志）
-		if total%(10*1024*1024) == 0 {
-			// 进度检查点，但不输出日志
-		}
+	// 保存文件到临时目录（先写 n > 0 再判断 EOF，避免尾部截断）
+	if _, err := copyStreamWithLimit(tempFile, src, 1024*1024, 0, fileSize, progressCb); err != nil {
+		_ = tempFile.Close()
+		_ = os.Remove(tempPath)
+		return err
 	}
 
 	// 确保所有数据都写入磁盘
@@ -417,36 +409,9 @@ func (c *SSHClient) DownloadFile(filePath string, writer io.Writer) error {
 	}
 	defer srcFile.Close()
 
-	// 创建缓冲区
-	buf := make([]byte, 32*1024) // 32KB缓冲区
-	var total int64
-
-	// 读取并写入文件
-	for {
-		n, err := srcFile.Read(buf)
-		if err != nil {
-			if err != io.EOF {
-				return fmt.Errorf("读取文件失败: %v", err)
-			}
-			break
-		}
-		if n == 0 {
-			break
-		}
-
-		if _, err := writer.Write(buf[:n]); err != nil {
-			return fmt.Errorf("写入文件失败: %v", err)
-		}
-
-		total += int64(n)
-
-		// 每传输10MB记录一次进度（静默处理，不输出日志）
-		if total%(10*1024*1024) == 0 {
-			// 进度检查点，但不输出日志
-		}
-	}
-
-	return nil
+	// 读取并写入文件（先处理 n > 0 再判断 EOF，防止尾部截断）
+	_, err = copyStreamWithLimit(writer, srcFile, 32*1024, 0, 0, nil)
+	return err
 }
 
 // FileInfo 文件信息结构
@@ -510,6 +475,18 @@ func (c *SSHClient) DownloadFileToLocal(remotePath string) (localPath string, si
 	if err != nil {
 		return "", 0, fmt.Errorf("获取文件信息失败: %v", err)
 	}
+	// 仅允许下载普通文件，避免读取设备文件/管道导致阻塞或磁盘耗尽
+	if !fileInfo.Mode().IsRegular() {
+		return "", 0, fmt.Errorf("仅支持下载普通文件")
+	}
+
+	maxDownloadBytes := config.GlobalConfig.Server.EffectiveMaxUploadBytes()
+	if maxDownloadBytes <= 0 {
+		maxDownloadBytes = 100 * 1024 * 1024
+	}
+	if fileInfo.Size() > maxDownloadBytes {
+		return "", 0, fmt.Errorf("文件大小超过下载限制(%dMB)", maxDownloadBytes/(1024*1024))
+	}
 
 	// 创建本地临时文件
 	tmpFile, err := os.CreateTemp("", "download-*.tmp")
@@ -521,23 +498,11 @@ func (c *SSHClient) DownloadFileToLocal(remotePath string) (localPath string, si
 		_ = tmpFile.Close()
 	}()
 
-	// 拷贝内容
-	buf := make([]byte, 32*1024)
-	total := int64(0)
-	for {
-		n, err := srcFile.Read(buf)
-		if err != nil && err != io.EOF {
-			_ = os.Remove(localPath)
-			return "", 0, fmt.Errorf("读取远程文件失败: %v", err)
-		}
-		if n == 0 {
-			break
-		}
-		if _, err := tmpFile.Write(buf[:n]); err != nil {
-			_ = os.Remove(localPath)
-			return "", 0, fmt.Errorf("写入本地临时文件失败: %v", err)
-		}
-		total += int64(n)
+	// 拷贝内容（带大小上限与正确的 EOF 处理）
+	total, err := copyStreamWithLimit(tmpFile, srcFile, 32*1024, maxDownloadBytes, fileInfo.Size(), nil)
+	if err != nil {
+		_ = os.Remove(localPath)
+		return "", 0, err
 	}
 
 	// 确保写入磁盘
@@ -546,5 +511,5 @@ func (c *SSHClient) DownloadFileToLocal(remotePath string) (localPath string, si
 		return "", 0, fmt.Errorf("同步本地临时文件失败: %v", err)
 	}
 
-	return localPath, fileInfo.Size(), nil
+	return localPath, total, nil
 }

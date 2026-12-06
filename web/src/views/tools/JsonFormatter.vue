@@ -269,7 +269,7 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
 import { toast } from 'vue-sonner'
 import {
   Braces,
@@ -636,7 +636,11 @@ const collapseAll = () => {
 }
 
 // 分割线拖拽方法
+let stopResizeCleanup: (() => void) | null = null
+
 const startResize = (e: MouseEvent) => {
+  stopResizeCleanup?.()
+
   isResizing.value = true
   const startX = e.clientX
   const startLeftWidth = leftWidth.value
@@ -659,19 +663,27 @@ const startResize = (e: MouseEvent) => {
     leftWidth.value = newLeftWidth
   }
 
-  const handleMouseUp = () => {
+  const cleanup = () => {
     isResizing.value = false
     document.removeEventListener('mousemove', handleMouseMove)
-    document.removeEventListener('mouseup', handleMouseUp)
+    document.removeEventListener('mouseup', cleanup)
     document.body.style.cursor = ''
     document.body.style.userSelect = ''
+    if (stopResizeCleanup === cleanup) {
+      stopResizeCleanup = null
+    }
   }
 
+  stopResizeCleanup = cleanup
   document.addEventListener('mousemove', handleMouseMove)
-  document.addEventListener('mouseup', handleMouseUp)
+  document.addEventListener('mouseup', cleanup)
   document.body.style.cursor = 'col-resize'
   document.body.style.userSelect = 'none'
 }
+
+onUnmounted(() => {
+  stopResizeCleanup?.()
+})
 
 const resetSplit = () => {
   leftWidth.value = 50

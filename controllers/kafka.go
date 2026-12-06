@@ -28,10 +28,18 @@ func NewKafkaController() *KafkaController {
 func (c *KafkaController) ListClusters(ctx *gin.Context) {
 	page, _ := strconv.Atoi(ctx.DefaultQuery("page", "1"))
 	pageSize, _ := strconv.Atoi(ctx.DefaultQuery("pageSize", "10"))
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 10
+	} else if pageSize > 100 {
+		pageSize = 100
+	}
 	search := ctx.Query("search")
 
-	// 设置缓存控制头，允许客户端缓存结果1分钟
-	ctx.Header("Cache-Control", "public, max-age=60")
+	// 认证接口禁止使用 public 缓存，仅允许客户端私有缓存
+	ctx.Header("Cache-Control", "private, max-age=60")
 
 	clusters, err := c.kafkaService.ListKafkaClusters(page, pageSize, search)
 	if err != nil {
@@ -61,8 +69,8 @@ func (c *KafkaController) GetCluster(ctx *gin.Context) {
 		return
 	}
 
-	// 设置缓存控制头，允许客户端缓存结果1分钟
-	ctx.Header("Cache-Control", "public, max-age=60")
+	// 认证接口禁止使用 public 缓存，仅允许客户端私有缓存
+	ctx.Header("Cache-Control", "private, max-age=60")
 
 	cluster, err := c.kafkaService.GetKafkaCluster(uint(id))
 	if err != nil {
@@ -223,14 +231,21 @@ func (c *KafkaController) ListTopics(ctx *gin.Context) {
 
 	page, _ := strconv.Atoi(ctx.DefaultQuery("page", "1"))
 	pageSize, _ := strconv.Atoi(ctx.DefaultQuery("pageSize", "10"))
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 10
+	} else if pageSize > 100 {
+		pageSize = 100
+	}
 	search := ctx.Query("search")
 
-	// 设置缓存控制头，允许客户端缓存结果2分钟
-	// 如果有搜索条件，则不缓存结果
+	// 认证接口禁止使用 public 缓存
 	if search == "" {
-		ctx.Header("Cache-Control", "public, max-age=120")
+		ctx.Header("Cache-Control", "private, max-age=120")
 	} else {
-		ctx.Header("Cache-Control", "no-cache")
+		ctx.Header("Cache-Control", "private, no-store")
 	}
 
 	topics, err := c.kafkaService.ListTopics(uint(id), page, pageSize, search)
@@ -270,8 +285,8 @@ func (c *KafkaController) GetTopicDetails(ctx *gin.Context) {
 		return
 	}
 
-	// 设置缓存控制头，允许客户端缓存结果5分钟
-	ctx.Header("Cache-Control", "public, max-age=300")
+	// 认证接口禁止使用 public 缓存，仅允许客户端私有缓存
+	ctx.Header("Cache-Control", "private, max-age=300")
 
 	topic, err := c.kafkaService.GetTopicDetails(uint(id), topicName)
 	if err != nil {
@@ -458,7 +473,9 @@ func (c *KafkaController) ConsumeMessages(ctx *gin.Context) {
 
 	// 解析其他参数
 	count, _ := strconv.Atoi(ctx.DefaultQuery("count", "10"))
-	if count > 100 {
+	if count < 1 {
+		count = 10
+	} else if count > 100 {
 		count = 100 // 限制最大消息数量
 		logger.Info("请求的消息数量超过限制，已调整为最大值: %d", count)
 	}

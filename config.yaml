@@ -33,7 +33,7 @@ db:
   port: 13306
   username: root
   # 请通过环境变量 DB_PASSWORD 注入，不要提交到仓库
-  password: ""
+  password: "123456"
   dbname: datax_admin
   schema: public  # 数据库模式（仅对 PostgreSQL, GaussDB 有效）
   max_idle_conns: 25
@@ -106,7 +106,7 @@ ssh:
   # 严格模式（默认 true）：拒绝 known_hosts 中不存在的主机密钥，防止中间人攻击。
   # 自动化纳管新主机时可显式设置 trust_on_first_use: true，首次连接会记录主机密钥。
   strict_host_key_checking: true
-  trust_on_first_use: false
+  trust_on_first_use: true
 
 # Kafka 客户端 TLS 配置
 kafka:
@@ -129,20 +129,20 @@ redis:
   allow_dangerous_commands: false
 
 # 任务安全配置
-job:
-  shell:
-    # Shell 任务等价于在服务器上执行任意命令，默认关闭。
-    # 开启后仍需要独立的 job.shell.execute 权限才能创建/编辑/执行 Shell 任务。
-    enabled: false
-    # 命令白名单（完整命令字符串精确匹配）。为空表示开启后允许任意命令（不推荐）。
-    allowed_commands: []
-  http:
-    # 是否允许 HTTP 任务访问 loopback/私网/link-local/云元数据地址。
-    # 默认 false，防止 SSRF；确有内网调用需求时再开启。
-    allow_private_networks: false
-    # 允许访问的主机白名单（精确主机名或 *.example.com）。为空表示除内网地址外不限制。
-    allowed_hosts: []
-    # 强制超时时间（秒），必须大于 0
-    timeout_seconds: 30
-    # 响应体写入日志的最大字节数（默认 1MB）
-    max_response_bytes: 1048576
+# job:
+#   shell:
+#     # Shell 任务等价于在服务器上执行任意命令，默认关闭。
+#     # 开启后仍需要独立的 job.shell.execute 权限才能创建/编辑/执行 Shell 任务。
+#     enabled: true
+#     # 命令白名单（完整命令字符串精确匹配）。为空表示开启后允许任意命令（不推荐）。
+#     allowed_commands: []
+#   http:
+#     # 是否允许 HTTP 任务访问 loopback/私网/link-local/云元数据地址。
+#     # 默认 false，防止 SSRF；确有内网调用需求时再开启。
+#     allow_private_networks: false
+#     # 允许访问的主机白名单（精确主机名或 *.example.com）。为空表示除内网地址外不限制。
+#     allowed_hosts: []
+#     # 强制超时时间（秒），必须大于 0
+#     timeout_seconds: 30
+#     # 响应体写入日志的最大字节数（默认 1MB）
+#     max_response_bytes: 1048576

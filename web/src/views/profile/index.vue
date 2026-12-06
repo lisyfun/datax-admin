@@ -6,42 +6,12 @@
       <!-- 左侧账号概览 -->
       <Card class="gap-0 self-start py-0 lg:col-span-4">
         <div class="flex flex-col items-center border-b border-border/70 px-6 py-7 text-center">
-          <div class="group relative cursor-pointer" @click="triggerAvatarUpload">
-            <Avatar class="size-24 ring-2 ring-border/80 transition-all group-hover:ring-foreground/30">
-              <AvatarImage v-if="userInfo?.avatar" :src="userInfo.avatar" alt="用户头像" />
-              <AvatarFallback class="bg-foreground text-xl font-semibold text-background">
-                {{ avatarInitials }}
-              </AvatarFallback>
-            </Avatar>
-
-            <div
-              class="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-full bg-black/55 text-xs text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100"
-            >
-              <Camera class="size-4" />
-              <span>更换头像</span>
-            </div>
-
-            <div
-              class="absolute -right-0.5 -bottom-0.5 flex size-7 items-center justify-center rounded-full border-2 border-card bg-primary text-primary-foreground shadow-xs"
-            >
-              <Camera class="size-3.5" />
-            </div>
-
-            <div
-              v-if="uploadingAvatar"
-              class="absolute inset-0 flex items-center justify-center rounded-full bg-black/55"
-            >
-              <Loader2 class="size-5 animate-spin text-white" />
-            </div>
-
-            <input
-              ref="avatarInputRef"
-              type="file"
-              accept="image/*"
-              class="hidden"
-              @change="handleAvatarChange"
-            />
-          </div>
+          <Avatar class="size-24 ring-2 ring-border/80">
+            <AvatarImage v-if="userInfo?.avatar" :src="userInfo.avatar" alt="用户头像" />
+            <AvatarFallback class="bg-foreground text-xl font-semibold text-background">
+              {{ avatarInitials }}
+            </AvatarFallback>
+          </Avatar>
 
           <h2 class="mt-4 text-base font-semibold tracking-tight text-foreground">
             {{ userInfo?.nickname || userInfo?.username || '管理员' }}
@@ -50,7 +20,7 @@
             @{{ userInfo?.username || '-' }}
           </p>
           <p class="mt-2.5 text-[11px] text-muted-foreground">
-            点击头像上传新图片（支持 JPG / PNG）
+            可在右侧基本资料中配置头像图片链接
           </p>
         </div>
 
@@ -115,6 +85,22 @@
                     {{ profileErrors.email }}
                   </p>
                 </div>
+              </div>
+
+              <div class="space-y-1.5">
+                <Label for="avatar-url">头像链接（可选）</Label>
+                <Input
+                  id="avatar-url"
+                  v-model="form.avatar"
+                  type="url"
+                  class="font-mono text-xs"
+                  placeholder="https://example.com/avatar.png（留空显示默认首字母头像）"
+                  :aria-invalid="!!profileErrors.avatar"
+                  @input="profileErrors.avatar = ''"
+                />
+                <p v-if="profileErrors.avatar" role="alert" class="text-xs text-destructive">
+                  {{ profileErrors.avatar }}
+                </p>
               </div>
 
               <div class="flex justify-end border-t border-border/70 pt-4">
@@ -258,7 +244,6 @@ import { ref, reactive, computed, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import {
   AtSign,
-  Camera,
   Eye,
   EyeOff,
   Loader2,
@@ -306,14 +291,19 @@ const userDescriptions = computed(() => [
 const form = reactive({
   nickname: userInfo.value?.nickname || '',
   email: userInfo.value?.email || '',
+  avatar: userInfo.value?.avatar || '',
 });
+
+const profileInitialized = ref(false);
 
 watch(
   userInfo,
   (val) => {
-    if (!val) return;
-    if (!form.nickname && val.nickname) form.nickname = val.nickname;
-    if (!form.email && val.email) form.email = val.email;
+    if (!val || profileInitialized.value) return;
+    form.nickname = val.nickname || '';
+    form.email = val.email || '';
+    form.avatar = val.avatar || '';
+    profileInitialized.value = true;
   },
   { immediate: true }
 );
@@ -326,6 +316,7 @@ const passwordForm = reactive({
 
 const profileErrors = reactive({
   email: '',
+  avatar: '',
 });
 
 const passwordErrors = reactive({
@@ -342,15 +333,27 @@ const showPassword = reactive({
 
 const updating = ref(false);
 const updatingPassword = ref(false);
-const uploadingAvatar = ref(false);
-const avatarInputRef = ref<HTMLInputElement>();
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const isValidAvatarUrl = (raw: string): boolean => {
+  const trimmed = raw.trim();
+  if (!trimmed) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
 
 const submitProfile = () => {
   profileErrors.email =
     !form.email || EMAIL_PATTERN.test(form.email) ? '' : '请输入正确的邮箱地址';
-  if (profileErrors.email) return;
+  profileErrors.avatar = isValidAvatarUrl(form.avatar)
+    ? ''
+    : '头像链接必须为有效的 http:// 或 https:// 地址';
+  if (profileErrors.email || profileErrors.avatar) return;
   handleUpdateProfile();
 };
 
@@ -369,7 +372,7 @@ const submitPassword = () => {
 const handleUpdateProfile = async () => {
   try {
     updating.value = true;
-    await userStore.updateProfile(form.nickname, form.email);
+    await userStore.updateProfile(form.nickname, form.email, form.avatar.trim());
     toast.success('个人信息更新成功');
   } catch (error: any) {
     toast.error(error.response?.data?.error || '更新失败');
@@ -390,46 +393,6 @@ const handleUpdatePassword = async () => {
     toast.error(error.response?.data?.error || '修改失败');
   } finally {
     updatingPassword.value = false;
-  }
-};
-
-const triggerAvatarUpload = () => {
-  avatarInputRef.value?.click();
-};
-
-const handleAvatarChange = async (event: Event) => {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  if (!file) return;
-
-  uploadingAvatar.value = true;
-  try {
-    const formData = new FormData();
-    formData.append('file', file);
-    const response = await fetch('/api/v1/upload', {
-      method: 'POST',
-      body: formData,
-      credentials: 'include',
-    });
-    const data = await response.json();
-    if (!response.ok) {
-      throw new Error(data?.error || '上传失败');
-    }
-    await handleAvatarSuccess(data);
-  } catch (error: unknown) {
-    toast.error(error instanceof Error ? error.message : '上传失败');
-  } finally {
-    uploadingAvatar.value = false;
-    input.value = '';
-  }
-};
-
-const handleAvatarSuccess = async (response: any) => {
-  try {
-    await userStore.updateProfile(undefined, undefined, response.data.url);
-    toast.success('头像更新成功');
-  } catch (error: any) {
-    toast.error(error.response?.data?.error || '更新失败');
   }
 };
 </script>

@@ -472,14 +472,16 @@ async function handleMenuClick(menu: PermissionInfo) {
 }
 
 onMounted(async () => {
-  if (!menuStore.menuList.length) {
-    await menuStore.fetchUserMenus()
+  try {
+    await menuStore.ensureUserMenus()
+  } catch {
+    // 菜单加载失败由 store/拦截器记录
   }
   expandForRoute()
 })
 
 watch(
-  () => route.path,
+  [() => route.path, () => menuStore.menuList],
   () => expandForRoute()
 )
 </script>

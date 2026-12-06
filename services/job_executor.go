@@ -1,7 +1,6 @@
 package services
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"datax-admin/config"
@@ -20,14 +19,16 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
 )
 
 var (
-	// 单次 Shell 执行捕获的日志上限（默认 10MB，测试中可覆盖）
+	// 单次 Shell / DataX 执行捕获的日志上限（默认 10MB，测试中可覆盖）
 	shellMaxLogBytes int64 = 10 << 20
+	dataxMaxLogBytes int64 = 10 << 20
 
 	// 仅向 Shell 子进程透传的基础安全环境变量，防止 DB_PASSWORD/AUTH_SECRET 等控制面密钥泄漏
 	safeHostEnvKeys = map[string]bool{
@@ -145,8 +146,15 @@ func (s *JobService) executeShellJob(parent context.Context, job *models.Job, pa
 		return
 	}
 
-	// 执行期纵深防御：再次校验高危命令、解释器与危险环境变量
+	// 执行期纵深防御：校验基础高危规则、环境变量与 DB 动态 AST 安全策略
 	if err := ValidateShellParams(&shellParams); err != nil {
+		history.Status = 0
+		if logErr := history.WriteLogToFile("", fmt.Sprintf("安全校验未通过: %v\n", err)); logErr != nil {
+			logger.Info("写入日志文件失败: %v", logErr)
+		}
+		return
+	}
+	if err := GetShellPolicyService().ValidateShellJobParams(&shellParams); err != nil {
 		history.Status = 0
 		if logErr := history.WriteLogToFile("", fmt.Sprintf("安全校验未通过: %v\n", err)); logErr != nil {
 			logger.Info("写入日志文件失败: %v", logErr)
@@ -388,7 +396,9 @@ func (s *JobService) executeHTTPJob(parent context.Context, job *models.Job, par
 	var httpParams models.JobHTTPParams
 	if err := mapToStruct(params, &httpParams); err != nil {
 		history.Status = 0
-		history.Error = fmt.Sprintf("解析HTTP参数失败: %v", err)
+		if logErr := history.WriteLogToFile("", fmt.Sprintf("解析HTTP参数失败: %v", err)); logErr != nil {
+			logger.Info("写入日志文件失败: %v", logErr)
+		}
 		return
 	}
 
@@ -587,9 +597,10 @@ func (s *JobService) executeDataXJob(parent context.Context, job *models.Job, pa
 		defer cancel()
 	}
 
-	// 准备命令
+	// 准备命令（不使用 exec.CommandContext，改由独立进程组 + killProcessGroup 统一终止子进程树）
 	// #nosec G204 -- 可执行文件来自服务端配置 datax.bin，参数为内部生成的临时 job 文件
-	cmd := exec.CommandContext(ctx, config.GlobalConfig.DataX.Bin, "-job", tmpFileName)
+	cmd := exec.Command(config.GlobalConfig.DataX.Bin, "-job", tmpFileName)
+	configureProcessGroup(cmd)
 
 	// 设置工作目录为 DataX home 目录
 	cmd.Dir = config.GlobalConfig.DataX.Home
@@ -631,6 +642,15 @@ func (s *JobService) executeDataXJob(parent context.Context, job *models.Job, pa
 		return
 	}
 
+	// 启动前先检查上下文是否已被取消
+	if ctx.Err() != nil {
+		history.Status = 0
+		if logErr := history.AppendLogToFile("", "任务启动前已取消或超时\n"); logErr != nil {
+			logger.Info("追加日志文件失败: %v", logErr)
+		}
+		return
+	}
+
 	// 启动命令
 	if err = cmd.Start(); err != nil {
 		history.Status = 0
@@ -640,40 +660,112 @@ func (s *JobService) executeDataXJob(parent context.Context, job *models.Job, pa
 		return
 	}
 
-	// 用于收集所有输出的缓冲区
-	var fullOutput strings.Builder
-
-	// 创建goroutine来实时读取stdout
+	// 监听超时与手动停止信号，终止整个进程组（避免 DataX JVM 子进程孤儿化）
+	cmdDone := make(chan struct{})
+	pid := cmd.Process.Pid
 	go func() {
-		scanner := bufio.NewScanner(stdout)
-		for scanner.Scan() {
-			line := scanner.Text()
-			fullOutput.WriteString(line + "\n")
-			// 实时追加日志
-			if logErr := history.AppendLogToFile(line+"\n", ""); logErr != nil {
+		select {
+		case <-ctx.Done():
+			killProcessGroup(pid)
+		case <-cmdDone:
+		}
+	}()
+
+	var (
+		hasSuccessMarker atomic.Bool
+		hasErrorMarker   atomic.Bool
+		totalLogged      atomic.Int64
+		truncated        atomic.Bool
+	)
+	maxBytes := dataxMaxLogBytes
+
+	appendDataXChunk := func(isErr bool, chunk string) {
+		if chunk == "" {
+			return
+		}
+		prev := totalLogged.Load()
+		if prev >= maxBytes {
+			if truncated.CompareAndSwap(false, true) {
+				_ = history.AppendLogToFile("\n[日志已截断：输出超过 10MB 上限]\n", "")
+			}
+			return
+		}
+		out := chunk
+		if remain := maxBytes - prev; int64(len(out)) > remain {
+			out = out[:remain]
+			totalLogged.Add(int64(len(out)))
+			if isErr {
+				_ = history.AppendLogToFile("", out)
+			} else {
+				_ = history.AppendLogToFile(out, "")
+			}
+			if truncated.CompareAndSwap(false, true) {
+				_ = history.AppendLogToFile("\n[日志已截断：输出超过 10MB 上限]\n", "")
+			}
+			return
+		}
+		totalLogged.Add(int64(len(out)))
+		if isErr {
+			if logErr := history.AppendLogToFile("", out); logErr != nil {
+				logger.Info("追加stderr日志失败: %v", logErr)
+			}
+		} else {
+			if logErr := history.AppendLogToFile(out, ""); logErr != nil {
 				logger.Info("追加stdout日志失败: %v", logErr)
 			}
 		}
-	}()
+	}
 
-	// 创建goroutine来实时读取stderr
-	go func() {
-		scanner := bufio.NewScanner(stderr)
-		for scanner.Scan() {
-			line := scanner.Text()
-			fullOutput.WriteString(line + "\n")
-			// 实时追加日志
-			if logErr := history.AppendLogToFile("", line+"\n"); logErr != nil {
-				logger.Info("追加stderr日志失败: %v", logErr)
+	// 按固定缓冲区流式读取，避免 bufio.Scanner 的 64KB 单行上限和全量内存缓冲；
+	// 保留少量跨块重叠尾部，避免关键字恰好被 4KB 边界截断。
+	const overlapBytes = 64
+	readPipe := func(r io.Reader, isErr bool) {
+		buf := make([]byte, 4096)
+		var tail string
+		for {
+			n, readErr := r.Read(buf)
+			if n > 0 {
+				chunk := string(buf[:n])
+				window := tail + chunk
+				if !hasSuccessMarker.Load() && strings.Contains(window, "数据同步完成") {
+					hasSuccessMarker.Store(true)
+				}
+				if !hasErrorMarker.Load() {
+					lower := strings.ToLower(window)
+					if strings.Contains(lower, "error") ||
+						strings.Contains(lower, "exception") ||
+						strings.Contains(lower, "失败") {
+						hasErrorMarker.Store(true)
+					}
+				}
+				if len(window) > overlapBytes {
+					tail = window[len(window)-overlapBytes:]
+				} else {
+					tail = window
+				}
+				appendDataXChunk(isErr, chunk)
+			}
+			if readErr != nil {
+				break
 			}
 		}
+	}
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		readPipe(stdout, false)
+	}()
+	go func() {
+		defer wg.Done()
+		readPipe(stderr, true)
 	}()
 
-	// 等待命令完成
-	err = cmd.Wait()
-
-	// 获取完整输出用于状态判断
-	fullOutputStr := fullOutput.String()
+	// 按 Go os/exec 约定：先等待两个管道读取完毕，再调用 cmd.Wait()，避免尾部输出被截断。
+	wg.Wait()
+	waitErr := cmd.Wait()
+	close(cmdDone)
 
 	// 写入任务完成信息
 	completionMsg := "\n=== 任务执行完成 ===\n"
@@ -681,34 +773,37 @@ func (s *JobService) executeDataXJob(parent context.Context, job *models.Job, pa
 		logger.Info("追加完成信息失败: %v", logErr)
 	}
 
-	// 检查所有输出中是否包含成功完成的标志（同时检查stdout和stderr）
-	if strings.Contains(fullOutputStr, "数据同步完成") {
+	// 超时或手动停止优先判定为失败
+	switch {
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		history.Status = 0
+		if logErr := history.AppendLogToFile("", "DataX任务执行超时，已终止进程组"); logErr != nil {
+			logger.Info("追加超时状态失败: %v", logErr)
+		}
+	case errors.Is(ctx.Err(), context.Canceled):
+		history.Status = 0
+		if logErr := history.AppendLogToFile("", "DataX任务已被手动停止，已终止进程组"); logErr != nil {
+			logger.Info("追加停止状态失败: %v", logErr)
+		}
+	case hasSuccessMarker.Load():
 		history.Status = 1
 		if logErr := history.AppendLogToFile("", "任务执行成功"); logErr != nil {
 			logger.Info("追加成功状态失败: %v", logErr)
 		}
-	} else if err != nil {
+	case waitErr != nil:
 		history.Status = 0
-		if logErr := history.AppendLogToFile("", fmt.Sprintf("执行DataX任务失败: %v", err)); logErr != nil {
+		if logErr := history.AppendLogToFile("", fmt.Sprintf("执行DataX任务失败: %v", waitErr)); logErr != nil {
 			logger.Info("追加错误状态失败: %v", logErr)
 		}
-	} else {
-		// 如果没有明确的成功标志，也没有执行错误，则检查是否有错误关键字
-		fullOutputLower := strings.ToLower(fullOutputStr)
-		isError := strings.Contains(fullOutputLower, "error") ||
-			strings.Contains(fullOutputLower, "exception") ||
-			strings.Contains(fullOutputLower, "失败")
-
-		if isError {
-			history.Status = 0
-			if logErr := history.AppendLogToFile("", "执行DataX任务失败，输出中包含错误信息"); logErr != nil {
-				logger.Info("追加错误状态失败: %v", logErr)
-			}
-		} else {
-			history.Status = 1
-			if logErr := history.AppendLogToFile("", "任务执行完成"); logErr != nil {
-				logger.Info("追加完成状态失败: %v", logErr)
-			}
+	case hasErrorMarker.Load():
+		history.Status = 0
+		if logErr := history.AppendLogToFile("", "执行DataX任务失败，输出中包含错误信息"); logErr != nil {
+			logger.Info("追加错误状态失败: %v", logErr)
+		}
+	default:
+		history.Status = 1
+		if logErr := history.AppendLogToFile("", "任务执行完成"); logErr != nil {
+			logger.Info("追加完成状态失败: %v", logErr)
 		}
 	}
 }

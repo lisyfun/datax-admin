@@ -156,10 +156,11 @@
                     ? 'bg-primary text-primary-foreground font-medium'
                     : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                 "
-                @click="activeTypeFilter = tab.value"
+                @click="selectTypeFilter(tab.value)"
               >
                 <span>{{ tab.label }}</span>
                 <span
+                  v-if="tab.count !== undefined"
                   class="tabular-nums opacity-75"
                   :class="activeTypeFilter === tab.value ? 'text-primary-foreground' : 'text-muted-foreground'"
                 >
@@ -408,14 +409,6 @@
       </CardContent>
     </Card>
 
-    <KeyDetail
-      v-model:visible="detailVisible"
-      :conn-id="connId"
-      :db="db"
-      :key-name="currentKey"
-      @refresh="loadKeys(false)"
-    />
-
     <ConfirmDialog
       v-model:open="confirmDeleteKeyOpen"
       title="删除 Key"
@@ -524,12 +517,12 @@
       </DialogContent>
     </Dialog>
 
-    <ConnectionDrawer v-model:visible="connDrawerVisible" @refresh="fetchConnections" />
+    <ConnectionDrawer v-model:visible="connDrawerVisible" @refresh="onConnectionsRefreshed" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, watch, reactive, computed } from 'vue'
+import { ref, watch, reactive, computed, onUnmounted } from 'vue'
 import { toast } from 'vue-sonner'
 import {
   ArrowRightLeft,
@@ -550,7 +543,6 @@ import {
   Terminal,
   Trash2,
 } from '@lucide/vue'
-import KeyDetail from './KeyDetail.vue'
 import ConnectionDrawer from './ConnectionDrawer.vue'
 import CommandConsole from './CommandConsole.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
@@ -587,7 +579,6 @@ import {
   selectDb,
   countKeys,
 } from '@/api/redis'
-import { usePermission } from '@/composables/usePermission'
 
 const store = useRedisStore()
 const connections = computed(() => store.connections)
@@ -610,7 +601,6 @@ const pagination = reactive({
   pageSizeOptions: [10, 20, 50, 100],
 })
 
-const detailVisible = ref(false)
 const currentKey = ref('')
 const selectedType = ref('')
 const selectedValue = ref('')
@@ -619,6 +609,15 @@ const selectedTtlInput = ref<number | undefined>(undefined)
 const loadingDetail = ref(false)
 const savingKey = ref(false)
 const confirmDeleteKeyOpen = ref(false)
+
+let listRequestSeq = 0
+let detailRequestSeq = 0
+let isUnmounted = false
+const keyTypeCache = new Map<string, string>()
+
+function getKeyCacheId(targetConnId: number, targetDb: number, key: string) {
+  return `${targetConnId}:${targetDb}:${key}`
+}
 
 const connDrawerVisible = ref(false)
 const dbs = Array.from({ length: 16 }, (_, i) => i)
@@ -634,26 +633,18 @@ const copyReplace = ref(false)
 const moveDb = ref<number>(0)
 
 const typeFilterTabs = computed(() => {
-  const counts: Record<string, number> = {}
-  keys.value.forEach((item) => {
-    const t = (item.type || 'other').toLowerCase()
-    counts[t] = (counts[t] || 0) + 1
-  })
-  const base = [
-    { value: 'all', label: 'ALL', count: keys.value.length },
-    { value: 'string', label: 'STR', count: counts.string || 0 },
-    { value: 'hash', label: 'HASH', count: counts.hash || 0 },
-    { value: 'list', label: 'LIST', count: counts.list || 0 },
-    { value: 'set', label: 'SET', count: counts.set || 0 },
-    { value: 'zset', label: 'ZSET', count: counts.zset || 0 },
+  const activeCount = keys.value.length
+  return [
+    { value: 'all', label: 'ALL', count: activeTypeFilter.value === 'all' ? activeCount : undefined },
+    { value: 'string', label: 'STR', count: activeTypeFilter.value === 'string' ? activeCount : undefined },
+    { value: 'hash', label: 'HASH', count: activeTypeFilter.value === 'hash' ? activeCount : undefined },
+    { value: 'list', label: 'LIST', count: activeTypeFilter.value === 'list' ? activeCount : undefined },
+    { value: 'set', label: 'SET', count: activeTypeFilter.value === 'set' ? activeCount : undefined },
+    { value: 'zset', label: 'ZSET', count: activeTypeFilter.value === 'zset' ? activeCount : undefined },
   ]
-  return base.filter((t) => t.value === 'all' || t.count > 0)
 })
 
-const filteredKeys = computed(() => {
-  if (activeTypeFilter.value === 'all') return keys.value
-  return keys.value.filter((k) => (k.type || '').toLowerCase() === activeTypeFilter.value)
-})
+const filteredKeys = computed(() => keys.value)
 
 const totalPages = computed(() => {
   const total = Math.max(pagination.total, filteredKeys.value.length)
@@ -701,37 +692,100 @@ function onSelectedTtlInput(value: string | number) {
   selectedTtlInput.value = value === '' || Number.isNaN(n) ? undefined : n
 }
 
+function resetKeyState() {
+  cursor.value = 0
+  nextCursor.value = 0
+  cursorStack.value = []
+  keys.value = []
+  pagination.current = 1
+  pagination.total = 0
+  currentKey.value = ''
+  selectedType.value = ''
+  selectedValue.value = ''
+  selectedTtl.value = undefined
+  selectedTtlInput.value = undefined
+}
+
 async function fetchConnections() {
   await store.fetchConnections()
+  if (isUnmounted) return
   connId.value = store.currentConnId
   if (connId.value) {
     pattern.value = '*'
+    await loadKeys(false)
+  } else {
+    resetKeyState()
+  }
+}
+
+async function onConnectionsRefreshed() {
+  const nextId = store.currentConnId
+  if (nextId !== connId.value) {
+    connId.value = nextId
+    db.value = 0
+    if (connId.value) {
+      pattern.value = '*'
+      await loadKeys(false)
+    } else {
+      listRequestSeq++
+      detailRequestSeq++
+      resetKeyState()
+    }
+  }
+}
+
+async function selectTypeFilter(type: string) {
+  if (activeTypeFilter.value === type) return
+  activeTypeFilter.value = type
+  if (connId.value) {
     await loadKeys(false)
   }
 }
 
 async function loadSelectedKey(keyName: string) {
   if (!connId.value || !keyName) return
+  const seq = ++detailRequestSeq
+  const targetConnId = connId.value
+  const targetDb = db.value
   loadingDetail.value = true
   try {
-    const { data } = await getKey({ conn_id: connId.value, db: db.value, key: keyName })
-    selectedType.value = data.type || ''
-    if (data.type === 'string') {
+    const { data } = await getKey({ conn_id: targetConnId, db: targetDb, key: keyName })
+    if (isUnmounted || seq !== detailRequestSeq || connId.value !== targetConnId || db.value !== targetDb) {
+      return
+    }
+    const resolvedType = data.type || ''
+    selectedType.value = resolvedType
+    if (resolvedType) {
+      keyTypeCache.set(getKeyCacheId(targetConnId, targetDb, keyName), resolvedType)
+      const listItem = keys.value.find((item) => item.key === keyName)
+      if (listItem) {
+        listItem.type = resolvedType
+      }
+    }
+    if (resolvedType === 'string') {
       selectedValue.value = data.value ?? ''
     } else {
       selectedValue.value = JSON.stringify(data.value, null, 2)
     }
     try {
-      const { data: t } = await getTTL({ conn_id: connId.value, db: db.value, key: keyName })
+      const { data: t } = await getTTL({ conn_id: targetConnId, db: targetDb, key: keyName })
+      if (isUnmounted || seq !== detailRequestSeq || connId.value !== targetConnId || db.value !== targetDb) {
+        return
+      }
       const rawTtl = t?.ttl
       selectedTtl.value = typeof rawTtl === 'number' && Number.isFinite(rawTtl) ? rawTtl : undefined
       selectedTtlInput.value = selectedTtl.value
     } catch {
+      if (isUnmounted || seq !== detailRequestSeq || connId.value !== targetConnId || db.value !== targetDb) {
+        return
+      }
       selectedTtl.value = undefined
       selectedTtlInput.value = undefined
     }
   } finally {
-    loadingDetail.value = false
+    if (seq === detailRequestSeq) {
+      loadingDetail.value = false
+    }
   }
 }
 
@@ -740,40 +794,61 @@ function selectKey(keyName: string) {
   loadSelectedKey(keyName)
 }
 
-async function loadKeys(next = false) {
+async function loadKeys(next = false, expectedSeq?: number) {
   if (!connId.value) return
+  const seq = next && expectedSeq !== undefined ? expectedSeq : ++listRequestSeq
+  const targetConnId = connId.value
+  const targetDb = db.value
+  const targetType = activeTypeFilter.value === 'all' ? undefined : activeTypeFilter.value
+
+  if (!next) {
+    cursor.value = 0
+    nextCursor.value = 0
+    cursorStack.value = []
+  }
+
   loadingKeys.value = true
   try {
     const pat = pattern.value && pattern.value.trim() ? pattern.value : '*'
     const { data } = await listKeys({
-      conn_id: connId.value,
-      db: db.value,
+      conn_id: targetConnId,
+      db: targetDb,
       pattern: pat,
-      cursor: next ? nextCursor.value : cursor.value,
+      cursor: next ? nextCursor.value : 0,
       count: pagination.pageSize,
+      type: targetType,
     })
+    if (isUnmounted || seq !== listRequestSeq || connId.value !== targetConnId || db.value !== targetDb) {
+      return
+    }
     nextCursor.value = data.cursor
     const arr: string[] = data.keys || []
-    const typed = await Promise.all(
-      arr.map(async (k) => {
-        try {
-          const { data: d } = await getKey({ conn_id: connId.value!, db: db.value, key: k })
-          return { key: k, type: d.type || '-' }
-        } catch {
-          return { key: k, type: '-' }
-        }
-      }),
-    )
+    const mapped = arr.map((k) => {
+      const cacheId = getKeyCacheId(targetConnId, targetDb, k)
+      if (targetType) {
+        keyTypeCache.set(cacheId, targetType)
+      }
+      return { key: k, type: targetType || keyTypeCache.get(cacheId) || '' }
+    })
     if (next) {
-      keys.value = keys.value.concat(typed)
+      const existing = new Set(keys.value.map((item) => item.key))
+      const deduped = mapped.filter((item) => !existing.has(item.key))
+      keys.value = keys.value.concat(deduped)
     } else {
-      keys.value = typed
+      keys.value = mapped
       pagination.current = 1
-      activeTypeFilter.value = 'all'
-      try {
-        const { data: cnt } = await countKeys({ conn_id: connId.value, db: db.value, pattern: pat, batch: 200 })
-        pagination.total = cnt.total || keys.value.length
-      } catch {
+      if (!targetType) {
+        try {
+          const { data: cnt } = await countKeys({ conn_id: targetConnId, db: targetDb, pattern: pat, batch: 200 })
+          if (isUnmounted || seq !== listRequestSeq || connId.value !== targetConnId || db.value !== targetDb) {
+            return
+          }
+          pagination.total = cnt.total || keys.value.length
+        } catch {
+          if (isUnmounted || seq !== listRequestSeq) return
+          pagination.total = keys.value.length
+        }
+      } else {
         pagination.total = keys.value.length
       }
       if (keys.value.length > 0) {
@@ -782,6 +857,7 @@ async function loadKeys(next = false) {
         currentKey.value = target
         await loadSelectedKey(target)
       } else {
+        detailRequestSeq++
         currentKey.value = ''
         selectedType.value = ''
         selectedValue.value = ''
@@ -789,19 +865,24 @@ async function loadKeys(next = false) {
         selectedTtlInput.value = undefined
       }
     }
-    toast.success('已加载键列表')
+    if (!next && seq === listRequestSeq && !isUnmounted) {
+      toast.success('已加载键列表')
+    }
   } finally {
-    loadingKeys.value = false
+    if (seq === listRequestSeq) {
+      loadingKeys.value = false
+    }
   }
 }
 
 async function ensurePageData(page: number, size: number) {
+  const seq = listRequestSeq
   const needed = page * size
   let guard = 10
-  while (keys.value.length < needed && nextCursor.value !== 0 && guard-- > 0) {
+  while (!isUnmounted && seq === listRequestSeq && keys.value.length < needed && nextCursor.value !== 0 && guard-- > 0) {
     cursorStack.value.push(cursor.value)
     cursor.value = nextCursor.value
-    await loadKeys(true)
+    await loadKeys(true, seq)
   }
 }
 
@@ -951,7 +1032,11 @@ async function doExport() {
 }
 
 const onConnChange = async () => {
+  listRequestSeq++
+  detailRequestSeq++
   db.value = 0
+  activeTypeFilter.value = 'all'
+  resetKeyState()
   store.setCurrent(connId.value)
   if (connId.value) {
     pattern.value = pattern.value || '*'
@@ -961,7 +1046,15 @@ const onConnChange = async () => {
 
 const onDbChange = async (v: number) => {
   if (!connId.value) return
-  await selectDb(connId.value, v)
+  const seq = ++listRequestSeq
+  detailRequestSeq++
+  activeTypeFilter.value = 'all'
+  resetKeyState()
+  const targetConnId = connId.value
+  await selectDb(targetConnId, v)
+  if (isUnmounted || seq !== listRequestSeq || connId.value !== targetConnId || db.value !== v) {
+    return
+  }
   await loadKeys(false)
 }
 
@@ -969,7 +1062,12 @@ watch(
   () => store.currentConnId,
   async (id) => {
     if (id !== connId.value) {
+      listRequestSeq++
+      detailRequestSeq++
       connId.value = id
+      db.value = 0
+      activeTypeFilter.value = 'all'
+      resetKeyState()
       if (connId.value) {
         pattern.value = '*'
         await loadKeys(false)
@@ -978,7 +1076,11 @@ watch(
   },
 )
 
+onUnmounted(() => {
+  isUnmounted = true
+  listRequestSeq++
+  detailRequestSeq++
+})
+
 fetchConnections()
-const { hasPermission } = usePermission()
-const can = (code: string) => hasPermission(code)
 </script>

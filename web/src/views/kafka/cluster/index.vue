@@ -586,6 +586,7 @@ const onPageChange = (current: number) => {
 };
 
 const onPageSizeChange = (pageSize: number) => {
+  pagination.current = 1;
   pagination.pageSize = pageSize;
   fetchData();
 };

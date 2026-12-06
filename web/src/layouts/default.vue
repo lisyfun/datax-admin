@@ -280,12 +280,12 @@ provide('collapsed', collapsed)
 provide('isDarkMode', isDark)
 provide('triggerRefresh', () => handleRefresh())
 
-const userInfo = ref({
-  username: '',
-  nickname: '',
-  email: '',
-  avatar: '',
-})
+const userInfo = computed(() => ({
+  username: userStore.userInfo?.username || '',
+  nickname: userStore.userInfo?.nickname || '',
+  email: userStore.userInfo?.email || '',
+  avatar: userStore.userInfo?.avatar || '',
+}))
 
 const initials = computed(() => {
   const name = userInfo.value.nickname || userInfo.value.username
@@ -366,15 +366,6 @@ function handleRefresh() {
   }, 400)
 }
 
-async function fetchUserInfo() {
-  try {
-    const res = await userApi.getUserInfo()
-    userInfo.value = res.data
-  } catch {
-    toast.error('获取用户信息失败')
-  }
-}
-
 async function handleLogout() {
   loggingOut.value = true
   try {
@@ -400,9 +391,16 @@ watch(
 )
 
 onMounted(async () => {
-  await fetchUserInfo()
-  await Promise.all([menuStore.fetchUserMenus(), permissionStore.getUserPermissions()])
   document.addEventListener('fullscreenchange', handleFullscreenChange)
+  try {
+    await userStore.ensureUserInfo()
+    await Promise.all([
+      menuStore.ensureUserMenus(),
+      permissionStore.ensurePermissions(userStore.userInfo?.id),
+    ])
+  } catch {
+    // 认证或权限加载失败由路由守卫与拦截器处理
+  }
 })
 
 onUnmounted(() => {

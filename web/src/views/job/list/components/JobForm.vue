@@ -192,6 +192,73 @@
           </template>
 
           <template v-if="form.type === 'shell'">
+            <!-- 当前 Shell 安全策略状态提示 -->
+            <div
+              v-if="shellPolicy && !shellPolicy.enabled"
+              role="alert"
+              class="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-xs"
+            >
+              <div class="flex min-w-0 flex-1 items-start gap-2">
+                <TriangleAlert class="mt-0.5 size-4 shrink-0 text-warning" />
+                <div class="space-y-0.5">
+                  <p class="font-medium text-warning">Shell 任务当前未启用</p>
+                  <p class="text-muted-foreground">
+                    {{
+                      canManageShellPolicy
+                        ? '请在「Shell 安全策略」中开启并配置 AST 校验规则后再保存或执行。'
+                        : '请联系管理员在「任务管理 - Shell 安全策略」中开启后再使用。'
+                    }}
+                  </p>
+                </div>
+              </div>
+              <Button
+                v-if="canManageShellPolicy"
+                type="button"
+                variant="outline"
+                size="xs"
+                class="shrink-0"
+                @click="emit('open-shell-policy')"
+              >
+                <ShieldCheck class="size-3.5" />
+                打开 Shell 安全策略
+              </Button>
+            </div>
+
+            <div
+              v-else-if="shellPolicy && shellPolicy.enabled"
+              class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-surface-subtle/70 px-3.5 py-2 text-xs text-muted-foreground"
+            >
+              <div class="flex flex-wrap items-center gap-1.5">
+                <ShieldCheck class="size-3.5 shrink-0 text-success" />
+                <span class="font-medium text-foreground">AST 策略已启用</span>
+                <span class="text-border">·</span>
+                <span>解释器：<code class="font-mono text-foreground">{{ shellPolicy.allowed_interpreters.join(', ') || '-' }}</code></span>
+                <span class="text-border">·</span>
+                <span class="tabular-nums">
+                  {{
+                    shellPolicy.allowed_commands.length > 0
+                      ? `白名单 ${shellPolicy.allowed_commands.length} 项`
+                      : '不限白名单'
+                  }}
+                  / 黑名单 {{ shellPolicy.blocked_commands.length }} 项
+                </span>
+                <template v-if="shellPolicy.block_command_subst">
+                  <span class="text-border">·</span>
+                  <span>禁止命令替换</span>
+                </template>
+              </div>
+              <Button
+                v-if="canViewShellPolicy"
+                type="button"
+                variant="ghost"
+                size="xs"
+                class="h-6 px-2 text-xs"
+                @click="emit('open-shell-policy')"
+              >
+                {{ canManageShellPolicy ? '管理策略' : '查看策略' }}
+              </Button>
+            </div>
+
             <div class="grid gap-4 sm:grid-cols-[180px_1fr]">
               <div class="space-y-2">
                 <Label>解释器</Label>
@@ -234,7 +301,20 @@
             </div>
 
             <div class="space-y-2">
-              <Label for="job-command">执行命令 <span class="text-destructive">*</span></Label>
+              <div class="flex items-center justify-between gap-2">
+                <Label for="job-command">执行命令 <span class="text-destructive">*</span></Label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  :disabled="validatingShell || !form.command.trim()"
+                  @click="handleValidateShell"
+                >
+                  <Loader2 v-if="validatingShell" class="size-3 animate-spin" />
+                  <ShieldCheck v-else class="size-3" />
+                  校验脚本
+                </Button>
+              </div>
               <Textarea
                 id="job-command"
                 v-model="form.command"
@@ -249,6 +329,60 @@
                 :class="errors.command ? 'border-destructive' : ''"
               />
               <p v-if="errors.command" class="text-xs text-destructive">{{ errors.command }}</p>
+            </div>
+
+            <!-- 服务端 AST 预检结果 -->
+            <div
+              v-if="shellCheckResult"
+              class="space-y-2 rounded-lg border px-3.5 py-2.5 text-xs"
+              :class="
+                shellCheckResult.allowed
+                  ? 'border-success/35 bg-success/5'
+                  : 'border-destructive/35 bg-destructive/5'
+              "
+            >
+              <div class="flex flex-wrap items-center gap-2">
+                <Badge :variant="shellCheckResult.allowed ? 'success' : 'danger'" class="gap-1">
+                  <CheckCircle2 v-if="shellCheckResult.allowed" class="size-3" />
+                  <XCircle v-else class="size-3" />
+                  {{ shellCheckResult.allowed ? 'AST 校验通过' : 'AST 策略拦截' }}
+                </Badge>
+                <span
+                  class="font-medium"
+                  :class="shellCheckResult.allowed ? 'text-foreground' : 'text-destructive'"
+                >
+                  {{
+                    shellCheckResult.reason ||
+                      (shellCheckResult.allowed ? '脚本符合当前 Shell 安全策略' : '未通过安全校验')
+                  }}
+                </span>
+              </div>
+
+              <div
+                v-if="shellCheckResult.extracted_commands?.length"
+                class="flex flex-wrap items-center gap-1.5"
+              >
+                <span class="text-[11px] text-muted-foreground">提取命令：</span>
+                <Badge
+                  v-for="cmd in shellCheckResult.extracted_commands"
+                  :key="cmd"
+                  variant="outline"
+                  class="font-mono text-[11px]"
+                >
+                  {{ cmd }}
+                </Badge>
+              </div>
+
+              <div v-if="shellCheckResult.warnings?.length" class="space-y-1">
+                <div
+                  v-for="(warn, idx) in shellCheckResult.warnings"
+                  :key="idx"
+                  class="flex items-start gap-1.5 text-warning"
+                >
+                  <TriangleAlert class="mt-0.5 size-3.5 shrink-0" />
+                  <span>{{ warn }}</span>
+                </div>
+              </div>
             </div>
 
             <div
@@ -542,6 +676,7 @@ import { ref, reactive, computed, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import {
   ArrowRight,
+  CheckCircle2,
   Clock,
   Database,
   FileJson,
@@ -550,8 +685,11 @@ import {
   Pencil,
   Plus,
   ShieldAlert,
+  ShieldCheck,
   Terminal,
   Trash2,
+  TriangleAlert,
+  XCircle,
 } from '@lucide/vue';
 import type {
   Job,
@@ -560,7 +698,14 @@ import type {
   JobDataXParams,
   ShellInterpreter,
 } from '@/api/types';
-import { createJob, updateJob } from '@/api/job';
+import {
+  createJob,
+  getShellPolicy,
+  updateJob,
+  validateShellScript,
+  type ShellPolicyValidateResult,
+  type ShellSecurityPolicy,
+} from '@/api/job';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -585,16 +730,23 @@ const props = defineProps<{
   visible: boolean;
   isEdit: boolean;
   jobData?: Job;
+  canViewShellPolicy?: boolean;
+  canManageShellPolicy?: boolean;
+  shellPolicyVersion?: number;
 }>();
 
 const emit = defineEmits<{
   (e: 'update:visible', visible: boolean): void;
   (e: 'success'): void;
+  (e: 'open-shell-policy'): void;
 }>();
 
 const showCronModal = ref(false);
 const submitting = ref(false);
 const submitError = ref('');
+const shellPolicy = ref<ShellSecurityPolicy | null>(null);
+const validatingShell = ref(false);
+const shellCheckResult = ref<ShellPolicyValidateResult | null>(null);
 
 // 状态变量
 const showReaderModal = ref(false);
@@ -754,8 +906,42 @@ watch(
     if (submitError.value) {
       submitError.value = '';
     }
+    if (shellCheckResult.value) {
+      shellCheckResult.value = null;
+    }
   },
 );
+
+const fetchActiveShellPolicy = async () => {
+  try {
+    const res = await getShellPolicy();
+    shellPolicy.value = res.data?.data ?? null;
+  } catch {
+    // 无权限查看或接口暂不可用时静默降级
+    shellPolicy.value = null;
+  }
+};
+
+const handleValidateShell = async () => {
+  if (!form.command.trim()) {
+    toast.warning('请先输入执行命令');
+    return;
+  }
+  validatingShell.value = true;
+  try {
+    const res = await validateShellScript({
+      interpreter: form.interpreter,
+      command: form.command,
+      work_dir: form.working_dir.trim() || undefined,
+    });
+    shellCheckResult.value = res.data?.data ?? null;
+  } catch (err: any) {
+    const msg = err?.response?.data?.error || err?.response?.data?.message || '脚本校验失败';
+    toast.error(msg);
+  } finally {
+    validatingShell.value = false;
+  }
+};
 
 // 表单验证
 const validateForm = () => {
@@ -1041,13 +1227,26 @@ const handleCancel = () => {
 // 监听visible变化，当弹窗关闭时重置表单
 watch(() => props.visible, (newVal) => {
   if (newVal) {
+    shellCheckResult.value = null;
     // 打开弹窗时，如果是新建模式，则初始化表单
     if (!props.isEdit) {
       Object.assign(form, initFormState());
       clearErrors();
     }
+    if (form.type === 'shell') {
+      fetchActiveShellPolicy();
+    }
   }
 });
+
+watch(
+  () => [form.type, props.shellPolicyVersion],
+  () => {
+    if (props.visible && form.type === 'shell') {
+      fetchActiveShellPolicy();
+    }
+  },
+);
 
 // 监听jobData变化，更新表单数据
 watch(() => props.jobData, (newVal: Job | undefined) => {

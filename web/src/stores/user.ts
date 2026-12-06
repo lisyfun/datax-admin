@@ -5,6 +5,7 @@ import type { UserInfo } from '@/types/user';
 
 export const useUserStore = defineStore('user', () => {
   const userInfo = ref<UserInfo | null>(null);
+  let pendingUserInfoPromise: Promise<UserInfo | null> | null = null;
 
   async function login(username: string, password: string) {
     await userApi.login({ username, password });
@@ -15,9 +16,27 @@ export const useUserStore = defineStore('user', () => {
     await userApi.register({ username, password, nickname, email });
   }
 
-  async function getUserInfo() {
-    const res = await userApi.getUserInfo();
-    userInfo.value = res.data;
+  async function getUserInfo(): Promise<UserInfo | null> {
+    if (pendingUserInfoPromise) {
+      return pendingUserInfoPromise;
+    }
+    pendingUserInfoPromise = (async () => {
+      const res = await userApi.getUserInfo();
+      userInfo.value = res.data;
+      return userInfo.value;
+    })();
+    try {
+      return await pendingUserInfoPromise;
+    } finally {
+      pendingUserInfoPromise = null;
+    }
+  }
+
+  async function ensureUserInfo(force = false): Promise<UserInfo | null> {
+    if (!force && userInfo.value) {
+      return userInfo.value;
+    }
+    return getUserInfo();
   }
 
   async function updatePassword(oldPassword: string, newPassword: string) {
@@ -31,6 +50,7 @@ export const useUserStore = defineStore('user', () => {
 
   function logout() {
     userInfo.value = null;
+    pendingUserInfoPromise = null;
   }
 
   return {
@@ -38,13 +58,9 @@ export const useUserStore = defineStore('user', () => {
     login,
     register,
     getUserInfo,
+    ensureUserInfo,
     updatePassword,
     updateProfile,
     logout,
   };
 });
-
-
-interface UserState {
-  userInfo: any | null;
-}

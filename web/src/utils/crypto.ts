@@ -1,13 +1,9 @@
-import CryptoJS from 'crypto-js';
-
-// 密码加密 - 使用 MD5 作为前端预处理
-// 注意：这只是前端的预处理，后端会再次使用 bcrypt 进行加密
-export function encryptPassword(password: string): string {
-  // 先进行 MD5，再加上固定的盐值，再进行一次 MD5
-  const md5Pass = CryptoJS.MD5(password).toString();
-  const saltedPass = md5Pass + 'datax-admin';
-  return CryptoJS.MD5(saltedPass).toString();
-}
+import CryptoCore from 'crypto-js/core';
+import AES from 'crypto-js/aes';
+import HmacSHA256 from 'crypto-js/hmac-sha256';
+import Utf8 from 'crypto-js/enc-utf8';
+import Base64 from 'crypto-js/enc-base64';
+import Pkcs7 from 'crypto-js/pad-pkcs7';
 
 // 加密配置
 interface CryptoConfig {
@@ -42,18 +38,18 @@ class CryptoManager {
   encrypt(plaintext: string): string {
     try {
       // 生成随机IV
-      const iv = CryptoJS.lib.WordArray.random(16);
+      const iv = CryptoCore.lib.WordArray.random(16);
 
       // 使用AES-CBC加密
-      const encrypted = CryptoJS.AES.encrypt(plaintext, CryptoJS.enc.Utf8.parse(this.config.secretKey), {
+      const encrypted = AES.encrypt(plaintext, Utf8.parse(this.config.secretKey), {
         iv: iv,
-        mode: CryptoJS.mode.CBC,
-        padding: CryptoJS.pad.Pkcs7
+        mode: CryptoCore.mode.CBC,
+        padding: Pkcs7
       });
 
       // 组合IV和密文
       const combined = iv.concat(encrypted.ciphertext);
-      return CryptoJS.enc.Base64.stringify(combined);
+      return Base64.stringify(combined);
     } catch (error) {
       console.error('加密失败:', error);
       throw new Error('数据加密失败');
@@ -66,26 +62,26 @@ class CryptoManager {
   decrypt(ciphertext: string): string {
     try {
       // Base64解码
-      const combined = CryptoJS.enc.Base64.parse(ciphertext);
+      const combined = Base64.parse(ciphertext);
 
       // 提取IV (前16字节)
-      const iv = CryptoJS.lib.WordArray.create(combined.words.slice(0, 4));
+      const iv = CryptoCore.lib.WordArray.create(combined.words.slice(0, 4));
 
       // 提取密文 (剩余部分)
-      const encrypted = CryptoJS.lib.WordArray.create(combined.words.slice(4));
+      const encrypted = CryptoCore.lib.WordArray.create(combined.words.slice(4));
 
       // 解密
-      const decrypted = CryptoJS.AES.decrypt(
+      const decrypted = AES.decrypt(
         { ciphertext: encrypted } as any,
-        CryptoJS.enc.Utf8.parse(this.config.secretKey),
+        Utf8.parse(this.config.secretKey),
         {
           iv: iv,
-          mode: CryptoJS.mode.CBC,
-          padding: CryptoJS.pad.Pkcs7
+          mode: CryptoCore.mode.CBC,
+          padding: Pkcs7
         }
       );
 
-      return decrypted.toString(CryptoJS.enc.Utf8);
+      return decrypted.toString(Utf8);
     } catch (error) {
       console.error('解密失败:', error);
       throw new Error('数据解密失败');
@@ -97,7 +93,7 @@ class CryptoManager {
    */
   generateSignature(data: string, timestamp: number): string {
     const message = `${data}${timestamp}`;
-    return CryptoJS.HmacSHA256(message, this.config.secretKey).toString();
+    return HmacSHA256(message, this.config.secretKey).toString();
   }
 
   /**

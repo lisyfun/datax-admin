@@ -11,32 +11,23 @@ import (
 
 // LimitRequestBody 限制请求体大小，防止超大请求耗尽内存。
 //
-// - application/json：server.max_json_body_mb（默认 16MB）
 // - multipart/form-data：server.max_file_size（默认 100MB，作为整个请求的上限）
-//
-// 其他类型（如 octet-stream、WebSocket 升级请求）不在此处限制，
-// 由具体处理器或反向代理控制。
+// - 其他非 WebSocket 升级请求（包括 application/json、text/plain 或缺失 Content-Type）：
+//   统一受 server.max_json_body_mb（默认 16MB）上限约束，防止通过省略/篡改 Content-Type 绕过。
 func LimitRequestBody() gin.HandlerFunc {
 	serverCfg := config.GlobalConfig.Server
 	jsonLimit := serverCfg.EffectiveMaxJSONBodyBytes()
 	uploadLimit := serverCfg.EffectiveMaxUploadBytes()
 
 	return func(c *gin.Context) {
-		if c.Request.Body == nil {
+		if c.Request.Body == nil || isWebSocketUpgrade(c.Request) {
 			c.Next()
 			return
 		}
 
-		var limit int64
-		contentType := c.ContentType()
-		switch {
-		case contentType == "application/json":
-			limit = jsonLimit
-		case strings.HasPrefix(contentType, "multipart/form-data"):
+		limit := jsonLimit
+		if strings.HasPrefix(c.ContentType(), "multipart/form-data") {
 			limit = uploadLimit
-		default:
-			c.Next()
-			return
 		}
 
 		if limit > 0 {
@@ -44,4 +35,8 @@ func LimitRequestBody() gin.HandlerFunc {
 		}
 		c.Next()
 	}
+}
+
+func isWebSocketUpgrade(r *http.Request) bool {
+	return strings.EqualFold(strings.TrimSpace(r.Header.Get("Upgrade")), "websocket")
 }

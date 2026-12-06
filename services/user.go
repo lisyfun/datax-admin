@@ -6,7 +6,6 @@ import (
 	"datax-admin/utils"
 	"datax-admin/utils/logger"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -206,7 +205,15 @@ func (s *UserService) UpdateProfile(userID uint, req *types.UpdateProfileRequest
 }
 
 // UpdateUserStatus 更新用户状态
-func (s *UserService) UpdateUserStatus(userID uint, req *types.UpdateUserStatusRequest) error {
+func (s *UserService) UpdateUserStatus(operatorID uint, operatorIsAdmin bool, userID uint, req *types.UpdateUserStatusRequest) error {
+	// 检查状态值是否有效
+	if req.Status != nil && (*req.Status != 0 && *req.Status != 1) {
+		return errors.New("无效的状态值")
+	}
+	if userID == operatorID && req.Status != nil && *req.Status == 0 {
+		return errors.New("不能禁用自己的账号")
+	}
+
 	// 先检查用户是否存在
 	var user models.User
 	if err := models.DB.First(&user, userID).Error; err != nil {
@@ -216,9 +223,19 @@ func (s *UserService) UpdateUserStatus(userID uint, req *types.UpdateUserStatusR
 		return err
 	}
 
-	// 检查状态值是否有效
-	if req.Status != nil && (*req.Status != 0 && *req.Status != 1) {
-		return errors.New("无效的状态值")
+	targetIsAdmin, err := isAdminUser(userID)
+	if err != nil {
+		return err
+	}
+	if targetIsAdmin && !operatorIsAdmin {
+		return errors.New("仅管理员可以修改管理员账号")
+	}
+	if req.Status != nil && *req.Status == 0 {
+		if last, err := isLastEnabledAdminWithDB(models.DB, userID); err != nil {
+			return err
+		} else if last {
+			return errors.New("系统至少需要保留一个启用的管理员")
+		}
 	}
 
 	// 更新状态
@@ -307,9 +324,14 @@ func (s *UserService) GetUserList(req *types.UserListRequest) (*types.UserListRe
 }
 
 // CreateUser 管理员创建用户
-func (s *UserService) CreateUser(req *types.CreateUserRequest) error {
+func (s *UserService) CreateUser(operatorID uint, operatorIsAdmin bool, req *types.CreateUserRequest) error {
+	safeUsername := strings.TrimSpace(req.Username)
+	if req.Status != nil && (*req.Status != 0 && *req.Status != 1) {
+		return errors.New("无效的状态值")
+	}
+
 	var count int64
-	if err := models.DB.Model(&models.User{}).Where("username = ?", req.Username).Count(&count).Error; err != nil {
+	if err := models.DB.Model(&models.User{}).Where("username = ?", safeUsername).Count(&count).Error; err != nil {
 		return err
 	}
 	if count > 0 {
@@ -317,8 +339,22 @@ func (s *UserService) CreateUser(req *types.CreateUserRequest) error {
 	}
 
 	return models.DB.Transaction(func(tx *gorm.DB) error {
+		var roleIDs []uint
+		if len(req.RoleIDs) > 0 {
+			var err error
+			_, roleIDs, err = validateRoleAssignment(tx, operatorID, operatorIsAdmin, req.RoleIDs)
+			if err != nil {
+				return err
+			}
+		} else {
+			var defaultRole models.Role
+			if err := tx.Where("code = ? AND status = 1", "user").First(&defaultRole).Error; err == nil {
+				roleIDs = []uint{defaultRole.ID}
+			}
+		}
+
 		user := &models.User{
-			Username:       strings.TrimSpace(req.Username),
+			Username:       safeUsername,
 			Nickname:       strings.TrimSpace(req.Nickname),
 			Email:          strings.TrimSpace(req.Email),
 			Status:         1,
@@ -334,22 +370,7 @@ func (s *UserService) CreateUser(req *types.CreateUserRequest) error {
 			return err
 		}
 
-		roleIDs := req.RoleIDs
-		if len(roleIDs) == 0 {
-			var defaultRole models.Role
-			if err := tx.Where("code = ? AND status = 1", "user").First(&defaultRole).Error; err == nil {
-				roleIDs = []uint{defaultRole.ID}
-			}
-		}
-
 		for _, roleID := range roleIDs {
-			var roleCount int64
-			if err := tx.Model(&models.Role{}).Where("id = ? AND status = 1", roleID).Count(&roleCount).Error; err != nil {
-				return err
-			}
-			if roleCount == 0 {
-				return fmt.Errorf("角色不存在或已禁用: %d", roleID)
-			}
 			if err := tx.Create(&models.UserRole{UserID: user.ID, RoleID: roleID}).Error; err != nil {
 				return err
 			}
@@ -359,13 +380,35 @@ func (s *UserService) CreateUser(req *types.CreateUserRequest) error {
 }
 
 // UpdateUser 管理员更新用户资料/状态
-func (s *UserService) UpdateUser(userID uint, req *types.UpdateUserRequest) error {
+func (s *UserService) UpdateUser(operatorID uint, operatorIsAdmin bool, userID uint, req *types.UpdateUserRequest) error {
+	if req.Status != nil && (*req.Status != 0 && *req.Status != 1) {
+		return errors.New("无效的状态值")
+	}
+	if userID == operatorID && req.Status != nil && *req.Status == 0 {
+		return errors.New("不能禁用自己的账号")
+	}
+
 	var user models.User
 	if err := models.DB.First(&user, userID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return errors.New("用户不存在")
 		}
 		return err
+	}
+
+	targetIsAdmin, err := isAdminUser(userID)
+	if err != nil {
+		return err
+	}
+	if targetIsAdmin && !operatorIsAdmin {
+		return errors.New("仅管理员可以修改管理员账号")
+	}
+	if req.Status != nil && *req.Status == 0 {
+		if last, err := isLastEnabledAdminWithDB(models.DB, userID); err != nil {
+			return err
+		} else if last {
+			return errors.New("系统至少需要保留一个启用的管理员")
+		}
 	}
 
 	updates := map[string]any{}
@@ -389,30 +432,11 @@ func (s *UserService) UpdateUser(userID uint, req *types.UpdateUserRequest) erro
 
 // IsLastEnabledAdmin 判断用户是否为最后一个启用状态的管理员
 func (s *UserService) IsLastEnabledAdmin(userID uint) (bool, error) {
-	var isAdmin int64
-	err := models.DB.Table("user_roles").
-		Joins("JOIN roles ON roles.id = user_roles.role_id").
-		Where("user_roles.user_id = ? AND user_roles.deleted_at IS NULL AND roles.deleted_at IS NULL AND roles.status = 1 AND roles.code = ?", userID, "admin").
-		Count(&isAdmin).Error
-	if err != nil || isAdmin == 0 {
-		return false, err
-	}
-
-	var adminCount int64
-	err = models.DB.Table("users").
-		Joins("JOIN user_roles ON user_roles.user_id = users.id AND user_roles.deleted_at IS NULL").
-		Joins("JOIN roles ON roles.id = user_roles.role_id AND roles.deleted_at IS NULL AND roles.status = 1").
-		Where("roles.code = ? AND users.status = 1 AND users.deleted_at IS NULL", "admin").
-		Distinct("users.id").
-		Count(&adminCount).Error
-	if err != nil {
-		return false, err
-	}
-	return adminCount <= 1, nil
+	return isLastEnabledAdminWithDB(models.DB, userID)
 }
 
 // ResetPassword 重置用户密码
-func (s *UserService) ResetPassword(userID uint, req *types.ResetPasswordRequest) error {
+func (s *UserService) ResetPassword(operatorID uint, operatorIsAdmin bool, userID uint, req *types.ResetPasswordRequest) error {
 	// 先检查用户是否存在
 	var user models.User
 	if err := models.DB.First(&user, userID).Error; err != nil {
@@ -420,6 +444,14 @@ func (s *UserService) ResetPassword(userID uint, req *types.ResetPasswordRequest
 			return errors.New("用户不存在")
 		}
 		return err
+	}
+
+	targetIsAdmin, err := isAdminUser(userID)
+	if err != nil {
+		return err
+	}
+	if targetIsAdmin && !operatorIsAdmin {
+		return errors.New("仅管理员可以重置管理员密码")
 	}
 
 	// 设置新密码
@@ -450,7 +482,11 @@ func (s *UserService) ResetPassword(userID uint, req *types.ResetPasswordRequest
 }
 
 // DeleteUser 删除用户
-func (s *UserService) DeleteUser(userID uint) error {
+func (s *UserService) DeleteUser(operatorID uint, operatorIsAdmin bool, userID uint) error {
+	if userID == operatorID {
+		return errors.New("不能删除自己的账号")
+	}
+
 	// 开启事务
 	tx := models.DB.Begin()
 	defer func() {
@@ -467,6 +503,23 @@ func (s *UserService) DeleteUser(userID uint) error {
 			return errors.New("用户不存在")
 		}
 		return err
+	}
+
+	targetIsAdmin, err := isAdminUserWithDB(tx, userID)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+	if targetIsAdmin && !operatorIsAdmin {
+		tx.Rollback()
+		return errors.New("仅管理员可以删除管理员账号")
+	}
+	if last, err := isLastEnabledAdminWithDB(tx, userID); err != nil {
+		tx.Rollback()
+		return err
+	} else if last {
+		tx.Rollback()
+		return errors.New("系统至少需要保留一个启用的管理员")
 	}
 
 	// 删除用户角色关联

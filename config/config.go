@@ -105,7 +105,7 @@ func (c ServerConfig) EffectiveMaxUploadBytes() int64 {
 }
 
 type DatabaseConfig struct {
-	Type            string `mapstructure:"type"` // 数据库类型: mysql, postgres
+	Type            string `mapstructure:"type"` // 数据库类型: mysql, postgres, gaussdb
 	Host            string `mapstructure:"host"`
 	Port            string `mapstructure:"port"`
 	Username        string `mapstructure:"username"`
@@ -296,88 +296,168 @@ func InitConfig() {
 }
 
 func InitConfigWithFile(configFile string) {
-	// 如果指定了配置文件，使用指定的文件
+	cfg, err := loadConfigFromFile(configFile)
+	if err != nil {
+		log.Fatalf("%v", err)
+	}
+	GlobalConfig = cfg
+}
+
+// bindEnvKeys 显式绑定所有支持通过环境变量注入的配置项。
+// viper 的 AutomaticEnv 在 Unmarshal 时不会读取 YAML 中缺失的键，
+// 显式 BindEnv 可确保即使配置文件省略某键，对应环境变量依然生效。
+func bindEnvKeys(v *viper.Viper) {
+	// db.dbname 同时兼容 DB_DBNAME（viper 默认映射）与 DB_NAME（README 文档约定）
+	_ = v.BindEnv("db.dbname", "DB_DBNAME", "DB_NAME")
+
+	keys := []string{
+		// server
+		"server.port",
+		"server.listen_addr",
+		"server.mode",
+		"server.base_path",
+		"server.max_file_size",
+		"server.max_json_body_mb",
+		"server.read_header_timeout",
+		"server.read_timeout",
+		"server.write_timeout",
+		"server.idle_timeout",
+		"server.cors_allow_credentials",
+		// db
+		"db.type",
+		"db.host",
+		"db.port",
+		"db.username",
+		"db.password",
+		"db.log_mode",
+		"db.max_idle_conns",
+		"db.max_open_conns",
+		"db.conn_max_lifetime",
+		"db.time_zone",
+		"db.charset",
+		"db.ssl_mode",
+		"db.schema",
+		// datax
+		"datax.home",
+		"datax.bin",
+		// logger
+		"logger.log_path",
+		"logger.max_size",
+		"logger.max_backups",
+		"logger.max_age",
+		"logger.compress",
+		// auth
+		"auth.secret",
+		"auth.expiration",
+		"auth.allow_register",
+		"auth.cookie_secure",
+		"auth.login_limit.enabled",
+		"auth.login_limit.max_attempts",
+		"auth.login_limit.max_attempts_per_user",
+		"auth.login_limit.max_attempts_per_ip",
+		"auth.login_limit.window_seconds",
+		// job_log
+		"job_log.max_age",
+		"job_log.auto_cleanup",
+		// init
+		"init.force_reset",
+		"init.default_password",
+		"init.password_file",
+		// security
+		"security.encryption_key",
+		// ssh
+		"ssh.known_hosts_path",
+		"ssh.insecure_ignore_host_key",
+		"ssh.strict_host_key_checking",
+		"ssh.trust_on_first_use",
+		// kafka
+		"kafka.insecure_skip_verify",
+		"kafka.ca_file",
+		// redis
+		"redis.insecure_skip_verify",
+		"redis.ca_file",
+		"redis.allow_dangerous_commands",
+		// job
+		"job.shell.enabled",
+		"job.http.allow_private_networks",
+		"job.http.timeout_seconds",
+		"job.http.max_response_bytes",
+	}
+
+	for _, key := range keys {
+		_ = v.BindEnv(key)
+	}
+}
+
+func loadConfigFromFile(configFile string) (Config, error) {
+	v := viper.New()
 	if configFile != "" {
-		viper.SetConfigFile(configFile)
+		v.SetConfigFile(configFile)
 	} else {
-		// 默认配置
-		viper.SetConfigName("config")
-		viper.SetConfigType("yaml")
-		viper.AddConfigPath("./")
+		v.SetConfigName("config")
+		v.SetConfigType("yaml")
+		v.AddConfigPath("./")
 	}
 
-	viper.AutomaticEnv()
+	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+	v.AutomaticEnv()
+	bindEnvKeys(v)
 
-	replacer := strings.NewReplacer(".", "_")
-	viper.SetEnvKeyReplacer(replacer)
-
-	if err := viper.ReadInConfig(); err != nil {
-		log.Fatalf("Error reading config file: %s", err)
-	}
-
-	if err := viper.Unmarshal(&GlobalConfig); err != nil {
-		log.Fatalf("Error unmarshaling config: %s", err)
+	if err := v.ReadInConfig(); err != nil {
+		return Config{}, err
 	}
 
-	// 配置中的敏感项允许通过环境变量注入。
-	// 注意：viper 的 AutomaticEnv 不会作用于 Unmarshal，这里显式回读。
-	if GlobalConfig.Auth.Secret == "" {
-		GlobalConfig.Auth.Secret = viper.GetString("auth.secret")
-	}
-	if GlobalConfig.Database.Password == "" {
-		GlobalConfig.Database.Password = viper.GetString("db.password")
-	}
-	if GlobalConfig.Security.EncryptionKey == "" {
-		GlobalConfig.Security.EncryptionKey = viper.GetString("security.encryption_key")
-	}
-	if GlobalConfig.Init.DefaultPassword == "" {
-		GlobalConfig.Init.DefaultPassword = viper.GetString("init.default_password")
-	}
-	if GlobalConfig.SSH.KnownHostsPath == "" {
-		GlobalConfig.SSH.KnownHostsPath = viper.GetString("ssh.known_hosts_path")
-	}
-	if GlobalConfig.Server.ListenAddr == "" {
-		GlobalConfig.Server.ListenAddr = viper.GetString("server.listen_addr")
-	}
-	if GlobalConfig.Init.PasswordFile == "" {
-		GlobalConfig.Init.PasswordFile = viper.GetString("init.password_file")
+	var cfg Config
+	if err := v.Unmarshal(&cfg); err != nil {
+		return Config{}, err
 	}
 
-	// 布尔项：环境变量优先级高于配置文件
-	if v := viper.GetString("auth.allow_register"); v != "" {
-		GlobalConfig.Auth.AllowRegister = parseBool(v, GlobalConfig.Auth.AllowRegister)
+	// 布尔项显式按 parseBool 兼容更多值（1/0/true/false/yes/no/on/off）
+	if val := v.GetString("auth.allow_register"); val != "" {
+		cfg.Auth.AllowRegister = parseBool(val, cfg.Auth.AllowRegister)
 	}
-	if v := viper.GetString("auth.cookie_secure"); v != "" {
-		GlobalConfig.Auth.CookieSecure = parseBool(v, GlobalConfig.Auth.CookieSecure)
+	if val := v.GetString("auth.cookie_secure"); val != "" {
+		cfg.Auth.CookieSecure = parseBool(val, cfg.Auth.CookieSecure)
 	}
-	if v := viper.GetString("ssh.insecure_ignore_host_key"); v != "" {
-		GlobalConfig.SSH.InsecureIgnoreHostKey = parseBool(v, GlobalConfig.SSH.InsecureIgnoreHostKey)
+	if val := v.GetString("ssh.insecure_ignore_host_key"); val != "" {
+		cfg.SSH.InsecureIgnoreHostKey = parseBool(val, cfg.SSH.InsecureIgnoreHostKey)
 	}
-	if v := viper.GetString("ssh.trust_on_first_use"); v != "" {
-		GlobalConfig.SSH.TrustOnFirstUse = parseBool(v, GlobalConfig.SSH.TrustOnFirstUse)
+	if val := v.GetString("ssh.trust_on_first_use"); val != "" {
+		cfg.SSH.TrustOnFirstUse = parseBool(val, cfg.SSH.TrustOnFirstUse)
 	}
-	if v := viper.GetString("ssh.strict_host_key_checking"); v != "" {
-		strict := parseBool(v, GlobalConfig.SSH.IsStrictHostKeyChecking())
-		GlobalConfig.SSH.StrictHostKeyChecking = &strict
+	if val := v.GetString("ssh.strict_host_key_checking"); val != "" {
+		strict := parseBool(val, cfg.SSH.IsStrictHostKeyChecking())
+		cfg.SSH.StrictHostKeyChecking = &strict
 	}
-	if v := viper.GetString("server.cors_allow_credentials"); v != "" {
-		GlobalConfig.Server.CORSAllowCredentials = parseBool(v, GlobalConfig.Server.CORSAllowCredentials)
+	if val := v.GetString("server.cors_allow_credentials"); val != "" {
+		cfg.Server.CORSAllowCredentials = parseBool(val, cfg.Server.CORSAllowCredentials)
 	}
-	if v := viper.GetString("auth.login_limit.enabled"); v != "" {
-		GlobalConfig.Auth.LoginLimit.Enabled = parseBool(v, GlobalConfig.Auth.LoginLimit.Enabled)
+	if val := v.GetString("auth.login_limit.enabled"); val != "" {
+		cfg.Auth.LoginLimit.Enabled = parseBool(val, cfg.Auth.LoginLimit.Enabled)
 	}
-	if v := viper.GetString("job.shell.enabled"); v != "" {
-		GlobalConfig.Job.Shell.Enabled = parseBool(v, GlobalConfig.Job.Shell.Enabled)
+	if val := v.GetString("job.shell.enabled"); val != "" {
+		cfg.Job.Shell.Enabled = parseBool(val, cfg.Job.Shell.Enabled)
 	}
-	if v := viper.GetString("job.http.allow_private_networks"); v != "" {
-		GlobalConfig.Job.HTTP.AllowPrivateNetworks = parseBool(v, GlobalConfig.Job.HTTP.AllowPrivateNetworks)
+	if val := v.GetString("job.http.allow_private_networks"); val != "" {
+		cfg.Job.HTTP.AllowPrivateNetworks = parseBool(val, cfg.Job.HTTP.AllowPrivateNetworks)
 	}
-	if v := viper.GetString("redis.insecure_skip_verify"); v != "" {
-		GlobalConfig.Redis.InsecureSkipVerify = parseBool(v, GlobalConfig.Redis.InsecureSkipVerify)
+	if val := v.GetString("kafka.insecure_skip_verify"); val != "" {
+		cfg.Kafka.InsecureSkipVerify = parseBool(val, cfg.Kafka.InsecureSkipVerify)
 	}
-	if v := viper.GetString("redis.allow_dangerous_commands"); v != "" {
-		GlobalConfig.Redis.AllowDangerousCommands = parseBool(v, GlobalConfig.Redis.AllowDangerousCommands)
+	if val := v.GetString("redis.insecure_skip_verify"); val != "" {
+		cfg.Redis.InsecureSkipVerify = parseBool(val, cfg.Redis.InsecureSkipVerify)
 	}
+	if val := v.GetString("redis.allow_dangerous_commands"); val != "" {
+		cfg.Redis.AllowDangerousCommands = parseBool(val, cfg.Redis.AllowDangerousCommands)
+	}
+	if val := v.GetString("init.force_reset"); val != "" {
+		cfg.Init.ForceReset = parseBool(val, cfg.Init.ForceReset)
+	}
+	if val := v.GetString("job_log.auto_cleanup"); val != "" {
+		cfg.JobLog.AutoCleanup = parseBool(val, cfg.JobLog.AutoCleanup)
+	}
+
+	return cfg, nil
 }
 
 func parseBool(v string, fallback bool) bool {

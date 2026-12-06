@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"datax-admin/config"
+	"datax-admin/middleware"
 	"datax-admin/services"
 	"datax-admin/types"
 	"datax-admin/utils"
@@ -97,6 +98,21 @@ var loginSafeMessages = []string{
 var registerSafeMessages = []string{
 	"用户名已存在",
 	"系统未配置可用的普通用户角色，注册已关闭，请联系管理员",
+}
+
+var userManageSafeMessages = []string{
+	"用户名已存在",
+	"用户不存在",
+	"无效的状态值",
+	"存在无效或已禁用的角色",
+	"仅管理员可以分配管理员角色",
+	"无权分配超出自身权限范围的角色",
+	"仅管理员可以修改管理员账号",
+	"仅管理员可以重置管理员密码",
+	"仅管理员可以删除管理员账号",
+	"不能禁用自己的账号",
+	"不能删除自己的账号",
+	"系统至少需要保留一个启用的管理员",
 }
 
 // UserController 用户控制器
@@ -286,6 +302,12 @@ func (c *UserController) UpdateUserStatus(ctx *gin.Context) {
 	operatorID := ctx.GetUint("userID")
 	operatorName := ctx.GetString("username")
 
+	operatorIsAdmin, err := middleware.IsAdminContext(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "权限校验失败"})
+		return
+	}
+
 	if uint(userID) == operatorID && req.Status != nil && *req.Status == 0 {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "不能禁用自己的账号"})
 		return
@@ -297,7 +319,7 @@ func (c *UserController) UpdateUserStatus(ctx *gin.Context) {
 		}
 	}
 
-	if err := c.userService.UpdateUserStatus(uint(userID), &req); err != nil {
+	if err := c.userService.UpdateUserStatus(operatorID, operatorIsAdmin, uint(userID), &req); err != nil {
 		// 记录失败日志
 		services.LogOperation(
 			operatorID,
@@ -311,8 +333,17 @@ func (c *UserController) UpdateUserStatus(ctx *gin.Context) {
 			0,
 			err.Error(),
 		)
-		respondClientError(ctx, http.StatusBadRequest, err, "更新用户状态失败", "用户不存在", "无效的状态值")
+		statusCode := http.StatusBadRequest
+		if err.Error() == "仅管理员可以修改管理员账号" {
+			statusCode = http.StatusForbidden
+		}
+		respondClientError(ctx, statusCode, err, "更新用户状态失败", userManageSafeMessages...)
 		return
+	}
+
+	statusVal := 0
+	if req.Status != nil {
+		statusVal = *req.Status
 	}
 
 	// 记录成功日志
@@ -321,7 +352,7 @@ func (c *UserController) UpdateUserStatus(ctx *gin.Context) {
 		operatorName,
 		"user",
 		"update",
-		fmt.Sprintf("更新用户状态成功，用户ID: %d，新状态: %d", userID, req.Status),
+		fmt.Sprintf("更新用户状态成功，用户ID: %d，新状态: %d", userID, statusVal),
 		ctx.ClientIP(),
 		ctx.GetHeader("User-Agent"),
 		req,
@@ -357,19 +388,30 @@ func (c *UserController) CreateUser(ctx *gin.Context) {
 		return
 	}
 
-	if err := c.userService.CreateUser(&req); err != nil {
+	operatorID := ctx.GetUint("userID")
+	operatorIsAdmin, err := middleware.IsAdminContext(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "权限校验失败"})
+		return
+	}
+
+	if err := c.userService.CreateUser(operatorID, operatorIsAdmin, &req); err != nil {
 		services.LogOperation(
-			ctx.GetUint("userID"), ctx.GetString("username"),
+			operatorID, ctx.GetString("username"),
 			"user", "create", fmt.Sprintf("创建用户失败: %s", req.Username),
 			ctx.ClientIP(), ctx.GetHeader("User-Agent"),
 			map[string]interface{}{"username": req.Username}, 0, err.Error(),
 		)
-		respondClientError(ctx, http.StatusBadRequest, err, "创建用户失败", "用户名已存在")
+		statusCode := http.StatusBadRequest
+		if err.Error() == "仅管理员可以分配管理员角色" || err.Error() == "无权分配超出自身权限范围的角色" {
+			statusCode = http.StatusForbidden
+		}
+		respondClientError(ctx, statusCode, err, "创建用户失败", userManageSafeMessages...)
 		return
 	}
 
 	services.LogOperation(
-		ctx.GetUint("userID"), ctx.GetString("username"),
+		operatorID, ctx.GetString("username"),
 		"user", "create", fmt.Sprintf("创建用户: %s", req.Username),
 		ctx.ClientIP(), ctx.GetHeader("User-Agent"),
 		map[string]interface{}{"username": req.Username}, 1, "",
@@ -392,6 +434,12 @@ func (c *UserController) UpdateUser(ctx *gin.Context) {
 	}
 
 	operatorID := ctx.GetUint("userID")
+	operatorIsAdmin, err := middleware.IsAdminContext(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "权限校验失败"})
+		return
+	}
+
 	if uint(userID) == operatorID && req.Status != nil && *req.Status == 0 {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "不能禁用自己的账号"})
 		return
@@ -403,8 +451,12 @@ func (c *UserController) UpdateUser(ctx *gin.Context) {
 		}
 	}
 
-	if err := c.userService.UpdateUser(uint(userID), &req); err != nil {
-		respondClientError(ctx, http.StatusBadRequest, err, "更新用户失败", "用户不存在")
+	if err := c.userService.UpdateUser(operatorID, operatorIsAdmin, uint(userID), &req); err != nil {
+		statusCode := http.StatusBadRequest
+		if err.Error() == "仅管理员可以修改管理员账号" {
+			statusCode = http.StatusForbidden
+		}
+		respondClientError(ctx, statusCode, err, "更新用户失败", userManageSafeMessages...)
 		return
 	}
 
@@ -437,8 +489,14 @@ func (c *UserController) ResetPassword(ctx *gin.Context) {
 	operatorID := ctx.GetUint("userID")
 	operatorName := ctx.GetString("username")
 
+	operatorIsAdmin, err := middleware.IsAdminContext(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "权限校验失败"})
+		return
+	}
+
 	// 调用服务
-	if err := c.userService.ResetPassword(uint(userID), &req); err != nil {
+	if err := c.userService.ResetPassword(operatorID, operatorIsAdmin, uint(userID), &req); err != nil {
 		// 记录失败日志
 		services.LogOperation(
 			operatorID,
@@ -452,7 +510,13 @@ func (c *UserController) ResetPassword(ctx *gin.Context) {
 			0,
 			err.Error(),
 		)
-		respondClientError(ctx, http.StatusInternalServerError, err, "密码重置失败", "用户不存在")
+		statusCode := http.StatusInternalServerError
+		if err.Error() == "仅管理员可以重置管理员密码" {
+			statusCode = http.StatusForbidden
+		} else if err.Error() == "用户不存在" {
+			statusCode = http.StatusBadRequest
+		}
+		respondClientError(ctx, statusCode, err, "密码重置失败", userManageSafeMessages...)
 		return
 	}
 
@@ -486,6 +550,12 @@ func (c *UserController) DeleteUser(ctx *gin.Context) {
 	operatorID := ctx.GetUint("userID")
 	operatorName := ctx.GetString("username")
 
+	operatorIsAdmin, err := middleware.IsAdminContext(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "权限校验失败"})
+		return
+	}
+
 	if uint(userID) == operatorID {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "不能删除自己的账号"})
 		return
@@ -496,7 +566,7 @@ func (c *UserController) DeleteUser(ctx *gin.Context) {
 	}
 
 	// 调用服务删除用户
-	if err := c.userService.DeleteUser(uint(userID)); err != nil {
+	if err := c.userService.DeleteUser(operatorID, operatorIsAdmin, uint(userID)); err != nil {
 		// 记录失败日志
 		services.LogOperation(
 			operatorID,
@@ -510,7 +580,13 @@ func (c *UserController) DeleteUser(ctx *gin.Context) {
 			0,
 			err.Error(),
 		)
-		respondClientError(ctx, http.StatusInternalServerError, err, "删除用户失败", "用户不存在")
+		statusCode := http.StatusInternalServerError
+		if err.Error() == "仅管理员可以删除管理员账号" {
+			statusCode = http.StatusForbidden
+		} else if err.Error() == "用户不存在" || err.Error() == "不能删除自己的账号" || err.Error() == "系统至少需要保留一个启用的管理员" {
+			statusCode = http.StatusBadRequest
+		}
+		respondClientError(ctx, statusCode, err, "删除用户失败", userManageSafeMessages...)
 		return
 	}
 
@@ -563,7 +639,7 @@ func (c *UserController) Logout(ctx *gin.Context) {
 			Path:     "/",
 			MaxAge:   -1,
 			HttpOnly: true,
-			Secure:   isHTTPS(ctx),
+			Secure:   cookieSecure(ctx),
 			SameSite: http.SameSiteLaxMode,
 		})
 		_ = session.Save()

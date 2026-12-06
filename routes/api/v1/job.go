@@ -10,6 +10,20 @@ import (
 // RegisterJobRoutes 注册任务管理相关路由
 func RegisterJobRoutes(authenticated *gin.RouterGroup) {
 	jobController := controllers.NewJobController()
+	shellPolicyController := controllers.NewShellPolicyController()
+
+	authenticated.GET("/jobs/shell-policy",
+		middleware.RequirePermission("job.shell.execute", "job.list.query", "job.list", "job.list.create", "job.list.update", "job.list.execute"),
+		shellPolicyController.GetShellPolicy,
+	)
+	authenticated.PUT("/jobs/shell-policy",
+		middleware.RequireAdmin(),
+		shellPolicyController.UpdateShellPolicy,
+	)
+	authenticated.POST("/jobs/shell-policy/validate",
+		middleware.RequirePermission("job.shell.execute", "job.list.create", "job.list.update"),
+		shellPolicyController.ValidateShellScript,
+	)
 
 	authenticated.POST("/jobs", middleware.RequirePermission("job.list.create"), jobController.CreateJob)
 	authenticated.PUT("/jobs/:id", middleware.RequirePermission("job.list.update"), jobController.UpdateJob)
