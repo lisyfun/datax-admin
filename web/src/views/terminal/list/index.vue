@@ -12,12 +12,27 @@
           刷新
         </Button>
         <Button
-          v-permission="'terminal.list.create'"
+          v-permission="'terminal.list.upload'"
           variant="outline"
           @click="handleBatchUpload"
         >
           <Upload class="size-4" />
           批量上传
+          <span
+            v-if="selectedKeys.length"
+            class="ml-0.5 rounded-none border border-border-strong/60 bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-foreground"
+          >
+            {{ selectedKeys.length }}
+          </span>
+        </Button>
+        <Button
+          v-permission="'terminal.list.download'"
+          variant="outline"
+          :disabled="selectedKeys.length === 0"
+          @click="handleBatchDownload"
+        >
+          <Download class="size-4" />
+          批量下载
           <span
             v-if="selectedKeys.length"
             class="ml-0.5 rounded-none border border-border-strong/60 bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-foreground"
@@ -109,6 +124,7 @@
                 <TableHead class="w-10 pl-4">
                   <Checkbox
                     :model-value="someSelected ? 'indeterminate' : allSelected"
+                    :disabled="tableData.length === 0"
                     aria-label="全选"
                     @update:model-value="toggleAll"
                   />
@@ -170,7 +186,7 @@
                     <Checkbox
                       :model-value="selectedKeys.includes(record.id)"
                       :aria-label="`选择 ${record.name}`"
-                      @update:model-value="() => toggleRow(record.id)"
+                      @update:model-value="(val) => toggleRow(record, val)"
                     />
                   </TableCell>
                   <TableCell class="font-mono text-xs tabular-nums text-muted-foreground">
@@ -482,12 +498,62 @@
 
     <!-- 上传对话框 -->
     <Dialog :open="uploadVisible" @update:open="handleUploadOpenChange">
-      <DialogContent class="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[540px]">
+      <DialogContent
+        :show-close-button="false"
+        class="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[560px]"
+        @interact-outside.prevent="minimizeUploadDialog"
+        @escape-key-down.prevent="minimizeUploadDialog"
+      >
         <DialogHeader class="shrink-0 border-b border-border-strong/75 bg-table-header px-6 py-4">
-          <DialogTitle>上传文件到终端</DialogTitle>
-          <DialogDescription>
-            将本地文件传输至已选的 {{ selectedKeys.length }} 台目标终端指定目录
-          </DialogDescription>
+          <div class="flex items-start justify-between gap-3">
+            <div class="space-y-1">
+              <DialogTitle>上传文件到终端</DialogTitle>
+              <DialogDescription>
+                将本地文件并发传输至 {{ uploadTargets.length }} 台目标终端，最小化或关闭窗口不会中断后台传输
+              </DialogDescription>
+            </div>
+            <div class="flex shrink-0 items-center gap-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                class="h-7 gap-1 bg-card px-2"
+                title="最小化到右下角悬浮按钮"
+                @click="minimizeUploadDialog"
+              >
+                <Minus class="size-3.5" />
+                最小化
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                class="size-7 text-muted-foreground hover:text-foreground"
+                title="关闭窗口"
+                aria-label="关闭窗口"
+                @click="handleUploadClose"
+              >
+                <X class="size-4" />
+              </Button>
+            </div>
+          </div>
+          <div v-if="uploadTargets.length > 0" class="flex flex-wrap items-center gap-1.5 pt-2">
+            <Badge
+              v-for="target in uploadTargets.slice(0, 4)"
+              :key="target.id"
+              variant="neutral"
+              class="font-mono text-[11px]"
+            >
+              {{ target.name }}
+            </Badge>
+            <Badge
+              v-if="uploadTargets.length > 4"
+              variant="neutral"
+              class="font-mono text-[11px]"
+            >
+              +{{ uploadTargets.length - 4 }} 台
+            </Badge>
+          </div>
         </DialogHeader>
 
         <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
@@ -530,28 +596,61 @@
             </div>
           </div>
 
-          <template v-if="uploadRecords.length > 0">
+          <template v-if="dialogUploadTasks.length > 0">
             <div class="space-y-2 border-t border-border-strong/60 pt-4">
               <div class="flex items-center justify-between">
                 <span class="brutalist-kicker">传输记录</span>
                 <span class="font-mono text-xs tabular-nums text-muted-foreground">
-                  {{ uploadRecords.length }} 项
+                  {{ dialogUploadTasks.length }} 项
                 </span>
               </div>
               <div class="max-h-[200px] divide-y divide-border/70 overflow-y-auto rounded-none border border-border-strong/80">
                 <div
-                  v-for="(item, index) in uploadRecords"
-                  :key="`${item.terminalId}-${item.fileName}-${index}`"
-                  class="flex items-center gap-3 px-3 py-2 text-xs"
+                  v-for="item in dialogUploadTasks"
+                  :key="item.id"
+                  class="space-y-1.5 px-3 py-2 text-xs"
                 >
-                  <span class="w-[110px] shrink-0 truncate font-medium text-foreground">{{ item.terminalName }}</span>
-                  <span class="flex-1 truncate font-mono text-muted-foreground">{{ item.fileName }}</span>
-                  <Badge :variant="getStatusBadgeVariant(item.status)">
-                    {{ getStatusText(item.status) }}
-                  </Badge>
-                  <span v-if="item.message" class="max-w-[120px] shrink-0 truncate text-destructive" :title="item.message">
-                    {{ item.message }}
-                  </span>
+                  <div class="flex items-center gap-3">
+                    <span class="w-[110px] shrink-0 truncate font-medium text-foreground">{{ item.terminalName }}</span>
+                    <span class="flex-1 truncate font-mono text-muted-foreground" :title="item.fileName">{{ item.fileName }}</span>
+                    <Badge :variant="getStatusBadgeVariant(item.status)">
+                      {{ getStatusText(item.status) }}
+                    </Badge>
+                    <Button
+                      v-if="item.status === 'running'"
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      class="size-5 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                      title="取消上传"
+                      aria-label="取消上传"
+                      @click="cancelTask(item.id)"
+                    >
+                      <X class="size-3.5" />
+                    </Button>
+                    <span
+                      v-if="item.status === 'error' && item.error"
+                      class="max-w-[140px] shrink-0 truncate text-destructive"
+                      :title="item.error"
+                    >
+                      {{ item.error }}
+                    </span>
+                  </div>
+                  <div v-if="item.status === 'running'" class="space-y-1">
+                    <div class="flex items-center gap-2">
+                      <Progress :model-value="item.progress" class="h-1.5" />
+                      <span class="w-9 shrink-0 text-right font-mono text-[10px] tabular-nums text-muted-foreground">
+                        {{ item.progress }}%
+                      </span>
+                    </div>
+                    <p
+                      v-if="item.message"
+                      class="flex items-center gap-1.5 font-mono text-[11px] tabular-nums text-muted-foreground"
+                    >
+                      <Loader2 class="size-3 shrink-0 animate-spin" />
+                      <span>{{ item.message }}</span>
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>
@@ -559,27 +658,123 @@
         </div>
 
         <DialogFooter class="m-0 shrink-0 px-6 py-3">
-          <Button variant="outline" type="button" @click="handleUploadCancel">关闭</Button>
+          <Button variant="outline" type="button" @click="minimizeUploadDialog">
+            <Minus class="size-3.5" />
+            最小化到后台
+          </Button>
+          <Button variant="secondary" type="button" @click="handleUploadClose">关闭</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <!-- 批量下载对话框 -->
+    <Dialog :open="batchDownloadVisible" @update:open="handleBatchDownloadOpenChange">
+      <DialogContent
+        class="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[520px]"
+        @interact-outside.prevent
+        @pointer-down-outside.prevent
+      >
+        <DialogHeader class="shrink-0 border-b border-border-strong/75 bg-table-header px-6 py-4">
+          <DialogTitle>批量下载远程文件</DialogTitle>
+          <DialogDescription>
+            从已选的 {{ batchDownloadTargets.length }} 台服务器并发下载同一路径的文件
+          </DialogDescription>
+          <div v-if="batchDownloadTargets.length > 0" class="flex flex-wrap items-center gap-1.5 pt-2">
+            <Badge
+              v-for="target in batchDownloadTargets.slice(0, 4)"
+              :key="target.id"
+              variant="neutral"
+              class="font-mono text-[11px]"
+            >
+              {{ target.name }}
+            </Badge>
+            <Badge
+              v-if="batchDownloadTargets.length > 4"
+              variant="neutral"
+              class="font-mono text-[11px]"
+            >
+              +{{ batchDownloadTargets.length - 4 }} 台
+            </Badge>
+          </div>
+        </DialogHeader>
+
+        <form class="space-y-4 px-6 py-4" @submit.prevent="submitBatchDownload">
+          <div class="space-y-2">
+            <Label for="terminal-batch-download-path">远程文件路径 <span class="text-destructive">*</span></Label>
+            <div class="relative">
+              <File class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                id="terminal-batch-download-path"
+                v-model="batchDownloadPath"
+                class="pl-8 font-mono text-xs"
+                placeholder="例如：/tmp/app.log 或 /var/log/nginx/error.log"
+              />
+            </div>
+            <p class="text-xs text-muted-foreground">
+              多台服务器同时下载时，保存的文件名将自动添加 <span class="font-mono text-foreground">&lt;终端名称&gt;-</span> 前缀以防重名覆盖；所有任务将在右下角传输管理器中并发执行。
+            </p>
+          </div>
+        </form>
+
+        <DialogFooter class="m-0 shrink-0 px-6 py-3">
+          <Button variant="outline" type="button" @click="batchDownloadVisible = false">取消</Button>
+          <Button type="button" :disabled="!batchDownloadPath.trim()" @click="submitBatchDownload">
+            <Download class="size-4" />
+            开始批量下载
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
 
     <!-- 文件列表对话框 -->
     <Dialog :open="fileListVisible" @update:open="handleFileListOpenChange">
-      <DialogContent class="flex h-[80vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[820px]">
+      <DialogContent
+        :show-close-button="false"
+        class="flex h-[80vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[820px]"
+        @interact-outside.prevent="minimizeFileBrowserDialog"
+        @escape-key-down.prevent="minimizeFileBrowserDialog"
+      >
         <DialogHeader class="shrink-0 border-b border-border-strong/75 bg-table-header px-5 py-3.5">
-          <div class="flex flex-wrap items-center gap-2 pr-8">
-            <DialogTitle>远程文件浏览</DialogTitle>
-            <Badge v-if="currentTerminal" variant="neutral" class="font-mono text-[11px]">
-              {{ currentTerminal.name }} · {{ currentTerminal.host }}
-            </Badge>
+          <div class="flex items-start justify-between gap-3">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <DialogTitle>远程文件浏览</DialogTitle>
+                <Badge v-if="currentTerminal" variant="neutral" class="font-mono text-[11px]">
+                  {{ currentTerminal.name }} · {{ currentTerminal.host }}
+                </Badge>
+              </div>
+              <DialogDescription>浏览远程服务器目录并按需下载文件，下载任务在后台运行且支持多服务器并发</DialogDescription>
+            </div>
+            <div class="flex shrink-0 items-center gap-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                class="h-7 gap-1 bg-card px-2"
+                title="最小化到右下角悬浮按钮"
+                @click="minimizeFileBrowserDialog"
+              >
+                <Minus class="size-3.5" />
+                最小化
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                class="size-7 text-muted-foreground hover:text-foreground"
+                title="关闭窗口"
+                aria-label="关闭窗口"
+                @click="handleFileListClose"
+              >
+                <X class="size-4" />
+              </Button>
+            </div>
           </div>
-          <DialogDescription>浏览远程服务器目录并按需下载文件</DialogDescription>
         </DialogHeader>
 
         <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-strong/75 bg-surface-subtle/80 px-5 py-2.5">
           <div class="flex flex-1 flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" :disabled="currentPath === '.'" @click="handleNavigateUp">
+            <Button variant="outline" size="sm" :disabled="!canNavigateUp" @click="handleNavigateUp">
               <CornerUpLeft class="size-3.5" />
               上级目录
             </Button>
@@ -608,7 +803,7 @@
                 <TableHead class="pl-5">名称</TableHead>
                 <TableHead class="w-[112px] text-right">大小</TableHead>
                 <TableHead class="w-[172px]">修改时间</TableHead>
-                <TableHead class="w-[96px] pr-5 text-right">操作</TableHead>
+                <TableHead class="w-[112px] pr-5 text-right">操作</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -666,10 +861,15 @@
                       v-if="!record.isDir"
                       size="xs"
                       variant="outline"
+                      :disabled="Boolean(currentTerminal && getActiveDownloadTask(currentTerminal.id, record.path))"
                       @click.stop="handleDownloadFile(record)"
                     >
-                      <Download class="size-3" />
-                      下载
+                      <Loader2
+                        v-if="currentTerminal && getActiveDownloadTask(currentTerminal.id, record.path)"
+                        class="size-3 animate-spin"
+                      />
+                      <Download v-else class="size-3" />
+                      {{ getFileDownloadButtonLabel(record) }}
                     </Button>
                   </TableCell>
                 </TableRow>
@@ -715,7 +915,7 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, reactive, computed } from 'vue';
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import { toast } from 'vue-sonner';
 import type { AcceptableValue } from 'reka-ui';
 import {
@@ -740,6 +940,8 @@ import {
   Lock,
   Eye,
   EyeOff,
+  Minus,
+  X,
 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -748,6 +950,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Separator } from '@/components/ui/separator';
+import { Progress } from '@/components/ui/progress';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import {
   Dialog,
@@ -777,9 +980,14 @@ import DataPagination from '@/components/common/DataPagination.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import type { TerminalInfo } from '@/types/terminal';
+import axios from 'axios';
 import type { FileInfo } from '@/api/terminal';
 import terminalApi from '@/api/terminal';
-import { useRouter } from 'vue-router';
+import {
+  useTransferManager,
+  type TransferStatus,
+  type TransferTarget,
+} from './useTransferManager';
 
 interface KeyFileItem {
   name: string;
@@ -789,25 +997,40 @@ interface KeyFileItem {
 const loading = ref(false);
 const submitLoading = ref(false);
 const uploadVisible = ref(false);
-const uploadLoading = ref(false);
+const batchDownloadVisible = ref(false);
+const batchDownloadPath = ref('/tmp/');
 const currentTerminal = ref<TerminalInfo | null>(null);
+const uploadTargets = ref<TransferTarget[]>([]);
+const batchDownloadTargets = ref<TransferTarget[]>([]);
 const fileList = ref<File[]>([]);
 const keyFileList = ref<KeyFileItem[]>([]);
 const keyFileName = ref('');
 const uploadPath = ref('/tmp');
 const tableData = ref<TerminalInfo[]>([]);
-const selectedKeys = ref<(string | number)[]>([]);
-const uploadRecords = ref<{
-  terminalId: number;
-  terminalName: string;
-  fileName: string;
-  status: 'uploading' | 'success' | 'error';
-  message?: string;
-}[]>([]);
-const router = useRouter();
+const selectedKeys = ref<number[]>([]);
+const selectedTerminalsMap = reactive<Record<number, TerminalInfo>>({});
 
-const selectedCount = computed(() => selectedKeys.value.length);
-const selectedIds = computed(() => selectedKeys.value.map(id => Number(id)));
+const {
+  tasks: transferTasks,
+  activeUploadCount,
+  activeDownloadCount,
+  startUpload,
+  startDownload,
+  startBatchDownload,
+  getActiveDownloadTask,
+  cancelTask,
+  setMinimizedUpload,
+  setMinimizedFileBrowser,
+  registerRestoreHandlers,
+  formatFileSize,
+} = useTransferManager();
+
+const dialogUploadTasks = computed(() => {
+  const targetIds = new Set(uploadTargets.value.map((t) => t.id));
+  return transferTasks.value.filter(
+    (task) => task.direction === 'upload' && (targetIds.size === 0 || targetIds.has(task.terminalId)),
+  );
+});
 const pagination = reactive({
   total: 0,
   current: 1,
@@ -877,6 +1100,11 @@ const fetchData = async (page = 1, pageSize = pagination.pageSize) => {
     });
     tableData.value = res.data.list;
     pagination.total = res.data.total;
+    res.data.list.forEach((item) => {
+      if (selectedKeys.value.includes(item.id)) {
+        selectedTerminalsMap[item.id] = item;
+      }
+    });
   } catch (error) {
     toast.error('获取终端列表失败');
   } finally {
@@ -922,28 +1150,52 @@ const onPageSizeChange = (pageSize: number) => {
 
 // 全选 / 单选
 const allSelected = computed(
-  () => tableData.value.length > 0 && tableData.value.every(record => selectedKeys.value.includes(record.id)),
+  () => tableData.value.length > 0 && tableData.value.every((record) => selectedKeys.value.includes(record.id)),
 );
 const someSelected = computed(
-  () => tableData.value.some(record => selectedKeys.value.includes(record.id)) && !allSelected.value,
+  () => tableData.value.some((record) => selectedKeys.value.includes(record.id)) && !allSelected.value,
 );
 
-const toggleAll = () => {
-  if (allSelected.value) {
-    onSelectionChange([]);
+const toggleAll = (checked?: boolean | 'indeterminate') => {
+  if (tableData.value.length === 0) return;
+  const shouldSelect = checked === true || (!allSelected.value && checked !== false);
+  const next = new Set(selectedKeys.value);
+  if (shouldSelect) {
+    tableData.value.forEach((record) => {
+      next.add(record.id);
+      selectedTerminalsMap[record.id] = record;
+    });
   } else {
-    onSelectionChange(tableData.value.map(record => record.id));
-  }
-};
-
-const toggleRow = (id: number) => {
-  const next = new Set(selectedKeys.value.map(Number));
-  if (next.has(id)) {
-    next.delete(id);
-  } else {
-    next.add(id);
+    tableData.value.forEach((record) => {
+      next.delete(record.id);
+      delete selectedTerminalsMap[record.id];
+    });
   }
   onSelectionChange(Array.from(next));
+};
+
+const toggleRow = (record: TerminalInfo, checked?: boolean | 'indeterminate') => {
+  const next = new Set(selectedKeys.value);
+  const shouldSelect = typeof checked === 'boolean' ? checked : !next.has(record.id);
+  if (shouldSelect) {
+    next.add(record.id);
+    selectedTerminalsMap[record.id] = record;
+  } else {
+    next.delete(record.id);
+    delete selectedTerminalsMap[record.id];
+  }
+  onSelectionChange(Array.from(next));
+};
+
+const resolveSelectedTargets = (): TransferTarget[] => {
+  return selectedKeys.value.map((id) => {
+    const info = selectedTerminalsMap[id] || tableData.value.find((t) => t.id === id);
+    return {
+      id,
+      name: info?.name || `终端${id}`,
+      host: info?.host,
+    };
+  });
 };
 
 // 格式化日期
@@ -1028,6 +1280,10 @@ const handleDelete = async (record: TerminalInfo) => {
   try {
     await terminalApi.deleteTerminal(record.id);
     toast.success('删除成功');
+    if (selectedKeys.value.includes(record.id)) {
+      selectedKeys.value = selectedKeys.value.filter((id) => id !== record.id);
+      delete selectedTerminalsMap[record.id];
+    }
     if (tableData.value.length === 1 && pagination.current > 1) {
       pagination.current -= 1;
     }
@@ -1066,17 +1322,21 @@ const handleConnect = (record: TerminalInfo) => {
 };
 
 
-// 打开上传对话框
+// 打开单台终端上传对话框（不覆盖列表多选状态）
 const handleUpload = (record: TerminalInfo) => {
-  selectedKeys.value = [record.id];
+  uploadTargets.value = [{ id: record.id, name: record.name, host: record.host }];
   uploadPath.value = '/tmp';
   fileList.value = [];
+  setMinimizedUpload(false);
   uploadVisible.value = true;
 };
 
 // 处理选择变化
-const onSelectionChange = (keys: (string | number)[]) => {
+const onSelectionChange = (keys: number[]) => {
   selectedKeys.value = keys;
+  if (keys.length === 0) {
+    Object.keys(selectedTerminalsMap).forEach((key) => delete selectedTerminalsMap[Number(key)]);
+  }
 };
 
 // 打开批量上传对话框
@@ -1085,139 +1345,105 @@ const handleBatchUpload = () => {
     toast.warning('请先选择要上传的终端');
     return;
   }
+  uploadTargets.value = resolveSelectedTargets();
   uploadPath.value = '/tmp';
   fileList.value = [];
+  setMinimizedUpload(false);
   uploadVisible.value = true;
 };
 
-// 上传记录类型
-interface UploadRecord {
-  terminalId: number;
-  terminalName: string;
-  fileName: string;
-  status: 'uploading' | 'success' | 'error';
-  message?: string;
-}
-
-// 处理文件上传请求
-const customRequest = (file: File) => {
-  if (!file) {
+// 打开批量下载对话框
+const handleBatchDownload = () => {
+  if (!selectedKeys.value.length) {
+    toast.warning('请先选择要下载的终端');
     return;
   }
+  batchDownloadTargets.value = resolveSelectedTargets();
+  if (!batchDownloadPath.value.trim()) {
+    batchDownloadPath.value = '/tmp/';
+  }
+  batchDownloadVisible.value = true;
+};
 
-  // 为每个选中的终端创建上传记录
-  selectedKeys.value.forEach(terminalId => {
-    const terminal = tableData.value.find(t => t.id === Number(terminalId));
-    uploadRecords.value.push({
-      terminalId: Number(terminalId),
-      terminalName: terminal?.name || `终端${terminalId}`,
-      fileName: file.name,
-      status: 'uploading'
-    });
-  });
+const handleBatchDownloadOpenChange = (open: boolean) => {
+  batchDownloadVisible.value = open;
+};
 
-  // 准备上传数据
-  const formData = new FormData();
-  formData.append('path', uploadPath.value);
-  formData.append('files', file);
-
-  // 发送上传请求
-  selectedKeys.value.forEach(async (terminalId) => {
-    try {
-      await terminalApi.uploadFiles(Number(terminalId), formData);
-      // 更新上传记录状态为成功
-      const record = uploadRecords.value.find(
-        r => r.terminalId === Number(terminalId) && r.fileName === file.name
-      );
-      if (record) {
-        record.status = 'success';
-      }
-      handleUploadSuccess(file);
-    } catch (error) {
-      // 更新上传记录状态为失败
-      const record = uploadRecords.value.find(
-        r => r.terminalId === Number(terminalId) && r.fileName === file.name
-      );
-      if (record) {
-        record.status = 'error';
-        record.message = error instanceof Error ? error.message : '上传失败';
-      }
-      handleUploadError(file);
-    }
-  });
+const submitBatchDownload = () => {
+  const remotePath = batchDownloadPath.value.trim();
+  if (!remotePath || remotePath.endsWith('/')) {
+    toast.warning('请输入完整的远程文件路径（例如 /tmp/app.log）');
+    return;
+  }
+  if (!batchDownloadTargets.value.length) {
+    toast.warning('请先选择要下载的终端');
+    return;
+  }
+  startBatchDownload(batchDownloadTargets.value, remotePath);
+  batchDownloadVisible.value = false;
 };
 
 const handleFilesSelected = (event: Event) => {
   const input = event.target as HTMLInputElement;
   const files = Array.from(input.files || []);
-  files.forEach((file) => {
-    fileList.value.push(file);
-    customRequest(file);
-  });
+  if (files.length > 0 && uploadTargets.value.length > 0) {
+    fileList.value.push(...files);
+    startUpload(uploadTargets.value, files, uploadPath.value);
+  }
   input.value = '';
 };
 
-// 处理上传成功
-const handleUploadSuccess = (file: File) => {
-  console.log('上传成功:', file);
-};
-
-// 处理上传失败
-const handleUploadError = (file: File) => {
-  console.log('上传失败:', file);
-};
-
-// 处理上传进度
-const handleUploadProgress = (file: File, ev?: ProgressEvent) => {
-  if (ev) {
-    console.log('上传进度:', file, ev);
-  }
-};
-
-// 取消上传
-const handleUploadCancel = () => {
+// 最小化上传对话框（后台持续传输，不断连）
+const minimizeUploadDialog = () => {
   uploadVisible.value = false;
+  setMinimizedUpload(true);
+};
+
+// 恢复上传对话框
+const restoreUploadDialog = () => {
+  setMinimizedUpload(false);
+  if (uploadTargets.value.length === 0) return;
+  uploadVisible.value = true;
+};
+
+// 关闭上传对话框（不取消进行中的上传任务）
+const handleUploadClose = () => {
+  uploadVisible.value = false;
+  setMinimizedUpload(false);
   fileList.value = [];
-  uploadPath.value = '/tmp';
-  uploadRecords.value = [];
+  if (activeUploadCount.value > 0) {
+    toast.info('上传任务仍在后台继续，可在右下角传输管理器查看进度');
+  }
 };
 
 const handleUploadOpenChange = (open: boolean) => {
-  if (!open) handleUploadCancel();
-};
-
-// 获取状态颜色
-const getStatusColor = (status: 'uploading' | 'success' | 'error') => {
-  switch (status) {
-    case 'uploading':
-      return 'blue';
-    case 'success':
-      return 'green';
-    case 'error':
-      return 'red';
-  }
+  if (!open) handleUploadClose();
 };
 
 // 获取状态文本
-const getStatusText = (status: 'uploading' | 'success' | 'error') => {
+const getStatusText = (status: TransferStatus) => {
   switch (status) {
-    case 'uploading':
+    case 'running':
       return '上传中';
     case 'success':
-      return '成功';
+      return '已完成';
     case 'error':
       return '失败';
+    case 'canceled':
+      return '已取消';
   }
 };
 
-const getStatusBadgeVariant = (status: 'uploading' | 'success' | 'error') => {
+const getStatusBadgeVariant = (status: TransferStatus) => {
   switch (status) {
-    case 'uploading':
+    case 'running':
       return 'info' as const;
     case 'success':
       return 'success' as const;
     case 'error':
       return 'danger' as const;
+    case 'canceled':
+      return 'neutral' as const;
   }
 };
 
@@ -1316,37 +1542,54 @@ const totalFiles = ref(0);
 const hasMore = ref(false);
 const fileListContentRef = ref<HTMLElement>();
 
-// 格式化文件大小
-const formatFileSize = (size: number) => {
-  if (size < 1024) return size + ' B';
-  if (size < 1024 * 1024) return (size / 1024).toFixed(2) + ' KB';
-  if (size < 1024 * 1024 * 1024) return (size / (1024 * 1024)).toFixed(2) + ' MB';
-  return (size / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+const canNavigateUp = computed(() => {
+  const trimmed = currentPath.value.trim();
+  return trimmed !== '/' && trimmed !== '';
+});
+
+const getParentPath = (rawPath: string): string => {
+  const trimmed = rawPath.trim();
+  if (!trimmed || trimmed === '/') return '/';
+  if (trimmed === '.') return '..';
+  const normalized = trimmed.replace(/\/+$/, '') || '/';
+  if (normalized === '/') return '/';
+  const idx = normalized.lastIndexOf('/');
+  if (idx < 0) return '.';
+  if (idx === 0) return '/';
+  return normalized.slice(0, idx);
 };
 
 // 获取文件列表（重置列表）
-const fetchFileList = async (path: string) => {
+const fetchFileList = async (path: string, fallbackPath?: string) => {
   if (!currentTerminal.value) return;
 
+  const targetPath = path.trim() || '.';
   fileListLoading.value = true;
   currentPage.value = 1;
 
   try {
-    const res = await terminalApi.getFileList(currentTerminal.value.id, path, 1, pageSize.value);
-    console.log('API响应:', res);
-    console.log('文件列表数据:', res.data.data);
-    console.log('文件数量:', res.data.data?.length || 0);
+    const res = await terminalApi.getFileList(currentTerminal.value.id, targetPath, 1, pageSize.value);
 
     serverFileList.value = res.data.data || [];
     totalFiles.value = res.data.total || 0;
     hasMore.value = res.data.hasMore || false;
     currentPage.value = res.data.page || 1;
+    if (res.data.currentPath) {
+      currentPath.value = res.data.currentPath;
+    } else {
+      currentPath.value = targetPath;
+    }
   } catch (error) {
-    console.error('获取文件列表失败:', error);
-    toast.error('获取文件列表失败');
-    serverFileList.value = [];
-    totalFiles.value = 0;
-    hasMore.value = false;
+    if (!axios.isAxiosError(error)) {
+      toast.error('获取文件列表失败');
+    }
+    if (fallbackPath !== undefined) {
+      currentPath.value = fallbackPath;
+    } else {
+      serverFileList.value = [];
+      totalFiles.value = 0;
+      hasMore.value = false;
+    }
   } finally {
     fileListLoading.value = false;
   }
@@ -1366,11 +1609,10 @@ const loadMoreFiles = async () => {
     serverFileList.value.push(...(res.data.data || []));
     hasMore.value = res.data.hasMore || false;
     currentPage.value = res.data.page || nextPage;
-
-    console.log(`加载第${nextPage}页，新增${res.data.data?.length || 0}个文件`);
   } catch (error) {
-    console.error('加载更多文件失败:', error);
-    toast.error('加载更多文件失败');
+    if (!axios.isAxiosError(error)) {
+      toast.error('加载更多文件失败');
+    }
   } finally {
     loadingMore.value = false;
   }
@@ -1390,8 +1632,9 @@ const handleScroll = (event: Event) => {
 // 处理文件点击
 const handleFileClick = (file: FileInfo) => {
   if (file.isDir) {
+    const prevPath = currentPath.value;
     currentPath.value = file.path;
-    fetchFileList(file.path);
+    fetchFileList(file.path, prevPath);
   }
 };
 
@@ -1402,68 +1645,88 @@ const handlePathChange = () => {
 
 // 返回上级目录
 const handleNavigateUp = () => {
-  const parentPath = currentPath.value.split('/').slice(0, -1).join('/') || '.';
+  if (!canNavigateUp.value) return;
+  const prevPath = currentPath.value;
+  const parentPath = getParentPath(prevPath);
   currentPath.value = parentPath;
-  fetchFileList(parentPath);
+  fetchFileList(parentPath, prevPath);
 };
 
 // 打开文件列表对话框
 const handleDownload = async (record: TerminalInfo) => {
   currentTerminal.value = record;
   currentPath.value = '.';
+  setMinimizedFileBrowser(false);
   fileListVisible.value = true;
   await fetchFileList('.');
 };
 
-// 下载文件
-const handleDownloadFile = async (file: FileInfo) => {
+const getFileDownloadButtonLabel = (file: FileInfo): string => {
+  if (!currentTerminal.value) return '下载';
+  const task = getActiveDownloadTask(currentTerminal.value.id, file.path);
+  if (!task) return '下载';
+  return task.progress > 0 ? `${task.progress}%` : '下载中';
+};
+
+// 下载文件（委托给统一传输管理器，后台并发执行）
+const handleDownloadFile = (file: FileInfo) => {
   if (!currentTerminal.value) return;
+  startDownload(
+    {
+      id: currentTerminal.value.id,
+      name: currentTerminal.value.name,
+      host: currentTerminal.value.host,
+    },
+    file.path,
+    {
+      fileName: file.name,
+      fileSize: file.size,
+    },
+  );
+};
 
-  try {
-    toast.info(`开始下载文件: ${file.name}`);
+// 最小化文件列表对话框（保留当前服务器与目录状态，下载继续运行）
+const minimizeFileBrowserDialog = () => {
+  fileListVisible.value = false;
+  setMinimizedFileBrowser(true);
+};
 
-    const response = await terminalApi.downloadFile(currentTerminal.value.id, file.path);
+// 恢复文件列表对话框
+const restoreFileBrowserDialog = () => {
+  setMinimizedFileBrowser(false);
+  if (!currentTerminal.value) return;
+  fileListVisible.value = true;
+};
 
-    // 创建 Blob 对象
-    const blob = new Blob([response.data], { type: 'application/octet-stream' });
-
-    // 创建下载链接
-    const downloadUrl = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = downloadUrl;
-    link.download = file.name;
-
-    // 触发下载
-    document.body.appendChild(link);
-    link.click();
-
-    // 清理
-    window.URL.revokeObjectURL(downloadUrl);
-    document.body.removeChild(link);
-
-    toast.success(`文件 ${file.name} 下载成功`);
-  } catch (error) {
-    console.error('下载文件失败:', error);
-    toast.error(`下载失败: ${error instanceof Error ? error.message : '未知错误'}`);
+// 关闭文件列表对话框（不中断进行中的下载）
+const handleFileListClose = () => {
+  fileListVisible.value = false;
+  setMinimizedFileBrowser(false);
+  if (activeDownloadCount.value > 0) {
+    toast.info('下载任务仍在后台继续，可在右下角传输管理器查看进度');
   }
 };
 
-// 关闭文件列表对话框
-const handleFileListCancel = () => {
-  fileListVisible.value = false;
-  serverFileList.value = [];
-  currentPath.value = '.';
-  currentTerminal.value = null;
-  // 重置分页状态
-  currentPage.value = 1;
-  totalFiles.value = 0;
-  hasMore.value = false;
-  loadingMore.value = false;
+const handleFileListOpenChange = (open: boolean) => {
+  if (!open) handleFileListClose();
 };
 
-const handleFileListOpenChange = (open: boolean) => {
-  if (!open) handleFileListCancel();
-};
+let unregisterRestoreHandlers: (() => void) | null = null;
+
+onMounted(() => {
+  unregisterRestoreHandlers = registerRestoreHandlers({
+    onRestoreUpload: restoreUploadDialog,
+    onRestoreFileBrowser: restoreFileBrowserDialog,
+  });
+});
+
+// 组件卸载时注销恢复回调并重置挂起窗口标记（保留后台传输任务继续执行）
+onBeforeUnmount(() => {
+  unregisterRestoreHandlers?.();
+  unregisterRestoreHandlers = null;
+  setMinimizedUpload(false);
+  setMinimizedFileBrowser(false);
+});
 
 // 初始加载数据
 fetchData();

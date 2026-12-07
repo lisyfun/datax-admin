@@ -49,12 +49,12 @@
           @dragleave.prevent="isDraggingFile = false"
           @drop.prevent="handleFileDrop"
         >
-          <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border-strong/75 bg-table-header px-3.5">
-            <div class="flex items-center gap-2">
-              <Code class="size-3.5 text-muted-foreground" />
-              <span class="text-xs font-medium text-foreground">源码输入</span>
+          <div class="flex h-11 shrink-0 items-center justify-between gap-2 overflow-hidden border-b border-border-strong/75 bg-table-header px-3.5">
+            <div class="flex min-w-0 shrink-0 items-center gap-2">
+              <Code class="size-3.5 shrink-0 text-muted-foreground" />
+              <span class="whitespace-nowrap text-xs font-medium text-foreground">源码输入</span>
             </div>
-            <div class="flex items-center gap-1">
+            <div class="flex shrink-0 items-center gap-1">
               <Button variant="ghost" size="xs" @click="loadSample">
                 <Braces class="size-3" />
                 示例
@@ -107,8 +107,8 @@
           class="preview-panel flex min-h-0 flex-col overflow-hidden max-md:h-1/2 max-md:w-full!"
           :style="{ width: rightWidth + '%' }"
         >
-          <div class="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-strong/75 bg-table-header px-3.5 py-1.5">
-            <div class="flex items-center gap-2">
+          <div class="flex h-11 shrink-0 items-center justify-between gap-2 overflow-hidden border-b border-border-strong/75 bg-table-header px-3.5">
+            <div class="flex shrink-0 items-center gap-2">
               <div class="inline-flex items-center rounded-none border border-border-strong/80 bg-background p-0.5">
                 <Button
                   :variant="viewMode === 'tree' ? 'secondary' : 'ghost'"
@@ -131,15 +131,15 @@
               </div>
             </div>
 
-            <div v-if="viewMode === 'tree' && jsonData" class="flex flex-wrap items-center gap-1.5">
-              <div class="relative w-[172px] max-w-full">
+            <div v-if="viewMode === 'tree' && jsonData" class="flex min-w-0 flex-1 items-center justify-end gap-1.5">
+              <div class="relative min-w-0 flex-1 max-w-[172px]">
                 <Search
                   class="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
                 />
                 <Input
                   v-model="searchText"
                   placeholder="搜索键或值…"
-                  class="h-7 pl-7 pr-6 text-xs"
+                  class="h-7 w-full pl-7 pr-6 text-xs"
                   @keyup.enter="handleSearch(searchText)"
                 />
                 <button
@@ -152,11 +152,11 @@
                   <X class="size-3" />
                 </button>
               </div>
-              <Button variant="ghost" size="xs" title="展开全部" @click="expandAll">
+              <Button variant="ghost" size="xs" class="shrink-0" title="展开全部" @click="expandAll">
                 <ChevronsUpDown class="size-3.5" />
                 展开
               </Button>
-              <Button variant="ghost" size="xs" title="收起全部" @click="collapseAll">
+              <Button variant="ghost" size="xs" class="shrink-0" title="收起全部" @click="collapseAll">
                 <ChevronsDownUp class="size-3.5" />
                 收起
               </Button>

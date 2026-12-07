@@ -22,6 +22,10 @@ func RegisterTerminalRoutes(authenticated *gin.RouterGroup) {
 		terminals.POST("/:id/connect", middleware.RequirePermission("terminal.list.query", "terminal.list"), middleware.RequirePermission("terminal.list.connect"), terminalController.ConnectTerminal)
 		terminals.POST("/:id/disconnect", middleware.RequirePermission("terminal.list.update"), terminalController.DisconnectTerminal)
 		terminals.POST("/:id/upload", middleware.RequirePermission("terminal.list.query", "terminal.list"), middleware.RequirePermission("terminal.list.upload"), terminalController.UploadFiles)
+		terminals.POST("/:id/upload/init", middleware.RequirePermission("terminal.list.query", "terminal.list"), middleware.RequirePermission("terminal.list.upload"), terminalController.InitChunkUpload)
+		terminals.POST("/:id/upload/chunk", middleware.RequirePermission("terminal.list.query", "terminal.list"), middleware.RequirePermission("terminal.list.upload"), terminalController.UploadChunk)
+		terminals.POST("/:id/upload/complete", middleware.RequirePermission("terminal.list.query", "terminal.list"), middleware.RequirePermission("terminal.list.upload"), terminalController.CompleteChunkUpload)
+		terminals.DELETE("/:id/upload/:uploadId", middleware.RequirePermission("terminal.list.query", "terminal.list"), middleware.RequirePermission("terminal.list.upload"), terminalController.AbortChunkUpload)
 		terminals.GET("/:id/download", middleware.RequirePermission("terminal.list.query", "terminal.list"), middleware.RequirePermission("terminal.list.download"), terminalController.DownloadFile)
 		terminals.GET("/:id/files", middleware.RequirePermission("terminal.list.query", "terminal.list"), terminalController.GetFileList)
 	}

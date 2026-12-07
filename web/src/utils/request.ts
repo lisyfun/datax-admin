@@ -82,17 +82,49 @@ function maybeDecryptResponse(response: AxiosResponse | undefined): void {
 // 请求拦截器
 request.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
+    const isBinaryRequest =
+      config.data instanceof Blob ||
+      config.data instanceof ArrayBuffer ||
+      ArrayBuffer.isView(config.data);
+
+    // FormData 上传时移除默认 application/json，让浏览器自动附带 multipart boundary
+    if (config.data instanceof FormData && config.headers) {
+      if (typeof config.headers.delete === 'function') {
+        config.headers.delete('Content-Type');
+      } else {
+        delete config.headers['Content-Type'];
+      }
+    } else if (isBinaryRequest && config.headers) {
+      // 原始二进制请求体（如分片上传 Blob/ArrayBuffer）保留 application/octet-stream，不被默认 application/json 覆盖
+      const currentContentType =
+        typeof config.headers.get === 'function'
+          ? config.headers.get('Content-Type')
+          : config.headers['Content-Type'];
+      if (!currentContentType || String(currentContentType).toLowerCase().startsWith('application/json')) {
+        if (typeof config.headers.set === 'function') {
+          config.headers.set('Content-Type', 'application/octet-stream');
+        } else {
+          config.headers['Content-Type'] = 'application/octet-stream';
+        }
+      }
+    }
+
+    const isBinaryResponse =
+      config.responseType === 'blob' || config.responseType === 'arraybuffer';
+
     // 如果启用了加密
     if (isEncryptionEnabled()) {
-      // 设置加密标识头，表示客户端支持加密响应
       config.headers = config.headers || {};
-      config.headers['Accept-Encryption'] = 'true';
+      // 二进制下载响应不启用应用层加密，避免破坏文件流
+      if (!isBinaryResponse) {
+        config.headers['Accept-Encryption'] = 'true';
+      }
 
       // 如果有请求数据且是POST/PUT/PATCH方法，则加密请求数据
       if (config.data && (config.method === 'post' || config.method === 'put' || config.method === 'patch')) {
         try {
-          // 检查是否是FormData，FormData不需要加密（文件上传等场景）
-          if (!(config.data instanceof FormData)) {
+          // FormData 和原始二进制请求体（分片上传等场景）不需要加密
+          if (!(config.data instanceof FormData) && !isBinaryRequest) {
             // 加密请求数据
             config.data = encryptData(config.data);
           }
@@ -117,7 +149,12 @@ request.interceptors.response.use(
   },
   (error) => {
     // 主动取消的请求（如 AbortController）静默透传，避免误报网络错误
-    if (axios.isCancel(error) || error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError') {
+    if (
+      axios.isCancel(error) ||
+      error?.code === 'ERR_CANCELED' ||
+      error?.name === 'CanceledError' ||
+      error?.name === 'AbortError'
+    ) {
       return Promise.reject(error);
     }
 
@@ -125,27 +162,46 @@ request.interceptors.response.use(
       // 错误响应也可能被应用层加密，先尝试解密再取文案
       maybeDecryptResponse(error.response);
 
-      // 如果是blob类型的响应，需要特殊处理
-      if (error.response.config.responseType === 'blob') {
-        // 尝试将blob转换为json以读取错误信息
-        return new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => {
+      // 如果是 blob / arraybuffer 类型的错误响应，解析后端返回的 JSON 错误信息
+      const responseType = error.response.config?.responseType;
+      if (responseType === 'blob' && error.response.data instanceof Blob) {
+        return error.response.data.text().then(
+          (text: string) => {
             try {
-              const errorData = JSON.parse(reader.result as string);
+              const errorData = JSON.parse(text);
               error.response.data = errorData;
-              toast.error(extractErrorMessage(errorData, '下载失败'));
-            } catch (e) {
+              if (error.response.status === 401) {
+                handleUnauthorized();
+              } else {
+                toast.error(extractErrorMessage(errorData, '下载失败'));
+              }
+            } catch {
+              if (error.response.status === 401) {
+                handleUnauthorized();
+              } else {
+                toast.error('下载失败');
+              }
+            }
+            return Promise.reject(error);
+          },
+          () => {
+            if (error.response.status === 401) {
+              handleUnauthorized();
+            } else {
               toast.error('下载失败');
             }
-            reject(error);
-          };
-          reader.onerror = () => {
-            toast.error('下载失败');
-            reject(error);
-          };
-          reader.readAsText(error.response.data);
-        });
+            return Promise.reject(error);
+          },
+        );
+      }
+
+      if (responseType === 'arraybuffer' && error.response.data instanceof ArrayBuffer) {
+        try {
+          const text = new TextDecoder('utf-8').decode(error.response.data);
+          error.response.data = JSON.parse(text);
+        } catch {
+          // 非 JSON 错误体，回退到状态码默认提示
+        }
       }
 
       const { status } = error.response;

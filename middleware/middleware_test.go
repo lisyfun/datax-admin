@@ -119,6 +119,41 @@ func TestLimitRequestBodyEnforcesDefaultCapAndSkipsWebSocket(t *testing.T) {
 	if w4.Code != http.StatusOK {
 		t.Fatalf("websocket upgrade should skip body limit: got %d, want 200", w4.Code)
 	}
+
+	// 5. /upload/chunk uses chunk body limit (capped by uploadLimit=2MB, not jsonLimit=1MB)
+	r.POST("/api/v1/terminals/:id/upload/chunk", func(c *gin.Context) {
+		_, err := io.ReadAll(c.Request.Body)
+		if err != nil {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": err.Error()})
+			return
+		}
+		c.Status(http.StatusOK)
+	})
+	reqChunkOK := httptest.NewRequest(http.MethodPost, "/api/v1/terminals/1/upload/chunk", bytes.NewReader(oversized))
+	reqChunkOK.Header.Set("Content-Type", "application/octet-stream")
+	w5 := httptest.NewRecorder()
+	r.ServeHTTP(w5, reqChunkOK)
+	if w5.Code != http.StatusOK {
+		t.Fatalf("chunk within uploadLimit failed: got %d, want 200", w5.Code)
+	}
+
+	tooLargeChunk := bytes.Repeat([]byte("b"), (2<<20)+1024)
+	reqChunkTooBig := httptest.NewRequest(http.MethodPost, "/api/v1/terminals/1/upload/chunk", bytes.NewReader(tooLargeChunk))
+	reqChunkTooBig.Header.Set("Content-Type", "application/octet-stream")
+	w6 := httptest.NewRecorder()
+	r.ServeHTTP(w6, reqChunkTooBig)
+	if w6.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized chunk should return 413: got %d", w6.Code)
+	}
+}
+
+func TestShouldSkipEncryptionForChunkUpload(t *testing.T) {
+	if !shouldSkipEncryption("/api/v1/terminals/1/upload/chunk") {
+		t.Fatalf("expected /upload/chunk to skip encryption")
+	}
+	if !shouldSkipEncryption("/api/v1/terminals/1/upload") {
+		t.Fatalf("expected /upload to skip encryption")
+	}
 }
 
 func TestClearSessionHonorsCookieSecureConfig(t *testing.T) {

@@ -1,22 +1,24 @@
 package controllers
 
 import (
+	"context"
 	"datax-admin/config"
 	"datax-admin/services"
 	"datax-admin/types"
 	"datax-admin/utils/logger"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
-
-	"encoding/json"
-	"path/filepath"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
@@ -31,15 +33,32 @@ type activeTerminalSession struct {
 // TerminalController 终端控制器
 type TerminalController struct {
 	terminalService *services.TerminalService
+	chunkUploads    *services.ChunkUploadManager
+	getTerminalByID func(uint) (*types.TerminalInfo, error)
+	newSFTPClient   func(*types.TerminalInfo) (*services.SSHClient, error)
 	sessionsMu      sync.Mutex
 	sessions        map[uint]map[*activeTerminalSession]struct{}
 }
 
 // NewTerminalController 创建终端控制器
 func NewTerminalController() *TerminalController {
+	terminalService := services.NewTerminalService()
 	return &TerminalController{
-		terminalService: services.NewTerminalService(),
-		sessions:        make(map[uint]map[*activeTerminalSession]struct{}),
+		terminalService: terminalService,
+		chunkUploads:    services.NewChunkUploadManager(services.DefaultChunkUploadIdleTTL, services.DefaultChunkUploadCleanupInterval),
+		getTerminalByID: terminalService.GetTerminalByID,
+		newSFTPClient: func(terminal *types.TerminalInfo) (*services.SSHClient, error) {
+			return services.NewSFTPClientWithAuth(
+				terminal.Host,
+				terminal.Port,
+				terminal.Username,
+				terminal.AuthType,
+				terminal.Password,
+				terminal.KeyFile,
+				terminal.KeyPassphrase,
+			)
+		},
+		sessions: make(map[uint]map[*activeTerminalSession]struct{}),
 	}
 }
 
@@ -140,6 +159,9 @@ func (c *TerminalController) DeleteTerminal(ctx *gin.Context) {
 		return
 	}
 	c.closeTerminalSessions(uint(id))
+	if c.chunkUploads != nil {
+		c.chunkUploads.AbortByTerminal(uint(id))
+	}
 
 	ctx.JSON(http.StatusOK, gin.H{"message": "删除成功"})
 }
@@ -221,13 +243,8 @@ func (c *TerminalController) ConnectTerminal(ctx *gin.Context) {
 	}
 
 	// 按认证类型校验凭据，密钥认证不再要求密码
-	if terminal.AuthType == "key" {
-		if terminal.KeyFile == "" {
-			ctx.JSON(http.StatusBadRequest, gin.H{"error": "终端密钥未设置"})
-			return
-		}
-	} else if terminal.Password == "" {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "终端密码未设置"})
+	if msg := validateTerminalCredentials(terminal); msg != "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": msg})
 		return
 	}
 
@@ -437,6 +454,78 @@ func isAllowedWebSocketOrigin(r *http.Request) bool {
 	return false
 }
 
+// validateTerminalCredentials 按认证类型校验终端凭据是否已配置。
+func validateTerminalCredentials(terminal *types.TerminalInfo) string {
+	if terminal == nil {
+		return "终端不存在"
+	}
+	if terminal.AuthType == "key" {
+		if terminal.KeyFile == "" {
+			return "终端密钥未设置"
+		}
+		return ""
+	}
+	if terminal.Password == "" {
+		return "终端密码未设置"
+	}
+	return ""
+}
+
+// sanitizeUploadFilename 规范化上传文件名，兼容 Windows 反斜杠路径并拦截目录穿越与非法字符。
+func sanitizeUploadFilename(filename string) (string, bool) {
+	normalized := strings.ReplaceAll(filename, "\\", "/")
+	name := path.Base(normalized)
+	if name == "" || name == "." || name == ".." || name == "/" || strings.ContainsRune(name, 0) {
+		return "", false
+	}
+	return name, true
+}
+
+// mapSFTPUploadError 将 SFTP 上传错误映射为安全且准确的 HTTP 状态码与业务提示文案。
+func mapSFTPUploadError(err error) (int, string) {
+	switch {
+	case errors.Is(err, os.ErrPermission):
+		return http.StatusForbidden, "远端目录无写入权限"
+	case errors.Is(err, syscall.ENOTDIR), errors.Is(err, syscall.EISDIR):
+		return http.StatusBadRequest, "目标上传路径无效"
+	default:
+		return http.StatusInternalServerError, "文件上传失败"
+	}
+}
+
+// mapSFTPDownloadError 将 SFTP 下载预校验错误映射为安全且准确的 HTTP 状态码与业务提示文案。
+func mapSFTPDownloadError(err error, maxDownloadBytes int64) (int, string) {
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return http.StatusNotFound, "远端文件不存在"
+	case errors.Is(err, os.ErrPermission):
+		return http.StatusForbidden, "无权限读取远端文件"
+	case errors.Is(err, services.ErrRemoteNotRegularFile):
+		return http.StatusBadRequest, "仅支持下载普通文件"
+	case errors.Is(err, services.ErrRemoteFileTooLarge):
+		if maxDownloadBytes <= 0 {
+			maxDownloadBytes = 100 << 20
+		}
+		return http.StatusRequestEntityTooLarge, fmt.Sprintf("文件大小超过下载限制(%dMB)", maxDownloadBytes/(1024*1024))
+	default:
+		return http.StatusInternalServerError, "文件下载失败"
+	}
+}
+
+// mapSFTPListError 将 SFTP 目录读取错误映射为安全且准确的 HTTP 状态码与业务提示文案。
+func mapSFTPListError(err error) (int, string) {
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return http.StatusNotFound, "远端目录不存在"
+	case errors.Is(err, os.ErrPermission):
+		return http.StatusForbidden, "无权限访问远端目录"
+	case errors.Is(err, syscall.ENOTDIR):
+		return http.StatusBadRequest, "目标路径不是目录"
+	default:
+		return http.StatusInternalServerError, "获取文件列表失败"
+	}
+}
+
 // UploadFiles 上传文件到终端
 func (c *TerminalController) UploadFiles(ctx *gin.Context) {
 	terminalID, err := strconv.ParseUint(ctx.Param("id"), 10, 32)
@@ -448,89 +537,129 @@ func (c *TerminalController) UploadFiles(ctx *gin.Context) {
 	// 获取终端信息
 	terminal, err := c.terminalService.GetTerminalByID(uint(terminalID))
 	if err != nil {
-		respondError(ctx, http.StatusBadRequest, "终端不存在", err)
+		respondError(ctx, http.StatusNotFound, "终端不存在", err)
+		return
+	}
+	if msg := validateTerminalCredentials(terminal); msg != "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": msg})
 		return
 	}
 
+	// 设置最大文件大小限制（未配置时使用安全默认值，避免 0 导致全部拒绝）
+	maxFileSize := config.GlobalConfig.Server.EffectiveMaxUploadBytes()
+
+	// 先解析 multipart 表单（确保 MaxBytesError 不会被 PostForm 吞掉，并统一释放临时文件）
+	form, err := ctx.MultipartForm()
+	if err != nil {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			respondError(ctx, http.StatusRequestEntityTooLarge,
+				fmt.Sprintf("上传文件大小超过限制(%dMB)", maxFileSize/(1024*1024)), err)
+			return
+		}
+		respondError(ctx, http.StatusBadRequest, "无效的文件上传请求", err)
+		return
+	}
+	defer func() {
+		_ = form.RemoveAll()
+	}()
+
 	// 获取上传路径
-	uploadPath := ctx.PostForm("path")
+	uploadPath := ""
+	if paths := form.Value["path"]; len(paths) > 0 {
+		uploadPath = strings.TrimSpace(paths[0])
+	}
 	if uploadPath == "" {
 		uploadPath = "/tmp"
 	}
 
-	// 获取文件
-	form, err := ctx.MultipartForm()
-	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "无效的文件上传请求"})
-		return
-	}
-
 	files := form.File["files"]
+	if len(files) == 0 {
+		files = form.File["file"]
+	}
 	if len(files) == 0 {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "未选择文件"})
 		return
 	}
 
-	// 记录开始时间
-	startTime := time.Now()
-	logger.Info("开始处理文件上传请求，文件数量: %d", len(files))
-
-	// 创建 SFTP 客户端（仅文件传输，无需申请 PTY 或启动交互式 Shell）
-	sshStart := time.Now()
-	sshClient, err := services.NewSFTPClientWithAuth(terminal.Host, terminal.Port, terminal.Username, terminal.AuthType, terminal.Password, terminal.KeyFile, terminal.KeyPassphrase)
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "SSH连接失败"})
-		return
-	}
-	defer sshClient.Close()
-	logger.Info("SFTP连接建立耗时: %v", time.Since(sshStart))
-
-	// 设置最大文件大小限制（未配置时使用安全默认值，避免 0 导致全部拒绝）
-	maxFileSize := config.GlobalConfig.Server.EffectiveMaxUploadBytes()
-
-	// 上传文件
-	for _, file := range files {
-		fileStart := time.Now()
+	// 建立 SFTP 连接前先校验所有文件大小与文件名
+	safeNames := make([]string, len(files))
+	for i, file := range files {
 		if file.Size > maxFileSize {
-			ctx.JSON(http.StatusBadRequest, gin.H{
+			ctx.JSON(http.StatusRequestEntityTooLarge, gin.H{
 				"error": fmt.Sprintf("文件大小超过限制(%dMB)", maxFileSize/(1024*1024)),
 			})
 			return
 		}
-
-		safeFilename := filepath.Base(file.Filename)
-		if safeFilename == "" || safeFilename == "." || safeFilename == ".." {
+		safeName, ok := sanitizeUploadFilename(file.Filename)
+		if !ok {
 			ctx.JSON(http.StatusBadRequest, gin.H{"error": "无效的文件名"})
 			return
 		}
+		safeNames[i] = safeName
+	}
 
-		// 创建目标文件路径
-		destPath := filepath.Join(uploadPath, safeFilename)
+	// 记录开始时间
+	startTime := time.Now()
+	logger.Info("开始处理文件上传请求，终端ID: %d, 文件数量: %d", terminalID, len(files))
 
-		// 生成本地临时文件路径
-		localTmpFile := filepath.Join(os.TempDir(), fmt.Sprintf("upload-%d-%s", time.Now().UnixNano(), safeFilename))
+	// 创建 SFTP 客户端（仅文件传输，无需申请 PTY 或启动交互式 Shell）
+	if err := ctx.Request.Context().Err(); err != nil {
+		logger.Info("客户端已取消文件上传，终端ID: %d: %v", terminalID, err)
+		return
+	}
+	sshStart := time.Now()
+	sshClient, err := services.NewSFTPClientWithAuth(terminal.Host, terminal.Port, terminal.Username, terminal.AuthType, terminal.Password, terminal.KeyFile, terminal.KeyPassphrase)
+	if err != nil {
+		respondError(ctx, http.StatusInternalServerError, "SSH连接失败，请检查主机、端口与凭据", err)
+		return
+	}
+	defer sshClient.Close()
+	// 监听 HTTP 请求取消：客户端断开/刷新时立即关闭底层 SFTP/SSH 连接，
+	// 避免已中断的上传继续在后台长时间占用资源；SSHClient.Close 内部由 sync.Once 保证并发安全。
+	stopCancelWatch := context.AfterFunc(ctx.Request.Context(), func() {
+		_ = sshClient.Close()
+	})
+	defer stopCancelWatch()
+	logger.Info("SFTP连接建立耗时: %v", time.Since(sshStart))
 
-		// 保存上传的文件到本地
-		saveStart := time.Now()
-		if err := ctx.SaveUploadedFile(file, localTmpFile); err != nil {
-			respondError(ctx, http.StatusInternalServerError, "保存临时文件失败", err)
+	resolvedUploadDir, err := sshClient.ResolveRemotePath(uploadPath)
+	if err != nil {
+		if ctx.Request.Context().Err() != nil {
+			logger.Info("客户端已取消文件上传，终端ID: %d: %v", terminalID, ctx.Request.Context().Err())
 			return
 		}
-		logger.Info("文件 [%s] (大小: %d) 保存到本地服务器耗时: %v", file.Filename, file.Size, time.Since(saveStart))
+		respondError(ctx, http.StatusInternalServerError, "解析远端上传路径失败", err)
+		return
+	}
 
-		// 上传文件到远程
-		scpStart := time.Now()
-		err = sshClient.UploadLocalFile(localTmpFile, destPath)
-		logger.Info("文件 [%s] 从本地服务器SCP到远程服务器耗时: %v", file.Filename, time.Since(scpStart))
-
-		// 清理本地临时文件
-		_ = os.Remove(localTmpFile)
-
-		if err != nil {
-			respondError(ctx, http.StatusInternalServerError, "文件上传失败", err)
+	// 逐个流式上传文件到远端（避免二次落地本地临时文件）
+	for i, file := range files {
+		if err := ctx.Request.Context().Err(); err != nil {
+			logger.Info("客户端已取消文件上传，终端ID: %d: %v", terminalID, err)
 			return
 		}
-		logger.Info("文件 [%s] 总处理耗时: %v", file.Filename, time.Since(fileStart))
+		fileStart := time.Now()
+		destPath := path.Join(resolvedUploadDir, safeNames[i])
+
+		src, openErr := file.Open()
+		if openErr != nil {
+			respondError(ctx, http.StatusInternalServerError, "读取上传文件失败", openErr)
+			return
+		}
+
+		uploadErr := sshClient.UploadReader(src, destPath)
+		_ = src.Close()
+		if uploadErr != nil {
+			if ctx.Request.Context().Err() != nil {
+				logger.Info("客户端已取消文件上传，终端ID: %d, 文件: %s: %v", terminalID, safeNames[i], ctx.Request.Context().Err())
+				return
+			}
+			status, msg := mapSFTPUploadError(uploadErr)
+			respondError(ctx, status, msg, uploadErr)
+			return
+		}
+		logger.Info("文件 [%s] (大小: %d) SFTP上传耗时: %v", safeNames[i], file.Size, time.Since(fileStart))
 	}
 
 	totalDuration := time.Since(startTime)
@@ -564,7 +693,7 @@ func (c *TerminalController) DisconnectTerminal(ctx *gin.Context) {
 
 // formatContentDisposition 生成符合 RFC 6266 / RFC 5987 的附件下载响应头，避免非法引号或反斜杠转义。
 func formatContentDisposition(filePath string) string {
-	filename := filepath.Base(filePath)
+	filename := path.Base(strings.ReplaceAll(filePath, "\\", "/"))
 	encoded := url.PathEscape(filename)
 	return fmt.Sprintf(`attachment; filename="%s"; filename*=UTF-8''%s`, encoded, encoded)
 }
@@ -573,46 +702,55 @@ func formatContentDisposition(filePath string) string {
 func (c *TerminalController) DownloadFile(ctx *gin.Context) {
 	id, err := strconv.ParseUint(ctx.Param("id"), 10, 64)
 	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "Invalid terminal ID"})
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "无效的终端ID"})
 		return
 	}
 
-	filePath := ctx.Query("path")
+	filePath := strings.TrimSpace(ctx.Query("path"))
 	if filePath == "" {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "File path is required"})
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "文件路径不能为空"})
 		return
 	}
 
 	terminal, err := c.terminalService.GetTerminalByID(uint(id))
 	if err != nil {
-		ctx.JSON(http.StatusNotFound, gin.H{"error": "Terminal not found"})
+		respondError(ctx, http.StatusNotFound, "终端不存在", err)
+		return
+	}
+	if msg := validateTerminalCredentials(terminal); msg != "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": msg})
 		return
 	}
 
 	sshClient, err := services.NewSFTPClientWithAuth(terminal.Host, terminal.Port, terminal.Username, terminal.AuthType, terminal.Password, terminal.KeyFile, terminal.KeyPassphrase)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create SSH client"})
+		respondError(ctx, http.StatusInternalServerError, "SSH连接失败，请检查主机、端口与凭据", err)
 		return
 	}
 	defer sshClient.Close()
 
-	// 先下载到本地临时文件
-	localPath, size, err := sshClient.DownloadFileToLocal(filePath)
+	// 预校验并打开远端文件（在写入任何下载响应头之前完成校验，确保错误返回标准 JSON）
+	srcFile, resolvedPath, fileSize, maxBytes, err := sshClient.OpenFileForDownload(filePath)
 	if err != nil {
-		respondError(ctx, http.StatusInternalServerError, "文件下载失败", err)
+		status, msg := mapSFTPDownloadError(err, config.GlobalConfig.Server.EffectiveMaxUploadBytes())
+		respondError(ctx, status, msg, err)
 		return
 	}
-	defer os.Remove(localPath)
+	defer srcFile.Close()
 
-	// 设置响应头
+	// 设置响应头（含准确 Content-Length 供前端展示下载进度）
 	ctx.Header("Content-Description", "File Transfer")
 	ctx.Header("Content-Transfer-Encoding", "binary")
-	ctx.Header("Content-Disposition", formatContentDisposition(filePath))
+	ctx.Header("Content-Disposition", formatContentDisposition(resolvedPath))
 	ctx.Header("Content-Type", "application/octet-stream")
-	ctx.Header("Content-Length", strconv.FormatInt(size, 10))
+	ctx.Header("Content-Length", strconv.FormatInt(fileSize, 10))
 	ctx.Header("Cache-Control", "no-cache")
+	ctx.Status(http.StatusOK)
 
-	ctx.File(localPath)
+	if _, copyErr := services.CopyStreamWithLimit(ctx.Writer, srcFile, 32*1024, maxBytes, fileSize, nil); copyErr != nil {
+		// 响应头已发送，仅记录服务端日志
+		logRequestError(ctx, copyErr)
+	}
 }
 
 // GetFileList 获取终端文件列表
@@ -624,7 +762,7 @@ func (c *TerminalController) GetFileList(ctx *gin.Context) {
 	}
 
 	// 获取目录路径
-	dirPath := ctx.Query("path")
+	dirPath := strings.TrimSpace(ctx.Query("path"))
 	if dirPath == "" {
 		dirPath = "."
 	}
@@ -642,22 +780,27 @@ func (c *TerminalController) GetFileList(ctx *gin.Context) {
 	// 获取终端信息
 	terminal, err := c.terminalService.GetTerminalByID(uint(terminalID))
 	if err != nil {
-		respondError(ctx, http.StatusBadRequest, "终端不存在", err)
+		respondError(ctx, http.StatusNotFound, "终端不存在", err)
+		return
+	}
+	if msg := validateTerminalCredentials(terminal); msg != "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": msg})
 		return
 	}
 
 	// 创建 SFTP 客户端（仅列出目录，无需 PTY/Shell）
 	sshClient, err := services.NewSFTPClientWithAuth(terminal.Host, terminal.Port, terminal.Username, terminal.AuthType, terminal.Password, terminal.KeyFile, terminal.KeyPassphrase)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "SSH连接失败"})
+		respondError(ctx, http.StatusInternalServerError, "SSH连接失败，请检查主机、端口与凭据", err)
 		return
 	}
 	defer sshClient.Close()
 
-	// 获取文件列表
-	fileList, err := sshClient.GetFileList(dirPath)
+	// 获取文件列表与解析后的远端绝对路径
+	fileList, resolvedPath, err := sshClient.GetFileListWithPath(dirPath)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "获取文件列表失败"})
+		status, msg := mapSFTPListError(err)
+		respondError(ctx, status, msg, err)
 		return
 	}
 
@@ -683,10 +826,249 @@ func (c *TerminalController) GetFileList(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, gin.H{
-		"data":     pagedFileList,
-		"total":    total,
-		"page":     page,
-		"pageSize": pageSize,
-		"hasMore":  end < total,
+		"data":        pagedFileList,
+		"total":       total,
+		"page":        page,
+		"pageSize":    pageSize,
+		"hasMore":     end < total,
+		"currentPath": resolvedPath,
+	})
+}
+
+type initChunkUploadRequest struct {
+	Path      string `json:"path"`
+	Filename  string `json:"filename" binding:"required"`
+	Size      int64  `json:"size"`
+	ChunkSize int64  `json:"chunkSize"`
+}
+
+type completeChunkUploadRequest struct {
+	UploadID string `json:"uploadId" binding:"required"`
+}
+
+// InitChunkUpload 初始化零拷贝流式分片上传会话
+func (c *TerminalController) InitChunkUpload(ctx *gin.Context) {
+	terminalID, err := strconv.ParseUint(ctx.Param("id"), 10, 32)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "无效的终端ID"})
+		return
+	}
+
+	var req initChunkUploadRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		respondBindError(ctx, err)
+		return
+	}
+
+	if req.Size < 0 {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "文件大小无效"})
+		return
+	}
+	maxFileSize := config.GlobalConfig.Server.EffectiveMaxUploadBytes()
+	if req.Size > maxFileSize {
+		ctx.JSON(http.StatusRequestEntityTooLarge, gin.H{
+			"error": fmt.Sprintf("文件大小超过限制(%dMB)", maxFileSize/(1024*1024)),
+		})
+		return
+	}
+
+	safeName, ok := sanitizeUploadFilename(req.Filename)
+	if !ok {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "无效的文件名"})
+		return
+	}
+
+	uploadPath := strings.TrimSpace(req.Path)
+	if uploadPath == "" {
+		uploadPath = "/tmp"
+	}
+
+	terminal, err := c.getTerminalByID(uint(terminalID))
+	if err != nil {
+		respondError(ctx, http.StatusNotFound, "终端不存在", err)
+		return
+	}
+	if msg := validateTerminalCredentials(terminal); msg != "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": msg})
+		return
+	}
+
+	if err := ctx.Request.Context().Err(); err != nil {
+		logger.Info("客户端已取消分片上传初始化，终端ID: %d: %v", terminalID, err)
+		return
+	}
+
+	sshClient, err := c.newSFTPClient(terminal)
+	if err != nil {
+		if ctx.Request.Context().Err() != nil {
+			logger.Info("客户端已取消分片上传初始化，终端ID: %d: %v", terminalID, ctx.Request.Context().Err())
+			return
+		}
+		respondError(ctx, http.StatusInternalServerError, "SSH连接失败，请检查主机、端口与凭据", err)
+		return
+	}
+	if err := ctx.Request.Context().Err(); err != nil {
+		_ = sshClient.Close()
+		logger.Info("客户端已取消分片上传初始化，终端ID: %d: %v", terminalID, err)
+		return
+	}
+
+	userID := ctx.GetUint("userID")
+	res, err := c.chunkUploads.Init(sshClient, uint(terminalID), userID, uploadPath, safeName, req.Size, req.ChunkSize)
+	if err != nil {
+		if ctx.Request.Context().Err() != nil {
+			logger.Info("客户端已取消分片上传初始化，终端ID: %d: %v", terminalID, ctx.Request.Context().Err())
+			return
+		}
+		status, msg := mapSFTPUploadError(err)
+		respondError(ctx, status, msg, err)
+		return
+	}
+	if err := ctx.Request.Context().Err(); err != nil {
+		_ = c.chunkUploads.Abort(res.UploadID, uint(terminalID), userID)
+		logger.Info("客户端已取消分片上传初始化，终端ID: %d, 会话: %s: %v", terminalID, res.UploadID, err)
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"uploadId":   res.UploadID,
+		"chunkSize":  res.ChunkSize,
+		"remotePath": res.RemotePath,
+	})
+}
+
+// UploadChunk 接收原始二进制分片并直接流式写入远端 SFTP 文件（无本地临时文件拷贝）
+func (c *TerminalController) UploadChunk(ctx *gin.Context) {
+	terminalID, err := strconv.ParseUint(ctx.Param("id"), 10, 32)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "无效的终端ID"})
+		return
+	}
+
+	uploadID := strings.TrimSpace(ctx.Query("uploadId"))
+	if uploadID == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "缺少上传会话ID"})
+		return
+	}
+
+	offsetStr := strings.TrimSpace(ctx.Query("offset"))
+	offset, err := strconv.ParseInt(offsetStr, 10, 64)
+	if err != nil || offset < 0 {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "无效的分片偏移量"})
+		return
+	}
+
+	userID := ctx.GetUint("userID")
+	written, totalSize, err := c.chunkUploads.WriteChunk(
+		ctx.Request.Context(),
+		uploadID,
+		uint(terminalID),
+		userID,
+		offset,
+		ctx.Request.Body,
+		ctx.Request.ContentLength,
+	)
+	if err != nil {
+		if ctx.Request.Context().Err() != nil {
+			logger.Info("客户端已取消分片上传，终端ID: %d, 会话: %s: %v", terminalID, uploadID, ctx.Request.Context().Err())
+			return
+		}
+		switch {
+		case errors.Is(err, services.ErrUploadSessionNotFound):
+			respondError(ctx, http.StatusNotFound, "上传会话不存在或已过期", err)
+		case errors.Is(err, services.ErrUploadSessionForbidden):
+			respondError(ctx, http.StatusForbidden, "无权操作该上传会话", err)
+		case errors.Is(err, services.ErrUploadOffsetMismatch):
+			respondError(ctx, http.StatusConflict, "分片偏移量不匹配", err)
+		case errors.Is(err, services.ErrUploadChunkTooLarge):
+			respondError(ctx, http.StatusRequestEntityTooLarge, "分片大小超过允许上限", err)
+		case errors.Is(err, services.ErrUploadChunkIncomplete):
+			respondError(ctx, http.StatusBadRequest, "分片数据不完整，请重试", err)
+		default:
+			status, msg := mapSFTPUploadError(err)
+			respondError(ctx, status, msg, err)
+		}
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"uploadId":  uploadID,
+		"written":   written,
+		"totalSize": totalSize,
+	})
+}
+
+// CompleteChunkUpload 完成分片上传并原子重命名远端临时文件
+func (c *TerminalController) CompleteChunkUpload(ctx *gin.Context) {
+	terminalID, err := strconv.ParseUint(ctx.Param("id"), 10, 32)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "无效的终端ID"})
+		return
+	}
+
+	var req completeChunkUploadRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		respondBindError(ctx, err)
+		return
+	}
+	uploadID := strings.TrimSpace(req.UploadID)
+	if uploadID == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "缺少上传会话ID"})
+		return
+	}
+
+	userID := ctx.GetUint("userID")
+	res, err := c.chunkUploads.Complete(uploadID, uint(terminalID), userID)
+	if err != nil {
+		switch {
+		case errors.Is(err, services.ErrUploadSessionNotFound):
+			respondError(ctx, http.StatusNotFound, "上传会话不存在或已过期", err)
+		case errors.Is(err, services.ErrUploadSessionForbidden):
+			respondError(ctx, http.StatusForbidden, "无权操作该上传会话", err)
+		case errors.Is(err, services.ErrUploadInProgress):
+			respondError(ctx, http.StatusConflict, "仍有分片正在上传，请稍后完成", err)
+		case errors.Is(err, services.ErrUploadSizeMismatch):
+			respondError(ctx, http.StatusBadRequest, "已上传字节数与文件总大小不一致", err)
+		default:
+			status, msg := mapSFTPUploadError(err)
+			respondError(ctx, status, msg, err)
+		}
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"message":    "文件上传成功",
+		"remotePath": res.RemotePath,
+		"size":       res.Size,
+		"duration":   res.Duration.String(),
+	})
+}
+
+// AbortChunkUpload 取消分片上传并清理远端临时文件（幂等）
+func (c *TerminalController) AbortChunkUpload(ctx *gin.Context) {
+	terminalID, err := strconv.ParseUint(ctx.Param("id"), 10, 32)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "无效的终端ID"})
+		return
+	}
+
+	uploadID := strings.TrimSpace(ctx.Param("uploadId"))
+	if uploadID == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "缺少上传会话ID"})
+		return
+	}
+
+	userID := ctx.GetUint("userID")
+	if err := c.chunkUploads.Abort(uploadID, uint(terminalID), userID); err != nil {
+		if errors.Is(err, services.ErrUploadSessionForbidden) {
+			respondError(ctx, http.StatusForbidden, "无权操作该上传会话", err)
+			return
+		}
+		respondError(ctx, http.StatusInternalServerError, "取消上传失败", err)
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"message": "已取消上传",
 	})
 }

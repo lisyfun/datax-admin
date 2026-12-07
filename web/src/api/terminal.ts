@@ -1,3 +1,4 @@
+import type { AxiosProgressEvent } from 'axios';
 import request from '@/utils/request';
 import type {
   TerminalInfo,
@@ -6,7 +7,6 @@ import type {
   TerminalListParams,
   TerminalListResponse,
 } from '@/types/terminal';
-import axios from 'axios';
 
 // 文件信息类型
 export interface FileInfo {
@@ -17,6 +17,37 @@ export interface FileInfo {
   modTime: string;
   isDir: boolean;
   children?: FileInfo[];
+}
+
+export interface InitChunkUploadRequest {
+  path: string;
+  filename: string;
+  size: number;
+  chunkSize?: number;
+}
+
+export interface InitChunkUploadResponse {
+  uploadId: string;
+  chunkSize: number;
+  remotePath: string;
+}
+
+export interface UploadChunkOptions {
+  signal?: AbortSignal;
+  onUploadProgress?: (event: AxiosProgressEvent) => void;
+}
+
+export interface UploadChunkResponse {
+  uploadId: string;
+  written: number;
+  totalSize: number;
+}
+
+export interface CompleteChunkUploadResponse {
+  message: string;
+  remotePath: string;
+  size: number;
+  duration: string;
 }
 
 export default {
@@ -61,34 +92,101 @@ export default {
   },
 
   // 上传文件到终端
-  uploadFiles(id: number, data: FormData) {
+  uploadFiles(
+    id: number,
+    data: FormData,
+    onUploadProgress?: (event: AxiosProgressEvent) => void,
+  ) {
     return request.post<{ message: string }>(`/terminals/${id}/upload`, data, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
       timeout: 30 * 60 * 1000, // 30分钟超时
       maxContentLength: Infinity, // 不限制响应大小
       maxBodyLength: Infinity, // 不限制请求大小
+      onUploadProgress,
     });
   },
 
+  // 初始化分片上传
+  initChunkUpload(
+    id: number,
+    data: InitChunkUploadRequest,
+    signal?: AbortSignal,
+  ) {
+    return request.post<InitChunkUploadResponse>(
+      `/terminals/${id}/upload/init`,
+      {
+        chunkSize: 4 * 1024 * 1024,
+        ...data,
+      },
+      {
+        signal,
+      },
+    );
+  },
+
+  // 上传单个分片（原始二进制流直传）
+  uploadFileChunk(
+    id: number,
+    uploadId: string,
+    offset: number,
+    chunk: Blob,
+    options?: UploadChunkOptions,
+  ) {
+    return request.post<UploadChunkResponse>(
+      `/terminals/${id}/upload/chunk`,
+      chunk,
+      {
+        params: { uploadId, offset },
+        headers: {
+          'Content-Type': 'application/octet-stream',
+        },
+        timeout: 5 * 60 * 1000, // 单个 4MB 分片 5 分钟超时
+        maxContentLength: Infinity,
+        maxBodyLength: Infinity,
+        signal: options?.signal,
+        onUploadProgress: options?.onUploadProgress,
+      },
+    );
+  },
+
+  // 完成分片上传
+  completeChunkUpload(
+    id: number,
+    uploadId: string,
+    signal?: AbortSignal,
+  ) {
+    return request.post<CompleteChunkUploadResponse>(
+      `/terminals/${id}/upload/complete`,
+      { uploadId },
+      {
+        timeout: 5 * 60 * 1000,
+        signal,
+      },
+    );
+  },
+
+  // 取消并清理分片上传
+  abortChunkUpload(id: number, uploadId: string) {
+    return request.delete<{ message: string }>(
+      `/terminals/${id}/upload/${encodeURIComponent(uploadId)}`,
+    );
+  },
+
   // 从终端下载文件
-  downloadFile(id: number, path: string) {
-    const url = `/terminals/${id}/download?path=${encodeURIComponent(path)}`;
-    return request({
-      url,
-      method: 'GET',
-      responseType: 'arraybuffer',
+  downloadFile(
+    id: number,
+    path: string,
+    onDownloadProgress?: (event: AxiosProgressEvent) => void,
+    signal?: AbortSignal,
+  ) {
+    return request.get<Blob>(`/terminals/${id}/download`, {
+      params: { path },
+      responseType: 'blob',
       timeout: 10 * 60 * 1000, // 10分钟超时
       headers: {
-        'Accept': 'application/octet-stream',
+        Accept: 'application/octet-stream',
       },
-      onDownloadProgress: (progressEvent) => {
-        if (progressEvent.total) {
-          const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-          console.log(`下载进度: ${percentCompleted}%`);
-        }
-      }
+      signal,
+      onDownloadProgress,
     });
   },
 
@@ -96,6 +194,7 @@ export default {
   getFileList(id: number, path: string = '.', page: number = 1, pageSize: number = 100) {
     return request.get<{
       data: FileInfo[],
+      currentPath?: string,
       total: number,
       page: number,
       pageSize: number,

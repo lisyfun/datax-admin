@@ -200,6 +200,9 @@
       :loading="loggingOut"
       @confirm="handleLogout"
     />
+
+    <!-- 全局文件传输悬浮进度环与管理面板（跨菜单持久显示） -->
+    <TransferFloatingPanel />
   </div>
 </template>
 
@@ -240,6 +243,7 @@ import { Separator } from '@/components/ui/separator'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Sidebar from '@/components/Sidebar/index.vue'
+import TransferFloatingPanel from '@/views/terminal/list/TransferFloatingPanel.vue'
 import * as userApi from '@/api/user'
 import { useMenuStore } from '@/stores/menu'
 import { usePermissionStore } from '@/stores/permission'

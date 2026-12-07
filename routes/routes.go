@@ -31,7 +31,7 @@ func SetupRoutes(r *gin.Engine) {
 		AllowOrigins:  allowed,
 		AllowMethods:  []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowHeaders:  []string{"Origin", "Content-Type", "Accept", "Authorization"},
-		ExposeHeaders: []string{"Content-Length"},
+		ExposeHeaders: []string{"Content-Length", "Content-Disposition"},
 	}
 	if len(allowed) == 0 {
 		corsCfg.AllowOriginFunc = func(origin string) bool { return false }

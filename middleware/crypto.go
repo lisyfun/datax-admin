@@ -105,6 +105,7 @@ func shouldSkipEncryption(path string) bool {
 	// 跳过的路径列表
 	// 大文件上传/下载/导出不做缓冲与加密
 	if strings.HasSuffix(path, "/upload") ||
+		strings.HasSuffix(path, "/upload/chunk") ||
 		strings.HasSuffix(path, "/download") ||
 		strings.HasSuffix(path, "/export") {
 		return true

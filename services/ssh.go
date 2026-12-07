@@ -2,12 +2,15 @@ package services
 
 import (
 	"datax-admin/config"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"os"
-	"path/filepath"
+	"path"
+	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,6 +19,13 @@ import (
 )
 
 const sshKeepAliveTimeout = 10 * time.Second
+
+var (
+	// ErrRemoteNotRegularFile 表示远端目标不是普通文件（如目录、设备文件、管道等）。
+	ErrRemoteNotRegularFile = errors.New("仅支持下载普通文件")
+	// ErrRemoteFileTooLarge 表示远端文件超过允许的下载大小上限。
+	ErrRemoteFileTooLarge = errors.New("文件大小超过下载限制")
+)
 
 // SSHClient SSH客户端结构
 type SSHClient struct {
@@ -79,7 +89,7 @@ func initInteractiveSSH(client *ssh.Client, authType, password, keyContent, keyP
 		return nil, fmt.Errorf("创建SSH会话失败: %v", err)
 	}
 
-	sftpClient, err := sftp.NewClient(client)
+	sftpClient, err := sftp.NewClient(client, sftp.UseConcurrentWrites(true), sftp.MaxConcurrentRequestsPerFile(128))
 	if err != nil {
 		_ = session.Close()
 		_ = client.Close()
@@ -173,7 +183,7 @@ func NewSFTPClientWithAuth(host string, port int, username, authType, password, 
 	if err != nil {
 		return nil, err
 	}
-	sftpClient, err := sftp.NewClient(client)
+	sftpClient, err := sftp.NewClient(client, sftp.UseConcurrentWrites(true), sftp.MaxConcurrentRequestsPerFile(128))
 	if err != nil {
 		_ = client.Close()
 		return nil, fmt.Errorf("创建SFTP客户端失败: %v", err)
@@ -186,6 +196,11 @@ func NewSFTPClientWithAuth(host string, port int, username, authType, password, 
 		keyContent:    keyContent,
 		keyPassphrase: keyPassphrase,
 	}, nil
+}
+
+// NewSSHClientFromSFTP 使用已有 *sftp.Client 包装 SSHClient（用于测试或自定义 SFTP 传输）。
+func NewSSHClientFromSFTP(sftpClient *sftp.Client) *SSHClient {
+	return &SSHClient{sftpClient: sftpClient}
 }
 
 // KeepAlive 返回一个带超时上限的 keepalive@openssh.com 探测函数和关闭通知 channel。
@@ -263,9 +278,9 @@ func (s *SSHClient) ResizeTerminal(width, height int) error {
 // ProgressCallback 定义进度回调函数类型
 type ProgressCallback func(current, total int64)
 
-// copyStreamWithLimit 按 Go io.Reader 语义先处理 n > 0 再判断 err == io.EOF，
+// CopyStreamWithLimit 按 Go io.Reader 语义先处理 n > 0 再判断 err == io.EOF，
 // 防止最后一块数据伴随 io.EOF 返回时被截断，同时支持可选的最大字节数限制与进度回调。
-func copyStreamWithLimit(dst io.Writer, src io.Reader, bufSize int, maxBytes int64, fileSize int64, progressCb ProgressCallback) (int64, error) {
+func CopyStreamWithLimit(dst io.Writer, src io.Reader, bufSize int, maxBytes int64, fileSize int64, progressCb ProgressCallback) (int64, error) {
 	if bufSize <= 0 {
 		bufSize = 32 * 1024
 	}
@@ -296,6 +311,49 @@ func copyStreamWithLimit(dst io.Writer, src io.Reader, bufSize int, maxBytes int
 			return total, fmt.Errorf("读取文件失败: %w", readErr)
 		}
 	}
+}
+
+func copyStreamWithLimit(dst io.Writer, src io.Reader, bufSize int, maxBytes int64, fileSize int64, progressCb ProgressCallback) (int64, error) {
+	return CopyStreamWithLimit(dst, src, bufSize, maxBytes, fileSize, progressCb)
+}
+
+// resolveRemotePath 使用 POSIX 路径语义将远端路径解析为绝对路径，支持空路径、"."、"~"、"~/..." 及相对路径。
+func resolveRemotePath(rawPath, cwd string) string {
+	base := strings.TrimSpace(cwd)
+	if base == "" {
+		base = "/"
+	}
+	base = path.Clean(base)
+
+	p := strings.TrimSpace(rawPath)
+	switch {
+	case p == "", p == ".", p == "~":
+		return base
+	case strings.HasPrefix(p, "~/"):
+		return path.Clean(path.Join(base, strings.TrimPrefix(p, "~/")))
+	case strings.HasPrefix(p, "/"):
+		return path.Clean(p)
+	default:
+		return path.Clean(path.Join(base, p))
+	}
+}
+
+// ResolveRemotePath 将远端路径解析为 POSIX 绝对路径（展开 "." 与 "~"）。
+func (c *SSHClient) ResolveRemotePath(rawPath string) (string, error) {
+	if c.sftpClient == nil {
+		return "", fmt.Errorf("SFTP客户端未创建")
+	}
+
+	p := strings.TrimSpace(rawPath)
+	if strings.HasPrefix(p, "/") {
+		return path.Clean(p), nil
+	}
+
+	cwd, err := c.sftpClient.Getwd()
+	if err != nil {
+		return "", fmt.Errorf("获取远端工作目录失败: %w", err)
+	}
+	return resolveRemotePath(p, cwd), nil
 }
 
 // UploadFileWithTemp 通过临时文件上传
@@ -340,6 +398,45 @@ func (c *SSHClient) UploadFileWithTemp(src io.Reader, destPath string, fileSize 
 	return nil
 }
 
+// UploadReader 直接将流式内容通过 SFTP 上传到远端目标路径，避免额外的本地临时文件拷贝。
+func (c *SSHClient) UploadReader(src io.Reader, destPath string) error {
+	if c.sftpClient == nil {
+		return fmt.Errorf("SFTP客户端未创建")
+	}
+
+	resolvedDest, err := c.ResolveRemotePath(destPath)
+	if err != nil {
+		return err
+	}
+
+	// 自动创建远端目录（使用 POSIX path.Dir）
+	if dir := path.Dir(resolvedDest); dir != "" && dir != "." && dir != "/" {
+		if err := c.sftpClient.MkdirAll(dir); err != nil {
+			return fmt.Errorf("创建远端目录失败: %w", err)
+		}
+	}
+
+	dst, err := c.sftpClient.Create(resolvedDest)
+	if err != nil {
+		return fmt.Errorf("创建远端文件失败: %w", err)
+	}
+
+	// 直接调用 ReadFromWithConcurrency(src, 0) 以管线化并发发送 SFTP 写包：
+	// 在 Go 1.22+ 中 *os.File 实现了 io.WriterTo，io.Copy(dst, src) 会优先走 os.File.WriteTo
+	// 从而绕过 sftp.File.ReadFrom 退化为逐包 32KB 串行等待（高延迟链路上 80MB 需 5 分钟以上）。
+	if _, err := dst.ReadFromWithConcurrency(src, 0); err != nil {
+		_ = dst.Close()
+		_ = c.sftpClient.Remove(resolvedDest)
+		return fmt.Errorf("远端传输失败: %w", err)
+	}
+	if err := dst.Close(); err != nil {
+		_ = c.sftpClient.Remove(resolvedDest)
+		return fmt.Errorf("关闭远端文件失败: %w", err)
+	}
+
+	return nil
+}
+
 // UploadLocalFile 直接上传本地文件到远程（通过 SFTP，避免 shell 命令注入）
 func (c *SSHClient) UploadLocalFile(localPath, destPath string) error {
 	if c.sftpClient == nil {
@@ -349,31 +446,11 @@ func (c *SSHClient) UploadLocalFile(localPath, destPath string) error {
 	// #nosec G304 -- localPath 由 os.CreateTemp 生成或内部下载流程传入的临时文件路径
 	src, err := os.Open(localPath)
 	if err != nil {
-		return fmt.Errorf("打开本地文件失败: %v", err)
+		return fmt.Errorf("打开本地文件失败: %w", err)
 	}
 	defer src.Close()
 
-	// 自动创建远端目录
-	if dir := filepath.Dir(destPath); dir != "" && dir != "." && dir != "/" {
-		if err := c.sftpClient.MkdirAll(dir); err != nil {
-			return fmt.Errorf("创建远端目录失败: %v", err)
-		}
-	}
-
-	dst, err := c.sftpClient.Create(destPath)
-	if err != nil {
-		return fmt.Errorf("创建远端文件失败: %v", err)
-	}
-
-	if _, err := io.Copy(dst, src); err != nil {
-		_ = dst.Close()
-		return fmt.Errorf("远端传输失败: %v", err)
-	}
-	if err := dst.Close(); err != nil {
-		return fmt.Errorf("关闭远端文件失败: %v", err)
-	}
-
-	return nil
+	return c.UploadReader(src, destPath)
 }
 
 // UploadFile 上传文件（保持原有方法作为备选）
@@ -426,58 +503,91 @@ type FileInfo struct {
 
 // GetFileList 获取目录下的文件列表（仅使用 SFTP，避免命令注入）
 func (c *SSHClient) GetFileList(dirPath string) ([]FileInfo, error) {
+	list, _, err := c.GetFileListWithPath(dirPath)
+	return list, err
+}
+
+// GetFileListWithPath 获取目录下的文件列表并返回解析后的 POSIX 绝对路径。
+// 符号链接会尝试解析目标类型以正确区分目录与普通文件，结果按目录优先 + 名称排序。
+func (c *SSHClient) GetFileListWithPath(dirPath string) ([]FileInfo, string, error) {
 	if c.sftpClient == nil {
-		return nil, fmt.Errorf("SFTP客户端未创建")
+		return nil, "", fmt.Errorf("SFTP客户端未创建")
 	}
 
-	// 如果目录路径为空，使用当前目录
-	if dirPath == "" {
-		dirPath = "."
-	}
-
-	entries, err := c.sftpClient.ReadDir(dirPath)
+	resolvedDir, err := c.ResolveRemotePath(dirPath)
 	if err != nil {
-		return nil, fmt.Errorf("读取目录失败: %v", err)
+		return nil, "", err
+	}
+
+	entries, err := c.sftpClient.ReadDir(resolvedDir)
+	if err != nil {
+		return nil, "", fmt.Errorf("读取目录失败: %w", err)
 	}
 
 	// 转换为FileInfo结构
-	var sftpFileList []FileInfo
+	sftpFileList := make([]FileInfo, 0, len(entries))
 	for _, entry := range entries {
+		fullPath := path.Join(resolvedDir, entry.Name())
+		isDir := entry.IsDir()
+		size := entry.Size()
+		if entry.Mode()&os.ModeSymlink != 0 {
+			if targetInfo, statErr := c.sftpClient.Stat(fullPath); statErr == nil {
+				isDir = targetInfo.IsDir()
+				size = targetInfo.Size()
+			}
+		}
+
 		fileInfo := FileInfo{
 			Name:    entry.Name(),
-			Path:    filepath.Join(dirPath, entry.Name()),
-			Size:    entry.Size(),
+			Path:    fullPath,
+			Size:    size,
 			Mode:    entry.Mode(),
 			ModTime: entry.ModTime(),
-			IsDir:   entry.IsDir(),
+			IsDir:   isDir,
 		}
 		sftpFileList = append(sftpFileList, fileInfo)
 	}
 
-	return sftpFileList, nil
+	sort.Slice(sftpFileList, func(i, j int) bool {
+		if sftpFileList[i].IsDir != sftpFileList[j].IsDir {
+			return sftpFileList[i].IsDir
+		}
+		li := strings.ToLower(sftpFileList[i].Name)
+		lj := strings.ToLower(sftpFileList[j].Name)
+		if li != lj {
+			return li < lj
+		}
+		return sftpFileList[i].Name < sftpFileList[j].Name
+	})
+
+	return sftpFileList, resolvedDir, nil
 }
 
-// DownloadFileToLocal 先将远程文件下载到本地临时文件，返回本地路径和文件大小
-func (c *SSHClient) DownloadFileToLocal(remotePath string) (localPath string, size int64, err error) {
+// OpenFileForDownload 校验并打开远端普通文件以供流式下载，返回可读流、解析后路径、文件大小与大小上限。
+func (c *SSHClient) OpenFileForDownload(remotePath string) (reader io.ReadCloser, resolvedPath string, size int64, maxBytes int64, err error) {
 	if c.sftpClient == nil {
-		return "", 0, fmt.Errorf("SFTP客户端未创建")
+		return nil, "", 0, 0, fmt.Errorf("SFTP客户端未创建")
 	}
 
-	// 打开远程文件
-	srcFile, err := c.sftpClient.Open(remotePath)
+	resolvedPath, err = c.ResolveRemotePath(remotePath)
 	if err != nil {
-		return "", 0, fmt.Errorf("打开远程文件失败: %v", err)
+		return nil, "", 0, 0, err
 	}
-	defer srcFile.Close()
 
-	// 获取文件信息
+	srcFile, err := c.sftpClient.Open(resolvedPath)
+	if err != nil {
+		return nil, "", 0, 0, fmt.Errorf("打开远程文件失败: %w", err)
+	}
+
 	fileInfo, err := srcFile.Stat()
 	if err != nil {
-		return "", 0, fmt.Errorf("获取文件信息失败: %v", err)
+		_ = srcFile.Close()
+		return nil, "", 0, 0, fmt.Errorf("获取文件信息失败: %w", err)
 	}
 	// 仅允许下载普通文件，避免读取设备文件/管道导致阻塞或磁盘耗尽
 	if !fileInfo.Mode().IsRegular() {
-		return "", 0, fmt.Errorf("仅支持下载普通文件")
+		_ = srcFile.Close()
+		return nil, "", 0, 0, ErrRemoteNotRegularFile
 	}
 
 	maxDownloadBytes := config.GlobalConfig.Server.EffectiveMaxUploadBytes()
@@ -485,13 +595,25 @@ func (c *SSHClient) DownloadFileToLocal(remotePath string) (localPath string, si
 		maxDownloadBytes = 100 * 1024 * 1024
 	}
 	if fileInfo.Size() > maxDownloadBytes {
-		return "", 0, fmt.Errorf("文件大小超过下载限制(%dMB)", maxDownloadBytes/(1024*1024))
+		_ = srcFile.Close()
+		return nil, "", 0, 0, fmt.Errorf("%w(%dMB)", ErrRemoteFileTooLarge, maxDownloadBytes/(1024*1024))
 	}
+
+	return srcFile, resolvedPath, fileInfo.Size(), maxDownloadBytes, nil
+}
+
+// DownloadFileToLocal 先将远程文件下载到本地临时文件，返回本地路径和文件大小
+func (c *SSHClient) DownloadFileToLocal(remotePath string) (localPath string, size int64, err error) {
+	srcFile, _, fileSize, maxDownloadBytes, err := c.OpenFileForDownload(remotePath)
+	if err != nil {
+		return "", 0, err
+	}
+	defer srcFile.Close()
 
 	// 创建本地临时文件
 	tmpFile, err := os.CreateTemp("", "download-*.tmp")
 	if err != nil {
-		return "", 0, fmt.Errorf("创建本地临时文件失败: %v", err)
+		return "", 0, fmt.Errorf("创建本地临时文件失败: %w", err)
 	}
 	localPath = tmpFile.Name()
 	defer func() {
@@ -499,7 +621,7 @@ func (c *SSHClient) DownloadFileToLocal(remotePath string) (localPath string, si
 	}()
 
 	// 拷贝内容（带大小上限与正确的 EOF 处理）
-	total, err := copyStreamWithLimit(tmpFile, srcFile, 32*1024, maxDownloadBytes, fileInfo.Size(), nil)
+	total, err := copyStreamWithLimit(tmpFile, srcFile, 32*1024, maxDownloadBytes, fileSize, nil)
 	if err != nil {
 		_ = os.Remove(localPath)
 		return "", 0, err
@@ -508,7 +630,7 @@ func (c *SSHClient) DownloadFileToLocal(remotePath string) (localPath string, si
 	// 确保写入磁盘
 	if err := tmpFile.Sync(); err != nil {
 		_ = os.Remove(localPath)
-		return "", 0, fmt.Errorf("同步本地临时文件失败: %v", err)
+		return "", 0, fmt.Errorf("同步本地临时文件失败: %w", err)
 	}
 
 	return localPath, total, nil
