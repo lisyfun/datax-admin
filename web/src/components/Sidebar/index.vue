@@ -7,8 +7,11 @@
       )
     "
   >
-    <!-- 品牌区 -->
-    <div class="shrink-0 border-b border-border-strong py-2.5" :class="collapsed ? 'px-2' : 'px-3'">
+    <!-- 品牌区：高度与主工作区顶栏 h-12 对齐 -->
+    <div
+      class="flex h-12 shrink-0 items-center border-b border-border-strong"
+      :class="collapsed ? 'px-2' : 'px-3'"
+    >
       <Tooltip :disabled="!collapsed">
         <TooltipTrigger as-child>
           <button
@@ -268,8 +271,11 @@
       </div>
     </nav>
 
-    <!-- 底部用户与遥测状态区 -->
-    <div class="shrink-0 border-t border-border-strong p-2.5" :class="collapsed && 'px-2'">
+    <!-- 底部用户与遥测状态区：高度与主工作区顶栏 h-12 对齐 -->
+    <div
+      class="flex h-12 shrink-0 items-center border-t border-border-strong"
+      :class="collapsed ? 'px-2' : 'px-3'"
+    >
       <DropdownMenu>
         <Tooltip :disabled="!collapsed">
           <TooltipTrigger as-child>
