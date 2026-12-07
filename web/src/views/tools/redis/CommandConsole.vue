@@ -1,7 +1,7 @@
 <template>
   <div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-card">
     <!-- 顶部快捷命令条 -->
-    <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-surface-subtle/50 px-4 py-2">
+    <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-strong/75 bg-table-header px-4 py-2">
       <div class="flex flex-wrap items-center gap-2">
         <span class="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
           <Terminal class="size-3.5 text-primary" />
@@ -15,7 +15,7 @@
             v-for="cmd in quickCommands"
             :key="cmd"
             type="button"
-            class="rounded-md border border-border/70 bg-background px-2 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors duration-150 hover:border-primary/40 hover:text-foreground"
+            class="rounded-none border border-border-strong/70 bg-background px-2 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors duration-150 hover:border-border-strong hover:text-foreground"
             @click="applyQuickCommand(cmd)"
           >
             {{ cmd }}
@@ -55,7 +55,7 @@
     </div>
 
     <!-- 底部命令输入栏 -->
-    <div class="flex shrink-0 items-center gap-2 border-t border-border/80 bg-card px-4 py-2.5">
+    <div class="flex shrink-0 items-center gap-2 border-t border-border-strong/80 bg-card px-4 py-2.5">
       <span class="shrink-0 font-mono text-xs font-semibold tabular-nums text-primary">
         DB{{ db ?? 0 }} &gt;
       </span>

@@ -20,7 +20,7 @@
 
     <Card class="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0">
       <CardHeader
-        class="flex shrink-0 flex-col gap-3 border-b border-border/70 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+        class="flex shrink-0 flex-col gap-3 border-b border-border-strong/75 bg-table-header py-3.5 sm:flex-row sm:items-center sm:justify-between"
       >
         <div class="flex flex-wrap items-center gap-2">
           <div class="relative w-full sm:w-60 lg:w-68">
@@ -36,7 +36,7 @@
             <button
               v-if="searchForm.search"
               type="button"
-              class="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+              class="absolute right-2 top-1/2 -translate-y-1/2 rounded-none p-0.5 text-muted-foreground transition-colors hover:text-foreground"
               aria-label="清空搜索"
               @click="reset"
             >
@@ -53,7 +53,7 @@
           </Button>
         </div>
 
-        <div class="flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
+        <div class="brutalist-telemetry flex items-center gap-2 text-muted-foreground">
           <Loader2 v-if="loading" class="size-3.5 animate-spin" />
           <span>共 {{ pagination.total }} 个集群</span>
         </div>
@@ -126,7 +126,7 @@
                 <TableCell>
                   <Badge :variant="record.status ? 'success' : 'danger'">
                     <span
-                      class="size-1.5 rounded-full"
+                      class="size-1.5 rounded-none"
                       :class="record.status ? 'bg-success' : 'bg-destructive'"
                     />
                     {{ record.status ? '正常' : '不可用' }}
@@ -224,7 +224,7 @@
 
     <Dialog :open="visible" @update:open="handleDialogOpenChange">
       <DialogContent class="flex max-h-[86dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl">
-        <DialogHeader class="shrink-0 border-b border-border/70 px-6 py-4 pr-12">
+        <DialogHeader class="shrink-0 border-b border-border-strong/75 bg-table-header px-6 py-4 pr-12">
           <DialogTitle>{{ form.id ? '编辑集群' : '新增集群' }}</DialogTitle>
           <DialogDescription>配置 Kafka 集群连接地址、安全协议与认证凭据</DialogDescription>
         </DialogHeader>
@@ -233,7 +233,7 @@
           <div class="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
             <!-- 基础连接 -->
             <section class="space-y-4">
-              <h4 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              <h4 class="brutalist-kicker">
                 基础连接
               </h4>
 
@@ -280,9 +280,9 @@
             </section>
 
             <!-- 安全认证 -->
-            <section class="space-y-4 border-t border-border/70 pt-4">
+            <section class="space-y-4 border-t border-border-strong/60 pt-4">
               <div class="flex items-center justify-between">
-                <h4 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                <h4 class="brutalist-kicker">
                   安全认证
                 </h4>
                 <span v-if="form.securityProtocol === 'PLAINTEXT'" class="text-[11px] text-muted-foreground">
@@ -364,7 +364,7 @@
                     />
                     <button
                       type="button"
-                      class="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+                      class="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-none text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
                       :disabled="form.securityProtocol === 'PLAINTEXT'"
                       :aria-label="showPassword ? '隐藏密码' : '显示密码'"
                       @click="showPassword = !showPassword"
@@ -379,7 +379,7 @@
             </section>
 
             <div
-              class="flex items-center justify-between gap-4 rounded-lg border border-border/80 bg-surface-subtle p-3.5"
+              class="flex items-center justify-between gap-4 rounded-none border border-border-strong/80 bg-surface-subtle p-3.5"
             >
               <div class="space-y-0.5">
                 <Label for="cluster-status">启用集群</Label>

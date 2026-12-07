@@ -1,14 +1,14 @@
 <template>
   <Dialog v-model:open="modelVisible">
     <DialogContent class="flex max-h-[86dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[700px]">
-      <DialogHeader class="shrink-0 border-b border-border/70 px-6 py-4 pr-12">
+      <DialogHeader class="shrink-0 border-b border-border-strong/75 bg-table-header px-6 py-4 pr-12">
         <DialogTitle>生成 Cron 表达式</DialogTitle>
         <DialogDescription>按秒、分、时、日、月、周配置调度周期，或直接选择常用预设</DialogDescription>
       </DialogHeader>
 
       <div class="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
         <!-- 表达式预览与常用预设 -->
-        <div class="space-y-3 rounded-lg border border-border/80 bg-surface-subtle p-4">
+        <div class="space-y-3 rounded-none border border-border-strong/80 bg-surface-subtle p-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-xs font-medium text-muted-foreground">表达式预览</span>
             <div class="flex flex-wrap items-center gap-1.5">
@@ -26,7 +26,7 @@
           </div>
 
           <div
-            class="rounded-md border border-border/70 bg-background px-4 py-2.5 text-center font-mono text-lg font-semibold tracking-wider text-primary tabular-nums"
+            class="rounded-none border border-border-strong/75 bg-background px-4 py-2.5 text-center font-mono text-lg font-bold tracking-wider text-foreground tabular-nums"
           >
             {{ cronExpression }}
           </div>
@@ -35,7 +35,7 @@
             <div
               v-for="slot in cronSlots"
               :key="slot.label"
-              class="flex flex-col items-center rounded-md border border-border/60 bg-background/70 px-1.5 py-1.5"
+              class="flex flex-col items-center rounded-none border border-border-strong/60 bg-background/80 px-1.5 py-1.5"
             >
               <span class="text-[10px] text-muted-foreground">{{ slot.label }}</span>
               <span
@@ -60,14 +60,14 @@
 
           <!-- 秒 -->
           <TabsContent value="second">
-            <div class="rounded-lg border border-border/80 bg-surface-subtle/50 p-3">
+            <div class="rounded-none border border-border-strong/80 bg-surface-subtle/50 p-3">
               <RadioGroup
                 :model-value="cronForm.second.type"
                 class="gap-2"
                 @update:model-value="(value) => setFieldType(cronForm.second, value)"
               >
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.second.type === '*')"
                 >
                   <RadioGroupItem id="cron-second-all" value="*" class="mt-0.5" />
@@ -77,7 +77,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.second.type === 'cycle')"
                 >
                   <RadioGroupItem id="cron-second-cycle" value="cycle" class="mt-0.5" />
@@ -107,7 +107,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.second.type === '-')"
                 >
                   <RadioGroupItem id="cron-second-range" value="-" class="mt-0.5" />
@@ -137,7 +137,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.second.type === '/')"
                 >
                   <RadioGroupItem id="cron-second-specify" value="/" class="mt-0.5" />
@@ -166,14 +166,14 @@
 
           <!-- 分 -->
           <TabsContent value="minute">
-            <div class="rounded-lg border border-border/80 bg-surface-subtle/50 p-3">
+            <div class="rounded-none border border-border-strong/80 bg-surface-subtle/50 p-3">
               <RadioGroup
                 :model-value="cronForm.minute.type"
                 class="gap-2"
                 @update:model-value="(value) => setFieldType(cronForm.minute, value)"
               >
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.minute.type === '*')"
                 >
                   <RadioGroupItem id="cron-minute-all" value="*" class="mt-0.5" />
@@ -183,7 +183,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.minute.type === 'cycle')"
                 >
                   <RadioGroupItem id="cron-minute-cycle" value="cycle" class="mt-0.5" />
@@ -213,7 +213,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.minute.type === '-')"
                 >
                   <RadioGroupItem id="cron-minute-range" value="-" class="mt-0.5" />
@@ -243,7 +243,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.minute.type === '/')"
                 >
                   <RadioGroupItem id="cron-minute-specify" value="/" class="mt-0.5" />
@@ -272,14 +272,14 @@
 
           <!-- 时 -->
           <TabsContent value="hour">
-            <div class="rounded-lg border border-border/80 bg-surface-subtle/50 p-3">
+            <div class="rounded-none border border-border-strong/80 bg-surface-subtle/50 p-3">
               <RadioGroup
                 :model-value="cronForm.hour.type"
                 class="gap-2"
                 @update:model-value="(value) => setFieldType(cronForm.hour, value)"
               >
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.hour.type === '*')"
                 >
                   <RadioGroupItem id="cron-hour-all" value="*" class="mt-0.5" />
@@ -289,7 +289,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.hour.type === 'cycle')"
                 >
                   <RadioGroupItem id="cron-hour-cycle" value="cycle" class="mt-0.5" />
@@ -319,7 +319,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.hour.type === '-')"
                 >
                   <RadioGroupItem id="cron-hour-range" value="-" class="mt-0.5" />
@@ -349,7 +349,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.hour.type === '/')"
                 >
                   <RadioGroupItem id="cron-hour-specify" value="/" class="mt-0.5" />
@@ -378,14 +378,14 @@
 
           <!-- 日 -->
           <TabsContent value="day">
-            <div class="rounded-lg border border-border/80 bg-surface-subtle/50 p-3">
+            <div class="rounded-none border border-border-strong/80 bg-surface-subtle/50 p-3">
               <RadioGroup
                 :model-value="cronForm.day.type"
                 class="gap-2"
                 @update:model-value="(value) => setFieldType(cronForm.day, value)"
               >
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.day.type === '*')"
                 >
                   <RadioGroupItem id="cron-day-all" value="*" class="mt-0.5" />
@@ -395,7 +395,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.day.type === '?')"
                 >
                   <RadioGroupItem id="cron-day-unspecified" value="?" class="mt-0.5" />
@@ -405,7 +405,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.day.type === 'L')"
                 >
                   <RadioGroupItem id="cron-day-last" value="L" class="mt-0.5" />
@@ -415,7 +415,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.day.type === 'W')"
                 >
                   <RadioGroupItem id="cron-day-workday" value="W" class="mt-0.5" />
@@ -425,7 +425,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.day.type === 'cycle')"
                 >
                   <RadioGroupItem id="cron-day-cycle" value="cycle" class="mt-0.5" />
@@ -455,7 +455,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.day.type === '-')"
                 >
                   <RadioGroupItem id="cron-day-range" value="-" class="mt-0.5" />
@@ -485,7 +485,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.day.type === '/')"
                 >
                   <RadioGroupItem id="cron-day-specify" value="/" class="mt-0.5" />
@@ -514,14 +514,14 @@
 
           <!-- 月 -->
           <TabsContent value="month">
-            <div class="rounded-lg border border-border/80 bg-surface-subtle/50 p-3">
+            <div class="rounded-none border border-border-strong/80 bg-surface-subtle/50 p-3">
               <RadioGroup
                 :model-value="cronForm.month.type"
                 class="gap-2"
                 @update:model-value="(value) => setFieldType(cronForm.month, value)"
               >
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.month.type === '*')"
                 >
                   <RadioGroupItem id="cron-month-all" value="*" class="mt-0.5" />
@@ -531,7 +531,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.month.type === 'cycle')"
                 >
                   <RadioGroupItem id="cron-month-cycle" value="cycle" class="mt-0.5" />
@@ -561,7 +561,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.month.type === '-')"
                 >
                   <RadioGroupItem id="cron-month-range" value="-" class="mt-0.5" />
@@ -591,7 +591,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.month.type === '/')"
                 >
                   <RadioGroupItem id="cron-month-specify" value="/" class="mt-0.5" />
@@ -620,14 +620,14 @@
 
           <!-- 周 -->
           <TabsContent value="week">
-            <div class="rounded-lg border border-border/80 bg-surface-subtle/50 p-3">
+            <div class="rounded-none border border-border-strong/80 bg-surface-subtle/50 p-3">
               <RadioGroup
                 :model-value="cronForm.week.type"
                 class="gap-2"
                 @update:model-value="(value) => setFieldType(cronForm.week, value)"
               >
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.week.type === '*')"
                 >
                   <RadioGroupItem id="cron-week-all" value="*" class="mt-0.5" />
@@ -637,7 +637,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.week.type === '?')"
                 >
                   <RadioGroupItem id="cron-week-unspecified" value="?" class="mt-0.5" />
@@ -647,7 +647,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.week.type === 'L')"
                 >
                   <RadioGroupItem id="cron-week-last" value="L" class="mt-0.5" />
@@ -657,7 +657,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.week.type === 'cycle')"
                 >
                   <RadioGroupItem id="cron-week-cycle" value="cycle" class="mt-0.5" />
@@ -687,7 +687,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.week.type === '-')"
                 >
                   <RadioGroupItem id="cron-week-range" value="-" class="mt-0.5" />
@@ -717,7 +717,7 @@
                   </div>
                 </div>
                 <div
-                  class="flex items-start gap-3 rounded-md border p-2.5 transition-colors"
+                  class="flex items-start gap-3 rounded-none border p-2.5 transition-colors"
                   :class="rowActiveClass(cronForm.week.type === '/')"
                 >
                   <RadioGroupItem id="cron-week-specify" value="/" class="mt-0.5" />
@@ -854,7 +854,7 @@ const generateCronExpression = (field: CronField): string => {
 
 const rowActiveClass = (active: boolean) =>
   active
-    ? 'border-primary/40 bg-primary/5'
+    ? 'border-border-strong bg-card'
     : 'border-transparent hover:bg-muted/50';
 
 const cronPresets: Array<{

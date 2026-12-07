@@ -15,7 +15,7 @@
           批量删除
           <span
             v-if="selectedRowKeys.length > 0"
-            class="ml-0.5 rounded bg-muted px-1.5 py-0.5 text-[11px] leading-none font-medium tabular-nums"
+            class="ml-0.5 rounded-none border border-border-strong/70 bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] leading-none font-semibold tabular-nums"
           >
             {{ selectedRowKeys.length }}
           </span>
@@ -28,7 +28,7 @@
     </PageHeader>
 
     <Card class="flex min-h-0 flex-1 flex-col gap-0 py-0">
-      <CardHeader class="shrink-0 border-b border-border/70 py-3">
+      <CardHeader class="shrink-0 border-b border-border-strong/75 bg-table-header py-3">
         <div class="flex flex-wrap items-center gap-2">
           <div class="relative w-full sm:w-40">
             <Search
@@ -95,7 +95,7 @@
               aria-label="开始日期"
               class="w-[132px] tabular-nums"
             />
-            <span class="text-xs text-muted-foreground">至</span>
+            <span class="font-mono text-xs text-muted-foreground">至</span>
             <Input
               v-model="endDate"
               type="date"
@@ -243,7 +243,7 @@
     <!-- 详情对话框（固定头尾 + 内部滚动） -->
     <Dialog :open="detailVisible" @update:open="detailVisible = $event">
       <DialogContent class="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-        <DialogHeader class="shrink-0 border-b border-border/70 px-5 py-4">
+        <DialogHeader class="shrink-0 border-b border-border-strong/75 bg-table-header px-5 py-4">
           <div class="flex flex-wrap items-center gap-2 pr-8">
             <DialogTitle>操作日志详情</DialogTitle>
             <Badge v-if="detailRecord" :variant="detailRecord.status === 1 ? 'success' : 'danger'">
@@ -263,25 +263,25 @@
 
         <div v-if="detailRecord" class="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 text-[13px]">
           <!-- 基础元数据 -->
-          <dl class="grid grid-cols-1 gap-x-6 gap-y-3 rounded-lg border border-border/80 bg-surface-subtle p-4 sm:grid-cols-3">
+          <dl class="grid grid-cols-1 gap-x-6 gap-y-3 rounded-none border border-border-strong/80 bg-surface-subtle p-4 sm:grid-cols-3">
             <div class="space-y-1">
-              <dt class="text-xs text-muted-foreground">操作用户</dt>
+              <dt class="brutalist-kicker">操作用户</dt>
               <dd class="font-medium text-foreground">{{ detailRecord.username || '-' }}</dd>
             </div>
             <div class="space-y-1">
-              <dt class="text-xs text-muted-foreground">来源 IP</dt>
+              <dt class="brutalist-kicker">来源 IP</dt>
               <dd class="font-mono text-xs text-foreground tabular-nums">
                 {{ formatDisplayIP(detailRecord.ip) }}
               </dd>
             </div>
             <div class="space-y-1">
-              <dt class="text-xs text-muted-foreground">操作时间</dt>
+              <dt class="brutalist-kicker">操作时间</dt>
               <dd class="font-mono text-xs text-foreground tabular-nums">
                 {{ formatTime(detailRecord.created_at) }}
               </dd>
             </div>
-            <div class="space-y-1 border-t border-border/70 pt-3 sm:col-span-3">
-              <dt class="text-xs text-muted-foreground">操作描述</dt>
+            <div class="space-y-1 border-t border-border-strong/60 pt-3 sm:col-span-3">
+              <dt class="brutalist-kicker">操作描述</dt>
               <dd class="text-foreground">{{ detailRecord.description || '-' }}</dd>
             </div>
           </dl>
@@ -289,9 +289,9 @@
           <!-- 错误信息（若存在） -->
           <div
             v-if="detailRecord.error_msg"
-            class="space-y-1.5 rounded-lg border border-destructive/25 bg-destructive/10 p-3.5 text-destructive"
+            class="space-y-1.5 rounded-none border border-destructive bg-destructive/12 p-3.5 text-destructive"
           >
-            <div class="flex items-center gap-1.5 text-xs font-medium">
+            <div class="flex items-center gap-1.5 font-mono text-xs font-semibold uppercase">
               <TriangleAlert class="size-3.5 shrink-0" />
               <span>错误信息</span>
             </div>
@@ -300,7 +300,7 @@
 
           <!-- 请求数据 -->
           <div class="space-y-1.5">
-            <div class="text-xs font-medium text-muted-foreground">请求数据</div>
+            <div class="brutalist-kicker">请求数据</div>
             <pre
               class="code-block max-h-56 overflow-auto p-3 whitespace-pre-wrap break-all"
             >{{ formattedRequestData }}</pre>
@@ -308,7 +308,7 @@
 
           <!-- User-Agent -->
           <div class="space-y-1.5">
-            <div class="text-xs font-medium text-muted-foreground">User-Agent</div>
+            <div class="brutalist-kicker">User-Agent</div>
             <div class="code-block break-all px-3 py-2 text-muted-foreground">
               {{ detailRecord.user_agent || '-' }}
             </div>
@@ -350,7 +350,7 @@
           </div>
 
           <div
-            class="flex items-start gap-2.5 rounded-lg border border-destructive/25 bg-destructive/10 p-3 text-xs leading-relaxed text-destructive"
+            class="flex items-start gap-2.5 rounded-none border border-destructive bg-destructive/12 p-3 text-xs leading-relaxed text-destructive"
           >
             <TriangleAlert class="mt-0.5 size-4 shrink-0" />
             <span>

@@ -3,12 +3,12 @@
     :class="
       cn(
         'sidebar-island-surface flex h-full w-full flex-col overflow-hidden text-sidebar-foreground select-none',
-        !inDrawer && 'rounded-2xl border'
+        !inDrawer && 'border-r border-border-strong'
       )
     "
   >
     <!-- 品牌区 -->
-    <div class="shrink-0 pt-3 pb-2" :class="collapsed ? 'px-2' : 'px-3'">
+    <div class="shrink-0 border-b border-border-strong py-2.5" :class="collapsed ? 'px-2' : 'px-3'">
       <Tooltip :disabled="!collapsed">
         <TooltipTrigger as-child>
           <button
@@ -16,66 +16,62 @@
             aria-label="DataX Admin 首页"
             :class="
               cn(
-                'group/brand flex items-center rounded-xl outline-none transition-colors duration-150 hover:bg-sidebar-accent/80 focus-visible:ring-2 focus-visible:ring-sidebar-ring',
-                collapsed ? 'mx-auto size-10 justify-center' : 'w-full gap-2.5 px-1.5 py-1.5 text-left'
+                'group/brand flex items-center rounded-none outline-none transition-colors duration-100 hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-industrial-signal',
+                collapsed ? 'mx-auto size-10 justify-center' : 'w-full gap-2.5 px-1.5 py-1 text-left'
               )
             "
             @click="handleBrandClick"
           >
             <span
-              class="relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-sidebar-primary text-sidebar-primary-foreground shadow-sm transition-transform duration-200 ease-out group-hover/brand:scale-[1.05] motion-reduce:transition-none"
+              class="relative flex size-8 shrink-0 items-center justify-center border border-border-strong bg-sidebar-primary text-sidebar-primary-foreground shadow-[2px_2px_0_0_var(--industrial-signal)] transition-colors duration-100 group-hover/brand:bg-industrial-signal group-hover/brand:text-industrial-signal-foreground"
             >
-              <span
-                class="pointer-events-none absolute inset-0 bg-gradient-to-b from-sidebar-primary-foreground/20 to-transparent"
-                aria-hidden="true"
-              />
               <svg class="relative size-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path
                   d="M6.5 6.5L17.5 17.5M17.5 6.5L6.5 17.5"
                   stroke="currentColor"
-                  stroke-width="2.2"
-                  stroke-linecap="round"
+                  stroke-width="2.4"
+                  stroke-linecap="square"
                 />
-                <circle cx="6.5" cy="6.5" r="2" fill="currentColor" />
-                <circle cx="17.5" cy="17.5" r="2" fill="currentColor" />
-                <circle cx="17.5" cy="6.5" r="1.75" fill="currentColor" opacity="0.6" />
-                <circle cx="6.5" cy="17.5" r="1.75" fill="currentColor" opacity="0.6" />
+                <rect x="4.5" y="4.5" width="3.5" height="3.5" fill="currentColor" />
+                <rect x="16" y="16" width="3.5" height="3.5" fill="currentColor" />
+                <rect x="16" y="4.5" width="3.5" height="3.5" fill="currentColor" opacity="0.65" />
+                <rect x="4.5" y="16" width="3.5" height="3.5" fill="currentColor" opacity="0.65" />
               </svg>
             </span>
             <div v-if="!collapsed" class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5">
                 <span
-                  class="truncate text-[13.5px] leading-tight font-semibold tracking-tight text-sidebar-accent-foreground"
+                  class="truncate text-[13.5px] leading-tight font-bold tracking-[0.04em] uppercase text-sidebar-accent-foreground"
                 >
-                  DataX Admin
+                  DATAX ADMIN
                 </span>
                 <span
-                  class="sidebar-kbd shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] leading-none font-medium tabular-nums"
+                  class="sidebar-kbd shrink-0 px-1 py-0.5 font-mono text-[9.5px] leading-none font-bold uppercase tabular-nums"
                 >
-                  v1.0
+                  V1.0
                 </span>
               </div>
-              <div class="mt-0.5 truncate text-[11px] leading-tight text-sidebar-muted-foreground">
-                数据集成平台
+              <div class="mt-0.5 truncate font-mono text-[10px] leading-tight tracking-[0.08em] uppercase text-sidebar-muted-foreground">
+                DATA INTEGRATION OPS
               </div>
             </div>
           </button>
         </TooltipTrigger>
-        <TooltipContent side="right" :side-offset="10">DataX Admin · 数据集成平台</TooltipContent>
+        <TooltipContent side="right" :side-offset="10">DATAX ADMIN // 数据集成平台</TooltipContent>
       </Tooltip>
     </div>
 
-    <!-- 快捷菜单搜索框（⌘K 风格） -->
-    <div class="shrink-0 pb-2.5" :class="collapsed ? 'px-2' : 'px-3'">
+    <!-- 快捷菜单搜索框 -->
+    <div class="shrink-0 border-b border-border/80 py-2.5" :class="collapsed ? 'px-2' : 'px-3'">
       <Tooltip v-if="collapsed">
         <TooltipTrigger as-child>
           <button
             type="button"
             aria-label="搜索菜单"
-            class="sidebar-search-box mx-auto flex size-9 items-center justify-center rounded-xl text-sidebar-muted-foreground outline-none transition-all duration-150 hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+            class="sidebar-search-box mx-auto flex size-9 items-center justify-center rounded-none text-sidebar-muted-foreground outline-none transition-colors duration-100 hover:text-sidebar-accent-foreground focus-visible:border-industrial-signal"
             @click="handleCollapsedSearchClick"
           >
-            <Search class="size-4 stroke-[1.85]" />
+            <Search class="size-4 stroke-[2]" />
           </button>
         </TooltipTrigger>
         <TooltipContent side="right" :side-offset="10">
@@ -85,37 +81,35 @@
 
       <div
         v-else
-        class="sidebar-search-box flex h-9 w-full items-center gap-2 rounded-xl px-2.5 transition-all duration-150"
+        class="sidebar-search-box flex h-8.5 w-full items-center gap-2 rounded-none px-2.5 transition-all duration-100"
       >
         <Search class="size-3.5 shrink-0 text-sidebar-muted-foreground" />
         <input
           ref="searchInputRef"
           v-model="searchQuery"
           type="text"
-          placeholder="搜索菜单..."
+          placeholder="FILTER MENU..."
           aria-label="搜索菜单"
-          class="min-w-0 flex-1 bg-transparent text-[12.5px] text-sidebar-accent-foreground placeholder:text-sidebar-muted-foreground/85 outline-none"
+          class="min-w-0 flex-1 bg-transparent font-mono text-[12px] text-sidebar-accent-foreground placeholder:text-sidebar-muted-foreground/80 outline-none"
           @keydown.esc.stop.prevent="handleSearchEscape"
         />
         <button
           v-if="searchQuery"
           type="button"
           aria-label="清空搜索"
-          class="flex size-5 shrink-0 items-center justify-center rounded-md text-sidebar-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          class="flex size-5 shrink-0 items-center justify-center rounded-none text-sidebar-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
           @click="clearSearch(true)"
         >
           <X class="size-3" />
         </button>
         <kbd
           v-else
-          class="sidebar-kbd pointer-events-none inline-flex h-5 shrink-0 items-center rounded-md px-1.5 font-mono text-[10px] leading-none font-medium"
+          class="sidebar-kbd pointer-events-none inline-flex h-5 shrink-0 items-center rounded-none px-1.5 font-mono text-[10px] leading-none font-bold"
         >
           {{ shortcutHint }}
         </kbd>
       </div>
     </div>
-
-    <div class="mx-3 h-px shrink-0 bg-sidebar-border/75" :class="collapsed && 'mx-2.5'" />
 
     <!-- 分组导航菜单 -->
     <nav
@@ -126,20 +120,20 @@
       <!-- 搜索无结果态 -->
       <div
         v-if="normalizedQuery && !filteredGroupedMenus.length && !collapsed"
-        class="flex flex-col items-center justify-center px-3 py-10 text-center"
+        class="flex flex-col items-center justify-center border border-border-strong/50 bg-surface-subtle/50 px-3 py-8 text-center"
       >
         <div
-          class="sidebar-search-box mb-2.5 flex size-9 items-center justify-center rounded-xl text-sidebar-muted-foreground"
+          class="sidebar-search-box mb-2.5 flex size-9 items-center justify-center rounded-none text-sidebar-muted-foreground"
         >
           <Search class="size-4" />
         </div>
-        <p class="max-w-full truncate text-xs font-medium text-sidebar-accent-foreground">
-          未找到“{{ searchQuery.trim() }}”
+        <p class="max-w-full truncate font-mono text-xs font-semibold text-sidebar-accent-foreground">
+          NO MATCH: "{{ searchQuery.trim() }}"
         </p>
-        <p class="mt-0.5 text-[11px] text-sidebar-muted-foreground">请尝试其他菜单关键词</p>
+        <p class="mt-0.5 font-mono text-[11px] text-sidebar-muted-foreground">请尝试其他菜单关键词</p>
         <button
           type="button"
-          class="mt-3 rounded-lg border border-sidebar-border bg-sidebar-active px-2.5 py-1 text-[11.5px] font-medium text-sidebar-active-foreground shadow-sidebar-item transition-colors hover:bg-sidebar-accent"
+          class="mt-3 rounded-none border border-border-strong bg-sidebar-active px-2.5 py-1 font-mono text-[11px] font-semibold uppercase text-sidebar-active-foreground shadow-sidebar-item transition-colors hover:bg-industrial-signal hover:text-industrial-signal-foreground"
           @click="clearSearch(true)"
         >
           清空筛选
@@ -156,11 +150,13 @@
           <!-- 分组标题 / 折叠态分割线 -->
           <div
             v-if="!collapsed"
-            class="flex h-6 items-center px-2 text-[11px] font-medium tracking-[0.04em] text-sidebar-muted-foreground"
+            class="mb-1 flex h-5 items-center gap-1.5 border-b border-border/70 px-1 font-mono text-[10px] font-bold tracking-[0.12em] uppercase text-sidebar-muted-foreground"
           >
-            {{ group.label }}
+            <span class="text-industrial-signal">0{{ groupIdx + 1 }}</span>
+            <span>//</span>
+            <span>{{ group.label }}</span>
           </div>
-          <div v-else-if="groupIdx > 0" class="mx-auto my-2.5 h-px w-5 bg-sidebar-border" />
+          <div v-else-if="groupIdx > 0" class="mx-auto my-2.5 h-px w-6 bg-border-strong/60" />
 
           <ul class="space-y-1">
             <li v-for="menu in group.items" :key="menu.id">
@@ -231,7 +227,7 @@
                 >
                   <div class="min-h-0 overflow-hidden">
                     <ul
-                      class="mt-1 mb-1.5 ml-[21px] space-y-0.5 border-l border-sidebar-border pl-2.5"
+                      class="mt-1 mb-1.5 ml-[19px] space-y-0.5 border-l border-border-strong/50 pl-2.5"
                     >
                       <li v-for="child in visibleChildren(menu)" :key="child.id" class="relative">
                         <button
@@ -240,11 +236,11 @@
                           :aria-current="isActive(child) ? 'page' : undefined"
                           :class="
                             cn(
-                              'group/child relative flex h-8.5 w-full items-center gap-2 rounded-lg border px-2.5 text-[13px] outline-none transition-all duration-150 motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-sidebar-ring',
-                              'before:absolute before:top-1/2 before:-left-[11.5px] before:h-4 before:w-[2.5px] before:-translate-y-1/2 before:rounded-full before:transition-all before:duration-150',
+                              'group/child relative flex h-8 w-full items-center gap-2 rounded-none border px-2.5 text-[12.5px] outline-none transition-colors duration-100 motion-reduce:transition-none focus-visible:border-industrial-signal',
+                              'before:absolute before:top-0 before:-left-[11.5px] before:h-full before:w-[2.5px] before:transition-colors before:duration-100',
                               isActive(child)
-                                ? 'sidebar-active-pill font-medium before:bg-sidebar-indicator before:shadow-sidebar-indicator'
-                                : 'border-transparent text-sidebar-foreground/85 before:bg-transparent hover:bg-sidebar-accent/85 hover:text-sidebar-accent-foreground'
+                                ? 'sidebar-active-pill font-semibold before:bg-sidebar-indicator'
+                                : 'border-transparent text-sidebar-foreground/85 before:bg-transparent hover:border-border-strong/40 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
                             )
                           "
                           @click="handleMenuClick(child)"
@@ -252,10 +248,10 @@
                           <component
                             v-if="childIcon(child)"
                             :is="childIcon(child)!"
-                            class="size-3.5 shrink-0 stroke-[1.75] transition-colors duration-150"
+                            class="size-3.5 shrink-0 stroke-[1.85] transition-colors duration-100"
                             :class="
                               isActive(child)
-                                ? 'text-sidebar-indicator'
+                                ? 'text-industrial-signal'
                                 : 'text-sidebar-muted-foreground group-hover/child:text-sidebar-accent-foreground'
                             "
                           />
@@ -272,8 +268,8 @@
       </div>
     </nav>
 
-    <!-- 底部用户区（shadcn sidebar-07 / Linear 风格） -->
-    <div class="shrink-0 border-t border-sidebar-border/80 p-2.5" :class="collapsed && 'px-2'">
+    <!-- 底部用户与遥测状态区 -->
+    <div class="shrink-0 border-t border-border-strong p-2.5" :class="collapsed && 'px-2'">
       <DropdownMenu>
         <Tooltip :disabled="!collapsed">
           <TooltipTrigger as-child>
@@ -283,7 +279,7 @@
                 :aria-label="collapsed ? userDisplayName : undefined"
                 :class="
                   cn(
-                    'group/user flex items-center rounded-xl outline-none transition-colors duration-150 hover:bg-sidebar-accent/85 focus-visible:ring-2 focus-visible:ring-sidebar-ring data-[state=open]:bg-sidebar-accent',
+                    'group/user flex items-center rounded-none border border-transparent outline-none transition-colors duration-100 hover:border-border-strong hover:bg-sidebar-accent focus-visible:border-industrial-signal data-[state=open]:border-border-strong data-[state=open]:bg-sidebar-accent',
                     collapsed
                       ? 'mx-auto size-10 justify-center'
                       : 'w-full gap-2.5 px-2 py-1.5 text-left'
@@ -291,16 +287,16 @@
                 "
               >
                 <span class="relative shrink-0">
-                  <Avatar class="size-7.5 rounded-lg ring-1 ring-sidebar-border">
+                  <Avatar class="size-7.5 rounded-none">
                     <AvatarImage v-if="userInfo.avatar" :src="userInfo.avatar" alt="" />
                     <AvatarFallback
-                      class="rounded-lg bg-sidebar-primary/14 text-[11px] font-semibold text-sidebar-primary"
+                      class="rounded-none bg-sidebar-primary font-mono text-[11px] font-bold text-sidebar-primary-foreground"
                     >
                       {{ initials }}
                     </AvatarFallback>
                   </Avatar>
                   <span
-                    class="absolute -right-0.5 -bottom-0.5 size-2 rounded-full bg-success ring-2 ring-sidebar"
+                    class="absolute -right-0.5 -bottom-0.5 size-2 rounded-none border border-sidebar bg-success"
                     title="系统运行正常"
                   />
                 </span>
@@ -308,14 +304,14 @@
                 <template v-if="!collapsed">
                   <div class="min-w-0 flex-1">
                     <div
-                      class="truncate text-[13px] leading-tight font-medium text-sidebar-accent-foreground"
+                      class="truncate font-mono text-[12.5px] leading-tight font-bold text-sidebar-accent-foreground"
                     >
                       {{ userDisplayName }}
                     </div>
                     <div
-                      class="mt-0.5 truncate text-[11px] leading-tight text-sidebar-muted-foreground"
+                      class="mt-0.5 truncate font-mono text-[10.5px] leading-tight text-sidebar-muted-foreground"
                     >
-                      {{ userInfo.email || '系统管理员' }}
+                      {{ userInfo.email || 'SYS_ADMIN' }}
                     </div>
                   </div>
                   <ChevronsUpDown
@@ -326,7 +322,7 @@
             </DropdownMenuTrigger>
           </TooltipTrigger>
           <TooltipContent side="right" :side-offset="10">
-            {{ userDisplayName }} · 系统运行正常
+            {{ userDisplayName }} // SYS:OK
           </TooltipContent>
         </Tooltip>
 
@@ -338,20 +334,20 @@
         >
           <DropdownMenuLabel class="px-2.5 py-2 font-normal">
             <div class="flex items-center gap-2.5">
-              <Avatar class="size-8 rounded-lg ring-1 ring-border">
+              <Avatar class="size-8 rounded-none">
                 <AvatarImage v-if="userInfo.avatar" :src="userInfo.avatar" alt="" />
                 <AvatarFallback
-                  class="rounded-lg bg-primary/12 text-xs font-semibold text-primary"
+                  class="rounded-none bg-primary font-mono text-xs font-bold text-primary-foreground"
                 >
                   {{ initials }}
                 </AvatarFallback>
               </Avatar>
               <div class="min-w-0 flex-1">
-                <div class="truncate text-[13px] font-medium text-foreground">
+                <div class="truncate font-mono text-[13px] font-bold text-foreground">
                   {{ userDisplayName }}
                 </div>
-                <div class="mt-0.5 truncate text-xs text-muted-foreground">
-                  {{ userInfo.email || '系统管理员' }}
+                <div class="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
+                  {{ userInfo.email || 'SYS_ADMIN' }}
                 </div>
               </div>
             </div>
@@ -371,13 +367,13 @@
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <div
-            class="flex items-center justify-between px-2.5 py-1.5 text-[11px] text-muted-foreground"
+            class="flex items-center justify-between px-2.5 py-1.5 font-mono text-[10.5px] uppercase text-muted-foreground"
           >
             <span class="flex items-center gap-1.5">
-              <span class="size-1.5 rounded-full bg-success" />
-              系统运行正常
+              <span class="size-1.5 rounded-none bg-success" />
+              SYS:OK
             </span>
-            <span class="font-mono tabular-nums">v1.0.0</span>
+            <span class="tabular-nums">V1.0.0</span>
           </div>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -532,9 +528,9 @@ function moduleBadgeClass(menu: PermissionInfo): string {
 
 function moduleBadgeWrapClass(menu: PermissionInfo, active: boolean) {
   return cn(
-    'sidebar-icon-badge flex size-7 shrink-0 items-center justify-center rounded-lg transition-transform duration-200 ease-out motion-reduce:transition-none group-hover:scale-[1.06]',
-    active && 'scale-[1.04]',
-    moduleBadgeClass(menu)
+    'sidebar-icon-badge flex size-6.5 shrink-0 items-center justify-center rounded-none transition-colors duration-100',
+    active && 'border-industrial-signal bg-industrial-signal text-industrial-signal-foreground',
+    !active && moduleBadgeClass(menu)
   )
 }
 
@@ -663,15 +659,15 @@ function buildFullPath(menu: PermissionInfo): string {
 
 function navItemClass(active: boolean, extra?: string) {
   return cn(
-    'group relative flex h-10 w-full items-center gap-2.5 rounded-xl border px-2 text-[13.5px] leading-none outline-none transition-all duration-150 motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-sidebar-ring',
-    props.collapsed && 'mx-auto size-10 justify-center px-0',
+    'group relative flex h-9.5 w-full items-center gap-2.5 rounded-none border px-2 text-[13px] leading-none outline-none transition-colors duration-100 motion-reduce:transition-none focus-visible:border-industrial-signal',
+    props.collapsed && 'mx-auto size-9.5 justify-center px-0',
     active
       ? cn(
-          'sidebar-active-pill font-medium',
+          'sidebar-active-pill font-semibold',
           !props.collapsed &&
-            'before:absolute before:top-1/2 before:-left-[1px] before:h-5 before:w-[3px] before:-translate-y-1/2 before:rounded-r-full before:bg-sidebar-indicator before:shadow-sidebar-indicator'
+            'before:absolute before:top-0 before:left-0 before:h-full before:w-[3px] before:bg-sidebar-indicator'
         )
-      : 'border-transparent text-sidebar-foreground hover:bg-sidebar-accent/85 hover:text-sidebar-accent-foreground',
+      : 'border-transparent text-sidebar-foreground hover:border-border-strong/45 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
     extra
   )
 }

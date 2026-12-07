@@ -1,7 +1,7 @@
 <template>
   <Dialog v-model:open="modelVisible">
     <DialogContent class="flex max-h-[86dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-      <DialogHeader class="shrink-0 border-b border-border/70 px-6 py-4 pr-12">
+      <DialogHeader class="shrink-0 border-b border-border-strong/75 bg-table-header px-6 py-4 pr-12">
         <DialogTitle>{{ isEdit ? '编辑任务' : '新建任务' }}</DialogTitle>
         <DialogDescription>
           配置任务基本信息、执行参数与 Cron 调度策略
@@ -12,7 +12,7 @@
         <!-- 基本信息 -->
         <section class="space-y-4">
           <div class="flex items-center justify-between">
-            <h3 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+            <h3 class="brutalist-kicker">
               基本信息
             </h3>
           </div>
@@ -38,11 +38,11 @@
             >
               <label
                 for="job-type-shell"
-                class="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition-colors"
+                class="flex cursor-pointer items-start gap-2.5 rounded-none border p-3 transition-colors"
                 :class="
                   form.type === 'shell'
-                    ? 'border-primary bg-primary/5 ring-1 ring-primary/20'
-                    : 'border-border/80 hover:bg-muted/40'
+                    ? 'border-border-strong bg-surface-subtle shadow-xs'
+                    : 'border-border-strong/50 hover:bg-muted/40'
                 "
               >
                 <RadioGroupItem id="job-type-shell" value="shell" class="mt-0.5" />
@@ -57,11 +57,11 @@
 
               <label
                 for="job-type-http"
-                class="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition-colors"
+                class="flex cursor-pointer items-start gap-2.5 rounded-none border p-3 transition-colors"
                 :class="
                   form.type === 'http'
-                    ? 'border-primary bg-primary/5 ring-1 ring-primary/20'
-                    : 'border-border/80 hover:bg-muted/40'
+                    ? 'border-border-strong bg-surface-subtle shadow-xs'
+                    : 'border-border-strong/50 hover:bg-muted/40'
                 "
               >
                 <RadioGroupItem id="job-type-http" value="http" class="mt-0.5" />
@@ -76,11 +76,11 @@
 
               <label
                 for="job-type-datax"
-                class="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition-colors"
+                class="flex cursor-pointer items-start gap-2.5 rounded-none border p-3 transition-colors"
                 :class="
                   form.type === 'datax'
-                    ? 'border-primary bg-primary/5 ring-1 ring-primary/20'
-                    : 'border-border/80 hover:bg-muted/40'
+                    ? 'border-border-strong bg-surface-subtle shadow-xs'
+                    : 'border-border-strong/50 hover:bg-muted/40'
                 "
               >
                 <RadioGroupItem id="job-type-datax" value="datax" class="mt-0.5" />
@@ -108,8 +108,8 @@
         </section>
 
         <!-- 执行配置 -->
-        <section class="space-y-4 border-t border-border/70 pt-5">
-          <h3 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+        <section class="space-y-4 border-t border-border-strong/60 pt-5">
+          <h3 class="brutalist-kicker">
             {{
               form.type === 'shell'
                 ? 'Shell 执行配置'
@@ -196,7 +196,7 @@
             <div
               v-if="shellPolicy && !shellPolicy.enabled"
               role="alert"
-              class="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-xs"
+              class="flex flex-wrap items-start justify-between gap-3 rounded-none border border-warning/50 bg-warning/10 px-3.5 py-2.5 text-xs"
             >
               <div class="flex min-w-0 flex-1 items-start gap-2">
                 <TriangleAlert class="mt-0.5 size-4 shrink-0 text-warning" />
@@ -226,7 +226,7 @@
 
             <div
               v-else-if="shellPolicy && shellPolicy.enabled"
-              class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-surface-subtle/70 px-3.5 py-2 text-xs text-muted-foreground"
+              class="flex flex-wrap items-center justify-between gap-2 rounded-none border border-border-strong/80 bg-surface-subtle/70 px-3.5 py-2 text-xs text-muted-foreground"
             >
               <div class="flex flex-wrap items-center gap-1.5">
                 <ShieldCheck class="size-3.5 shrink-0 text-success" />
@@ -287,7 +287,7 @@
 
             <div
               v-if="form.interpreter !== 'python3'"
-              class="flex items-center justify-between gap-4 rounded-lg border border-border/80 bg-surface-subtle px-3.5 py-2.5"
+              class="flex items-center justify-between gap-4 rounded-none border border-border-strong/80 bg-surface-subtle px-3.5 py-2.5"
             >
               <div class="space-y-0.5">
                 <Label for="job-strict-mode" class="text-xs font-medium text-foreground">
@@ -334,7 +334,7 @@
             <!-- 服务端 AST 预检结果 -->
             <div
               v-if="shellCheckResult"
-              class="space-y-2 rounded-lg border px-3.5 py-2.5 text-xs"
+              class="space-y-2 rounded-none border px-3.5 py-2.5 text-xs"
               :class="
                 shellCheckResult.allowed
                   ? 'border-success/35 bg-success/5'
@@ -388,7 +388,7 @@
             <div
               v-if="shellRiskWarnings.length > 0"
               role="alert"
-              class="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-xs"
+              class="flex items-start gap-2.5 rounded-none border border-destructive/45 bg-destructive/5 px-3.5 py-2.5 text-xs"
             >
               <ShieldAlert class="mt-0.5 size-4 shrink-0 text-destructive" />
               <div class="min-w-0 space-y-1">
@@ -404,7 +404,7 @@
             <div
               v-if="submitError"
               role="alert"
-              class="flex items-start gap-2 rounded-lg border border-destructive/35 bg-destructive/5 px-3.5 py-2.5 text-xs text-destructive"
+              class="flex items-start gap-2 rounded-none border border-destructive/45 bg-destructive/5 px-3.5 py-2.5 text-xs text-destructive"
             >
               <ShieldAlert class="mt-0.5 size-4 shrink-0" />
               <span>{{ submitError }}</span>
@@ -461,8 +461,8 @@
             <div class="space-y-2">
               <Label>任务内容 <span class="text-destructive">*</span></Label>
               <div
-                class="space-y-3 rounded-lg border bg-surface-subtle p-4"
-                :class="errors.job_content ? 'border-destructive' : 'border-border/80'"
+                class="space-y-3 rounded-none border bg-surface-subtle p-4"
+                :class="errors.job_content ? 'border-destructive' : 'border-border-strong/80'"
               >
                 <!-- 数据流向预览 -->
                 <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -512,8 +512,8 @@
         </section>
 
         <!-- 调度与容错 -->
-        <section class="space-y-4 border-t border-border/70 pt-5">
-          <h3 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+        <section class="space-y-4 border-t border-border-strong/60 pt-5">
+          <h3 class="brutalist-kicker">
             调度与容错
           </h3>
 
@@ -601,7 +601,7 @@
   <!-- JSON输入模态框 -->
   <Dialog v-model:open="showJsonModal">
     <DialogContent class="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-      <DialogHeader class="shrink-0 border-b border-border/70 px-6 py-4 pr-12">
+      <DialogHeader class="shrink-0 border-b border-border-strong/75 bg-table-header px-6 py-4 pr-12">
         <DialogTitle>JSON 解析</DialogTitle>
         <DialogDescription>
           粘贴标准 DataX 任务配置 JSON，系统将自动提取 Reader 与 Writer 参数
@@ -625,7 +625,7 @@
   <!-- Reader配置弹窗 -->
   <Dialog v-model:open="showReaderModal">
     <DialogContent class="flex max-h-[86dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-      <DialogHeader class="shrink-0 border-b border-border/70 px-6 py-4 pr-12">
+      <DialogHeader class="shrink-0 border-b border-border-strong/75 bg-table-header px-6 py-4 pr-12">
         <DialogTitle>Reader 配置</DialogTitle>
         <DialogDescription>配置 DataX 源数据库连接与数据抽取参数</DialogDescription>
       </DialogHeader>
@@ -646,7 +646,7 @@
   <!-- Writer配置弹窗 -->
   <Dialog v-model:open="showWriterModal">
     <DialogContent class="flex max-h-[86dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-      <DialogHeader class="shrink-0 border-b border-border/70 px-6 py-4 pr-12">
+      <DialogHeader class="shrink-0 border-b border-border-strong/75 bg-table-header px-6 py-4 pr-12">
         <DialogTitle>Writer 配置</DialogTitle>
         <DialogDescription>配置 DataX 目标数据库连接与写入策略</DialogDescription>
       </DialogHeader>

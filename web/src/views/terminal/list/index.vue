@@ -20,7 +20,7 @@
           批量上传
           <span
             v-if="selectedKeys.length"
-            class="ml-0.5 rounded-full bg-primary/12 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-primary"
+            class="ml-0.5 rounded-none border border-border-strong/60 bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-foreground"
           >
             {{ selectedKeys.length }}
           </span>
@@ -33,7 +33,7 @@
     </PageHeader>
 
     <Card class="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0">
-      <CardHeader class="flex shrink-0 flex-col gap-3 border-b border-border/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <CardHeader class="flex shrink-0 flex-col gap-3 border-b border-border-strong/75 bg-table-header px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex flex-wrap items-center gap-2">
           <div class="relative w-full sm:w-44 lg:w-48">
             <Search
@@ -86,19 +86,19 @@
         <div class="flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
           <div
             v-if="selectedKeys.length"
-            class="inline-flex items-center gap-2 rounded-md border border-primary/20 bg-primary/8 px-2.5 py-1 text-primary"
+            class="inline-flex items-center gap-2 rounded-none border border-border-strong bg-card px-2.5 py-1 font-mono text-[11px] text-foreground"
           >
-            <span class="tabular-nums font-medium">已选 {{ selectedKeys.length }} 项</span>
+            <span class="tabular-nums font-semibold">已选 {{ selectedKeys.length }} 项</span>
             <button
               type="button"
-              class="text-primary/70 transition-colors hover:text-primary"
+              class="text-muted-foreground transition-colors hover:text-foreground"
               aria-label="取消选择"
               @click="onSelectionChange([])"
             >
               清空
             </button>
           </div>
-          <span class="hidden tabular-nums sm:inline">共 {{ pagination.total }} 条记录</span>
+          <span class="brutalist-telemetry hidden sm:inline">共 {{ pagination.total }} 条记录</span>
         </div>
       </CardHeader>
 
@@ -179,7 +179,7 @@
                   <TableCell>
                     <div class="flex min-w-0 items-center gap-2">
                       <span
-                        class="flex size-6.5 shrink-0 items-center justify-center rounded-md border border-border/70 bg-surface-subtle text-muted-foreground transition-colors group-hover:border-primary/30 group-hover:text-primary"
+                        class="flex size-6.5 shrink-0 items-center justify-center rounded-none border border-border-strong/70 bg-surface-subtle text-muted-foreground transition-colors group-hover:border-border-strong group-hover:text-foreground"
                       >
                         <Terminal class="size-3.5" />
                       </span>
@@ -207,7 +207,7 @@
                   <TableCell>
                     <Badge :variant="record.status === 'online' ? 'success' : 'neutral'" class="gap-1.5">
                       <span
-                        class="size-1.5 rounded-full"
+                        class="size-1.5 rounded-none"
                         :class="record.status === 'online' ? 'bg-success' : 'bg-muted-foreground/50'"
                       />
                       {{ record.status === 'online' ? '在线' : '离线' }}
@@ -298,7 +298,7 @@
     <!-- 终端表单对话框 -->
     <Dialog :open="visible" @update:open="handleFormOpenChange">
       <DialogContent class="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[500px]">
-        <DialogHeader class="shrink-0 border-b border-border/70 px-6 py-4">
+        <DialogHeader class="shrink-0 border-b border-border-strong/75 bg-table-header px-6 py-4">
           <DialogTitle>{{ formTitle }}</DialogTitle>
           <DialogDescription>配置 SSH 主机连接参数与登录认证凭据</DialogDescription>
         </DialogHeader>
@@ -358,17 +358,17 @@
             <p v-if="formErrors.username" class="text-xs text-destructive">{{ formErrors.username }}</p>
           </div>
 
-          <div class="space-y-3 border-t border-border/70 pt-4">
+          <div class="space-y-3 border-t border-border-strong/60 pt-4">
             <div class="space-y-2">
               <Label>认证方式 <span class="text-destructive">*</span></Label>
               <RadioGroup v-model="authTypeModel" class="grid grid-cols-2 gap-2.5">
                 <label
                   for="terminal-form-auth-password"
-                  class="flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors duration-150"
+                  class="flex cursor-pointer items-center gap-2.5 rounded-none border px-3 py-2.5 text-sm transition-colors duration-150"
                   :class="
                     formData.authType === 'password'
-                      ? 'border-primary/50 bg-primary/5 text-foreground'
-                      : 'border-border/80 bg-background text-muted-foreground hover:bg-muted/40'
+                      ? 'border-border-strong bg-surface-subtle text-foreground'
+                      : 'border-border-strong/50 bg-background text-muted-foreground hover:bg-muted/40'
                   "
                 >
                   <RadioGroupItem id="terminal-form-auth-password" value="password" />
@@ -377,11 +377,11 @@
                 </label>
                 <label
                   for="terminal-form-auth-key"
-                  class="flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors duration-150"
+                  class="flex cursor-pointer items-center gap-2.5 rounded-none border px-3 py-2.5 text-sm transition-colors duration-150"
                   :class="
                     formData.authType === 'key'
-                      ? 'border-primary/50 bg-primary/5 text-foreground'
-                      : 'border-border/80 bg-background text-muted-foreground hover:bg-muted/40'
+                      ? 'border-border-strong bg-surface-subtle text-foreground'
+                      : 'border-border-strong/50 bg-background text-muted-foreground hover:bg-muted/40'
                   "
                 >
                   <RadioGroupItem id="terminal-form-auth-key" value="key" />
@@ -483,7 +483,7 @@
     <!-- 上传对话框 -->
     <Dialog :open="uploadVisible" @update:open="handleUploadOpenChange">
       <DialogContent class="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[540px]">
-        <DialogHeader class="shrink-0 border-b border-border/70 px-6 py-4">
+        <DialogHeader class="shrink-0 border-b border-border-strong/75 bg-table-header px-6 py-4">
           <DialogTitle>上传文件到终端</DialogTitle>
           <DialogDescription>
             将本地文件传输至已选的 {{ selectedKeys.length }} 台目标终端指定目录
@@ -509,11 +509,11 @@
             <input ref="uploadInput" type="file" class="hidden" multiple @change="handleFilesSelected" />
             <button
               type="button"
-              class="flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-surface-subtle/60 px-4 py-7 text-sm text-muted-foreground transition-colors duration-150 hover:border-primary/50 hover:bg-muted/50 hover:text-foreground"
+              class="flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-none border border-dashed border-border-strong/70 bg-surface-subtle/60 px-4 py-7 text-sm text-muted-foreground transition-colors duration-150 hover:border-border-strong hover:bg-muted/50 hover:text-foreground"
               @click="uploadInput?.click()"
             >
-              <span class="flex size-10 items-center justify-center rounded-full border border-border/80 bg-background">
-                <Upload class="size-4 text-primary" />
+              <span class="flex size-10 items-center justify-center rounded-none border border-border-strong bg-background">
+                <Upload class="size-4 text-foreground" />
               </span>
               <span class="font-medium text-foreground">点击选择文件，支持多选</span>
               <span class="text-xs text-muted-foreground">选择后将立即上传至远程路径 {{ uploadPath || '/tmp' }}</span>
@@ -531,14 +531,14 @@
           </div>
 
           <template v-if="uploadRecords.length > 0">
-            <div class="space-y-2 border-t border-border/70 pt-4">
+            <div class="space-y-2 border-t border-border-strong/60 pt-4">
               <div class="flex items-center justify-between">
-                <span class="text-xs font-medium text-muted-foreground">传输记录</span>
+                <span class="brutalist-kicker">传输记录</span>
                 <span class="font-mono text-xs tabular-nums text-muted-foreground">
                   {{ uploadRecords.length }} 项
                 </span>
               </div>
-              <div class="max-h-[200px] divide-y divide-border/70 overflow-y-auto rounded-lg border border-border/80">
+              <div class="max-h-[200px] divide-y divide-border/70 overflow-y-auto rounded-none border border-border-strong/80">
                 <div
                   v-for="(item, index) in uploadRecords"
                   :key="`${item.terminalId}-${item.fileName}-${index}`"
@@ -567,7 +567,7 @@
     <!-- 文件列表对话框 -->
     <Dialog :open="fileListVisible" @update:open="handleFileListOpenChange">
       <DialogContent class="flex h-[80vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[820px]">
-        <DialogHeader class="shrink-0 border-b border-border/70 px-5 py-3.5">
+        <DialogHeader class="shrink-0 border-b border-border-strong/75 bg-table-header px-5 py-3.5">
           <div class="flex flex-wrap items-center gap-2 pr-8">
             <DialogTitle>远程文件浏览</DialogTitle>
             <Badge v-if="currentTerminal" variant="neutral" class="font-mono text-[11px]">
@@ -577,7 +577,7 @@
           <DialogDescription>浏览远程服务器目录并按需下载文件</DialogDescription>
         </DialogHeader>
 
-        <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-surface-subtle/60 px-5 py-2.5">
+        <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-strong/75 bg-surface-subtle/80 px-5 py-2.5">
           <div class="flex flex-1 flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" :disabled="currentPath === '.'" @click="handleNavigateUp">
               <CornerUpLeft class="size-3.5" />

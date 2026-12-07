@@ -2,7 +2,7 @@
   <div class="flex min-h-0 flex-1 flex-col lg:overflow-hidden">
     <Card class="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0">
       <!-- 顶部工作台工具栏 -->
-      <div class="flex shrink-0 flex-col gap-2.5 border-b border-border/70 bg-surface-subtle/60 px-3.5 py-2.5 xl:flex-row xl:items-center xl:justify-between">
+      <div class="flex shrink-0 flex-col gap-2.5 border-b border-border-strong/75 bg-table-header px-3.5 py-2.5 xl:flex-row xl:items-center xl:justify-between">
         <!-- 连接与 DB 控制组 -->
         <div class="flex flex-wrap items-center gap-2">
           <Select
@@ -62,11 +62,11 @@
             <Separator orientation="vertical" class="mx-0.5 hidden h-5 sm:block" />
           </template>
 
-          <div class="inline-flex items-center rounded-lg border border-border/80 bg-background p-0.5">
+          <div class="inline-flex items-center rounded-none border border-border-strong/80 bg-background p-0.5">
             <Button
               :variant="!cliMode ? 'secondary' : 'ghost'"
               size="xs"
-              class="h-7 rounded-md px-2.5 text-xs"
+              class="h-7 rounded-none px-2.5 text-xs"
               @click="cliMode = false"
             >
               <KeyRound class="size-3.5" />
@@ -75,7 +75,7 @@
             <Button
               :variant="cliMode ? 'secondary' : 'ghost'"
               size="xs"
-              class="h-7 rounded-md px-2.5 text-xs"
+              class="h-7 rounded-none px-2.5 text-xs"
               @click="cliMode = true"
             >
               <Terminal class="size-3.5" />
@@ -118,10 +118,10 @@
         <div v-else class="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
           <!-- 左栏：Key 列表与类型筛选 -->
           <aside
-            class="flex min-h-[260px] flex-col overflow-hidden border-b border-border/70 bg-card lg:min-h-0 lg:w-[360px] lg:shrink-0 lg:border-b-0 lg:border-r xl:w-[410px]"
+            class="flex min-h-[260px] flex-col overflow-hidden border-b border-border-strong/75 bg-card lg:min-h-0 lg:w-[360px] lg:shrink-0 lg:border-b-0 lg:border-r xl:w-[410px]"
           >
             <!-- 实例上下文栏 -->
-            <div class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-surface-subtle/35 px-3 text-xs text-muted-foreground">
+            <div class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-border-strong/70 bg-surface-subtle/60 px-3 text-xs text-muted-foreground">
               <div class="flex min-w-0 items-center gap-1.5">
                 <span v-if="currentConnection" class="code-inline max-w-[165px] truncate tabular-nums text-foreground">
                   {{ currentConnection.host }}:{{ currentConnection.port }}
@@ -145,12 +145,12 @@
             </div>
 
             <!-- 类型筛选胶囊条 -->
-            <div class="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border/60 bg-surface-subtle/20 px-2.5 py-1.5">
+            <div class="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border-strong/70 bg-surface-subtle/30 px-2.5 py-1.5">
               <button
                 v-for="tab in typeFilterTabs"
                 :key="tab.value"
                 type="button"
-                class="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[11px] transition-colors duration-150"
+                class="inline-flex shrink-0 items-center gap-1 rounded-none px-2 py-0.5 font-mono text-[11px] transition-colors duration-150"
                 :class="
                   activeTypeFilter === tab.value
                     ? 'bg-primary text-primary-foreground font-medium'
@@ -220,7 +220,7 @@
                   </span>
                   <button
                     type="button"
-                    class="shrink-0 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground group-hover:opacity-100"
+                    class="shrink-0 rounded-none p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground group-hover:opacity-100"
                     title="复制 Key 名称"
                     aria-label="复制 Key 名称"
                     @click.stop="copyText(record.key, '已复制 Key 名称')"
@@ -232,7 +232,7 @@
             </div>
 
             <!-- 底部紧凑分页条 -->
-            <div class="flex shrink-0 items-center justify-between gap-2 border-t border-border/70 bg-surface-subtle/40 px-3 py-1.5 text-xs text-muted-foreground">
+            <div class="flex shrink-0 items-center justify-between gap-2 border-t border-border-strong/75 bg-table-header px-3 py-1.5 text-xs text-muted-foreground">
               <span class="font-mono text-[11px] tabular-nums">
                 第 {{ pagination.current }} / {{ totalPages }} 页 · 共 {{ pagination.total }} 项
               </span>
@@ -277,7 +277,7 @@
 
             <template v-else>
               <!-- 选中 Key 标题与操作栏 -->
-              <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-2.5">
+              <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-strong/75 bg-table-header/70 px-4 py-2.5">
                 <div class="flex min-w-0 flex-1 items-center gap-2">
                   <Badge
                     :variant="getRedisTypeVariant(selectedType)"
@@ -334,7 +334,7 @@
               </div>
 
               <!-- TTL 与编辑器控制条 -->
-              <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-surface-subtle/45 px-4 py-2">
+              <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-strong/70 bg-surface-subtle/60 px-4 py-2">
                 <div class="flex flex-wrap items-center gap-2">
                   <Badge variant="neutral" class="gap-1 font-mono text-[11px] tabular-nums">
                     <Clock class="size-3" />

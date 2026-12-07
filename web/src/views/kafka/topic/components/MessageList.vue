@@ -22,12 +22,12 @@
       <Card class="gap-0 py-0">
         <CardContent class="flex items-center justify-between px-4 py-3">
           <div class="space-y-0.5">
-            <span class="text-xs font-medium text-muted-foreground">起始偏移量</span>
-            <div class="font-mono text-xl font-semibold tracking-tight text-foreground tabular-nums">
+            <span class="brutalist-kicker">01 / 起始偏移量</span>
+            <div class="font-mono text-xl font-bold tracking-tight text-foreground tabular-nums">
               {{ topicInfoLoaded ? topicInfo.beginningOffset.toLocaleString() : '-' }}
             </div>
           </div>
-          <div class="flex size-8 items-center justify-center rounded-lg border border-border/70 bg-surface-subtle text-muted-foreground">
+          <div class="flex size-8 items-center justify-center rounded-none border border-border-strong/70 bg-surface-subtle text-foreground">
             <ArrowRightFromLine class="size-4" />
           </div>
         </CardContent>
@@ -36,12 +36,12 @@
       <Card class="gap-0 py-0">
         <CardContent class="flex items-center justify-between px-4 py-3">
           <div class="space-y-0.5">
-            <span class="text-xs font-medium text-muted-foreground">结束偏移量</span>
-            <div class="font-mono text-xl font-semibold tracking-tight text-foreground tabular-nums">
+            <span class="brutalist-kicker">02 / 结束偏移量</span>
+            <div class="font-mono text-xl font-bold tracking-tight text-foreground tabular-nums">
               {{ topicInfoLoaded ? topicInfo.endOffset.toLocaleString() : '-' }}
             </div>
           </div>
-          <div class="flex size-8 items-center justify-center rounded-lg border border-border/70 bg-surface-subtle text-muted-foreground">
+          <div class="flex size-8 items-center justify-center rounded-none border border-border-strong/70 bg-surface-subtle text-foreground">
             <ArrowRightToLine class="size-4" />
           </div>
         </CardContent>
@@ -50,12 +50,12 @@
       <Card class="gap-0 py-0">
         <CardContent class="flex items-center justify-between px-4 py-3">
           <div class="space-y-0.5">
-            <span class="text-xs font-medium text-muted-foreground">消息总数</span>
-            <div class="font-mono text-xl font-semibold tracking-tight text-foreground tabular-nums">
+            <span class="brutalist-kicker">03 / 消息总数</span>
+            <div class="font-mono text-xl font-bold tracking-tight text-foreground tabular-nums">
               {{ topicInfoLoaded ? topicInfo.size.toLocaleString() : '-' }}
             </div>
           </div>
-          <div class="flex size-8 items-center justify-center rounded-lg border border-border/70 bg-surface-subtle text-primary">
+          <div class="flex size-8 items-center justify-center rounded-none border border-border-strong/70 bg-surface-subtle text-foreground">
             <MessageSquareText class="size-4" />
           </div>
         </CardContent>
@@ -64,18 +64,18 @@
 
     <!-- 消息筛选与结果列表 -->
     <Card class="flex flex-col gap-0 overflow-hidden py-0">
-      <CardHeader class="shrink-0 border-b border-border/70 py-3">
+      <CardHeader class="shrink-0 border-b border-border-strong/75 bg-table-header py-3">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2">
-            <Filter class="size-4 text-primary" />
-            <span class="text-sm font-medium text-foreground">消息筛选</span>
+            <Filter class="size-4 text-foreground" />
+            <span class="text-[13px] font-bold tracking-[0.04em] uppercase text-foreground">消息筛选</span>
           </div>
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger as-child>
                 <button
                   type="button"
-                  class="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  class="inline-flex size-7 items-center justify-center rounded-none text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   aria-label="筛选说明"
                 >
                   <HelpCircle class="size-4" />
@@ -95,7 +95,7 @@
 
       <CardContent class="flex flex-col p-0">
         <!-- 筛选工作区 -->
-        <div class="shrink-0 space-y-3 border-b border-border/70 bg-surface-subtle/60 px-4 py-3.5">
+        <div class="shrink-0 space-y-3 border-b border-border-strong/75 bg-surface-subtle/60 px-4 py-3.5">
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div class="space-y-1">
               <Label class="text-xs text-muted-foreground">分区</Label>
@@ -117,11 +117,11 @@
             <div class="space-y-1">
               <Label class="text-xs text-muted-foreground">偏移量模式</Label>
               <div
-                class="grid h-8 grid-cols-2 items-center rounded-lg border border-border/80 bg-background p-0.5"
+                class="grid h-8 grid-cols-2 items-center rounded-none border border-border-strong/80 bg-background p-0.5"
               >
                 <button
                   type="button"
-                  class="h-full rounded-md text-xs font-medium transition-colors"
+                  class="h-full rounded-none text-xs font-medium transition-colors"
                   :class="
                     offsetReset === 'earliest'
                       ? 'bg-primary text-primary-foreground'
@@ -133,7 +133,7 @@
                 </button>
                 <button
                   type="button"
-                  class="h-full rounded-md text-xs font-medium transition-colors"
+                  class="h-full rounded-none text-xs font-medium transition-colors"
                   :class="
                     offsetReset === 'latest'
                       ? 'bg-primary text-primary-foreground'
@@ -187,7 +187,7 @@
                 <button
                   v-if="searchForm.keyFilter"
                   type="button"
-                  class="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+                  class="absolute right-2 top-1/2 -translate-y-1/2 rounded-none p-0.5 text-muted-foreground transition-colors hover:text-foreground"
                   aria-label="清空消息键过滤"
                   @click="searchForm.keyFilter = ''"
                 >
@@ -211,7 +211,7 @@
                 <button
                   v-if="searchForm.valueFilter"
                   type="button"
-                  class="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+                  class="absolute right-2 top-1/2 -translate-y-1/2 rounded-none p-0.5 text-muted-foreground transition-colors hover:text-foreground"
                   aria-label="清空消息内容过滤"
                   @click="searchForm.valueFilter = ''"
                 >
@@ -237,7 +237,7 @@
         <!-- 结果统计条 -->
         <div
           v-if="!loading && messages.length > 0"
-          class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-2 text-xs text-muted-foreground"
+          class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-strong/75 bg-table-header/60 px-4 py-2 text-xs text-muted-foreground"
         >
           <div class="flex flex-wrap items-center gap-2 font-mono tabular-nums">
             <span>共拉取 <strong class="text-foreground">{{ messages.length }}</strong> 条消息</span>

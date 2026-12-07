@@ -1,127 +1,135 @@
 <template>
-  <div class="grid min-h-[100dvh] bg-background lg:grid-cols-2">
-    <!-- 左侧品牌展示区 -->
+  <div class="app-shell-backdrop grid min-h-[100dvh] lg:grid-cols-2">
+    <!-- 左侧工业蓝图与战术遥测展示区 -->
     <div
-      class="relative hidden overflow-hidden border-r border-border/60 bg-zinc-950 text-zinc-50 lg:flex lg:flex-col lg:justify-between lg:p-12"
+      class="relative hidden overflow-hidden border-r-2 border-border-strong bg-[#111214] text-[#F4F1EA] lg:flex lg:flex-col lg:justify-between lg:p-12"
     >
-      <!-- 建筑感极细网格与克制单色光晕 -->
-      <div
-        class="pointer-events-none absolute inset-0 opacity-[0.14]"
-        style="
-          background-image:
-            linear-gradient(to right, rgb(255 255 255 / 0.14) 1px, transparent 1px),
-            linear-gradient(to bottom, rgb(255 255 255 / 0.14) 1px, transparent 1px);
-          background-size: 40px 40px;
-          mask-image: radial-gradient(ellipse 75% 65% at 25% 18%, black 15%, transparent 78%);
-        "
-      />
+      <!-- 刚性工程网格与微弱 CRT 扫描线 -->
       <div
         class="pointer-events-none absolute inset-0"
         style="
-          background: radial-gradient(
-            640px circle at 18% 12%,
-            rgb(255 255 255 / 0.08),
-            transparent 62%
-          );
+          background-image:
+            repeating-linear-gradient(
+              0deg,
+              rgb(255 255 255 / 0.025) 0px,
+              rgb(255 255 255 / 0.025) 1px,
+              transparent 1px,
+              transparent 3px
+            ),
+            linear-gradient(to right, rgb(255 255 255 / 0.06) 1px, transparent 1px),
+            linear-gradient(to bottom, rgb(255 255 255 / 0.06) 1px, transparent 1px);
+          background-size: 100% 3px, 32px 32px, 32px 32px;
         "
       />
 
-      <!-- 顶部品牌标识 -->
-      <div class="relative flex items-center gap-3">
-        <span
-          class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-zinc-950 shadow-xs"
-        >
-          <svg class="size-4.5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path
-              d="M6.5 6.5L17.5 17.5M17.5 6.5L6.5 17.5"
-              stroke="currentColor"
-              stroke-width="2.2"
-              stroke-linecap="round"
-            />
-            <circle cx="6.5" cy="6.5" r="2" fill="currentColor" />
-            <circle cx="17.5" cy="17.5" r="2" fill="currentColor" />
-            <circle cx="17.5" cy="6.5" r="1.75" fill="currentColor" opacity="0.6" />
-            <circle cx="6.5" cy="17.5" r="1.75" fill="currentColor" opacity="0.6" />
-          </svg>
-        </span>
-        <div>
-          <div class="text-sm font-semibold tracking-tight text-white">DataX Admin</div>
-          <div class="text-xs text-zinc-400">数据集成与运维管理平台</div>
+      <!-- 顶部品牌标识与系统代号 -->
+      <div class="relative flex items-center justify-between border-b border-white/20 pb-5">
+        <div class="flex items-center gap-3">
+          <span
+            class="flex size-9 shrink-0 items-center justify-center rounded-none border border-white/80 bg-[#F4F1EA] text-[#111214] shadow-[3px_3px_0_0_#D93025]"
+          >
+            <svg class="size-4.5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M6.5 6.5L17.5 17.5M17.5 6.5L6.5 17.5"
+                stroke="currentColor"
+                stroke-width="2.4"
+                stroke-linecap="square"
+              />
+              <rect x="4.5" y="4.5" width="3.5" height="3.5" fill="currentColor" />
+              <rect x="16" y="16" width="3.5" height="3.5" fill="currentColor" />
+              <rect x="16" y="4.5" width="3.5" height="3.5" fill="currentColor" opacity="0.65" />
+              <rect x="4.5" y="16" width="3.5" height="3.5" fill="currentColor" opacity="0.65" />
+            </svg>
+          </span>
+          <div>
+            <div class="text-sm font-bold tracking-[0.08em] uppercase text-[#F4F1EA]">DATAX ADMIN</div>
+            <div class="font-mono text-[10.5px] tracking-[0.12em] uppercase text-neutral-400">
+              DATA INTEGRATION OPS CONSOLE
+            </div>
+          </div>
         </div>
+        <span class="border border-white/25 bg-white/5 px-2 py-1 font-mono text-[10px] font-bold tracking-[0.14em] uppercase text-neutral-300">
+          REV // 1.0
+        </span>
       </div>
 
-      <!-- 中部主视觉文案与核心能力 -->
-      <div class="relative max-w-md">
+      <!-- 中部宏观排版与能力规格表 -->
+      <div class="relative max-w-lg py-8">
         <div
-          class="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-300"
+          class="inline-flex items-center gap-2 border border-[#D93025] bg-[#D93025]/15 px-2.5 py-1 font-mono text-[10.5px] font-bold tracking-[0.14em] uppercase text-[#FF6B57]"
         >
-          <span class="size-1.5 rounded-full bg-emerald-400" />
-          企业级数据同步控制台
+          <span class="size-1.5 rounded-none bg-[#FF4D2E]" />
+          SYS-AUTH // 企业级数据同步控制台
         </div>
 
-        <h1 class="mt-5 text-3xl leading-[1.22] font-semibold tracking-tight text-white">
-          让数据同步<br />变得简单可靠
+        <h1 class="mt-6 text-4xl leading-[1.08] font-bold tracking-[-0.03em] uppercase text-[#F4F1EA]">
+          让数据同步<br />精密且可控
         </h1>
-        <p class="mt-3.5 text-sm leading-relaxed text-slate-400">
-          可视化编排 DataX 任务，统一管理定时调度、SSH 终端、Kafka 与 Redis，让数据流转尽在掌握。
+        <p class="mt-4 max-w-md font-mono text-[12.5px] leading-relaxed text-neutral-400">
+          可视化编排 DataX 任务，统一调度定时作业、SSH 终端、Kafka 集群与 Redis 实例，全链路遥测尽在掌握。
         </p>
 
-        <div class="mt-9 divide-y divide-white/[0.08] border-y border-white/[0.08] text-sm">
+        <div class="mt-9 divide-y divide-white/15 border-y border-white/25 text-sm">
           <div
-            v-for="feature in features"
+            v-for="(feature, idx) in features"
             :key="feature.title"
             class="flex items-start gap-3.5 py-3.5"
           >
             <div
-              class="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.05] text-slate-300"
+              class="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-none border border-white/25 bg-white/5 font-mono text-[11px] font-bold text-[#F4F1EA]"
             >
-              <component :is="feature.icon" class="size-3.5" />
+              0{{ idx + 1 }}
             </div>
             <div class="min-w-0">
-              <div class="text-[13px] font-medium text-slate-100">{{ feature.title }}</div>
-              <div class="mt-0.5 text-xs leading-relaxed text-slate-400">{{ feature.desc }}</div>
+              <div class="flex items-center gap-2">
+                <component :is="feature.icon" class="size-3.5 text-[#FF4D2E]" />
+                <span class="text-[13px] font-bold tracking-[0.02em] text-[#F4F1EA]">{{ feature.title }}</span>
+              </div>
+              <div class="mt-1 font-mono text-[11.5px] leading-relaxed text-neutral-400">{{ feature.desc }}</div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- 底部版权 -->
-      <div class="relative flex items-center justify-between text-xs text-slate-500">
-        <span>© {{ year }} DataX Admin</span>
-        <span class="font-mono text-[11px] text-slate-500">Vue 3 · DataX</span>
+      <!-- 底部遥测版权 -->
+      <div class="relative flex items-center justify-between border-t border-white/20 pt-4 font-mono text-[11px] tracking-[0.06em] uppercase text-neutral-500">
+        <span>© {{ year }} DATAX ADMIN</span>
+        <span>VUE3 // GO // DATAX</span>
       </div>
     </div>
 
-    <!-- 右侧登录表单区 -->
-    <div class="relative flex min-h-[100dvh] flex-col bg-background">
-      <div class="flex items-center justify-between px-5 py-4 lg:justify-end">
+    <!-- 右侧刚性登录终端区 -->
+    <div class="relative flex min-h-[100dvh] flex-col">
+      <div class="flex items-center justify-between border-b border-border-strong bg-card px-5 py-3 lg:justify-between">
         <div class="flex items-center gap-2.5 lg:hidden">
           <span
-            class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-foreground text-background shadow-xs"
+            class="flex size-8 shrink-0 items-center justify-center rounded-none border border-border-strong bg-primary text-primary-foreground shadow-[2px_2px_0_0_var(--industrial-signal)]"
           >
             <svg class="size-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path
                 d="M6.5 6.5L17.5 17.5M17.5 6.5L6.5 17.5"
                 stroke="currentColor"
-                stroke-width="2.2"
-                stroke-linecap="round"
+                stroke-width="2.4"
+                stroke-linecap="square"
               />
-              <circle cx="6.5" cy="6.5" r="2" fill="currentColor" />
-              <circle cx="17.5" cy="17.5" r="2" fill="currentColor" />
-              <circle cx="17.5" cy="6.5" r="1.75" fill="currentColor" opacity="0.6" />
-              <circle cx="6.5" cy="17.5" r="1.75" fill="currentColor" opacity="0.6" />
+              <rect x="4.5" y="4.5" width="3.5" height="3.5" fill="currentColor" />
+              <rect x="16" y="16" width="3.5" height="3.5" fill="currentColor" />
             </svg>
           </span>
           <div>
-            <div class="text-sm font-semibold leading-tight">DataX Admin</div>
-            <div class="text-[11px] text-muted-foreground">数据集成管理平台</div>
+            <div class="text-sm font-bold tracking-[0.06em] uppercase leading-tight">DATAX ADMIN</div>
+            <div class="font-mono text-[10px] uppercase text-muted-foreground">OPS CONSOLE</div>
           </div>
         </div>
+
+        <span class="hidden font-mono text-[11px] font-semibold tracking-[0.12em] uppercase text-muted-foreground lg:inline">
+          TERMINAL ACCESS // AUTHENTICATION
+        </span>
 
         <Button
           variant="outline"
           size="icon"
-          class="text-muted-foreground hover:text-foreground"
+          class="text-foreground"
           :aria-label="isDark ? '切换到亮色主题' : '切换到暗色主题'"
           @click="toggleTheme"
         >
@@ -130,16 +138,20 @@
         </Button>
       </div>
 
-      <div class="flex flex-1 items-center justify-center px-6 pb-16 pt-4">
-        <div class="w-full max-w-[360px]">
-          <div class="space-y-1.5">
-            <h2 class="text-2xl font-semibold tracking-tight text-foreground">欢迎回来</h2>
-            <p class="text-[13px] text-muted-foreground">请输入账号密码登录管理平台</p>
+      <div class="flex flex-1 items-center justify-center px-6 py-12">
+        <div class="w-full max-w-[400px] border-2 border-border-strong bg-card p-7 shadow-lg">
+          <div class="border-b border-border-strong/70 pb-4">
+            <div class="flex items-center gap-2 font-mono text-[10.5px] font-bold tracking-[0.14em] uppercase text-industrial-signal">
+              <span class="size-2 rounded-none bg-industrial-signal" />
+              OPERATOR SIGN-IN
+            </div>
+            <h2 class="mt-2 text-2xl font-bold tracking-[-0.02em] uppercase text-foreground">欢迎回来</h2>
+            <p class="mt-1 font-mono text-[12px] text-muted-foreground">请输入凭据以接入数据集成控制台</p>
           </div>
 
-          <form class="mt-7 space-y-4" novalidate @submit.prevent="handleSubmit">
+          <form class="mt-6 space-y-4" novalidate @submit.prevent="handleSubmit">
             <div class="space-y-1.5">
-              <Label for="username">用户名</Label>
+              <Label for="username" class="font-mono text-[11px] font-bold tracking-[0.08em] uppercase">用户名 / USER_ID</Label>
               <div class="relative">
                 <User
                   class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
@@ -150,20 +162,20 @@
                   type="text"
                   autocomplete="username"
                   placeholder="请输入用户名"
-                  class="h-10 pl-9"
+                  class="h-10 pl-9 font-mono"
                   :aria-invalid="!!errors.username"
                   @input="errors.username = ''"
                 />
               </div>
-              <p v-if="errors.username" role="alert" class="text-xs text-destructive">
-                {{ errors.username }}
+              <p v-if="errors.username" role="alert" class="font-mono text-xs text-destructive">
+                [ERR] {{ errors.username }}
               </p>
             </div>
 
             <div class="space-y-1.5">
               <div class="flex items-center justify-between gap-2">
-                <Label for="password">密码</Label>
-                <span class="text-xs text-muted-foreground">忘记密码请联系管理员</span>
+                <Label for="password" class="font-mono text-[11px] font-bold tracking-[0.08em] uppercase">密码 / PASSKEY</Label>
+                <span class="font-mono text-[11px] text-muted-foreground">忘记密码请联系管理员</span>
               </div>
               <div class="relative">
                 <Lock
@@ -175,13 +187,13 @@
                   :type="showPassword ? 'text' : 'password'"
                   autocomplete="current-password"
                   placeholder="请输入密码"
-                  class="h-10 pl-9 pr-10"
+                  class="h-10 pl-9 pr-10 font-mono"
                   :aria-invalid="!!errors.password"
                   @input="errors.password = ''"
                 />
                 <button
                   type="button"
-                  class="absolute right-2 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  class="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-none text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                   :aria-label="showPassword ? '隐藏密码' : '显示密码'"
                   @click="showPassword = !showPassword"
                 >
@@ -189,28 +201,28 @@
                   <Eye v-else class="size-4" />
                 </button>
               </div>
-              <p v-if="errors.password" role="alert" class="text-xs text-destructive">
-                {{ errors.password }}
+              <p v-if="errors.password" role="alert" class="font-mono text-xs text-destructive">
+                [ERR] {{ errors.password }}
               </p>
             </div>
 
             <div class="flex items-center justify-between pt-0.5">
               <div class="flex items-center gap-2">
                 <Checkbox id="remember" v-model="rememberMe" />
-                <Label for="remember" class="cursor-pointer text-[13px] font-normal text-muted-foreground">
+                <Label for="remember" class="cursor-pointer font-mono text-[12px] font-normal text-muted-foreground">
                   记住用户名
                 </Label>
               </div>
             </div>
 
-            <Button type="submit" size="lg" class="mt-2 h-10 w-full" :disabled="loading">
+            <Button type="submit" size="lg" class="mt-2 h-10 w-full font-mono text-[12.5px] font-bold tracking-[0.1em] uppercase" :disabled="loading">
               <Loader2 v-if="loading" class="size-4 animate-spin" />
-              {{ loading ? '登录中…' : '登录' }}
+              {{ loading ? 'AUTHENTICATING...' : '登录控制台 / LOGIN' }}
             </Button>
           </form>
 
-          <p class="mt-8 border-t border-border/70 pt-5 text-center text-xs text-muted-foreground">
-            登录即表示你同意遵守平台使用规范
+          <p class="mt-6 border-t border-border-strong/50 pt-4 text-center font-mono text-[11px] text-muted-foreground">
+            登录即表示同意遵守平台安全与运维规范
           </p>
         </div>
       </div>

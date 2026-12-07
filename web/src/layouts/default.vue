@@ -1,36 +1,36 @@
 <template>
   <div class="app-shell-backdrop flex h-dvh overflow-hidden text-foreground">
-    <!-- 桌面悬浮岛侧边栏 (>= lg) -->
+    <!-- 桌面端刚性工业侧边栏 (>= lg) -->
     <aside
-      class="hidden shrink-0 transition-[width] duration-200 ease-out lg:flex lg:py-2.5 lg:pr-1.5 lg:pl-2.5"
-      :class="collapsed ? 'w-[76px]' : 'w-[264px]'"
+      class="hidden shrink-0 transition-[width] duration-150 ease-out lg:flex"
+      :class="collapsed ? 'w-[68px]' : 'w-[256px]'"
     >
       <Sidebar :collapsed="collapsed" @toggle="toggleSidebar" @logout="logoutOpen = true" />
     </aside>
 
-    <!-- 右侧主工作区悬浮岛容器 -->
+    <!-- 右侧主工作区刚性容器 -->
     <div
-      class="workspace-island-surface flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden lg:my-2.5 lg:mr-2.5 lg:ml-1 lg:rounded-2xl lg:border"
+      class="workspace-island-surface flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
     >
-      <!-- 磨砂顶栏 -->
+      <!-- 工业指令顶栏 -->
       <header
-        class="workspace-header-surface sticky top-0 z-30 flex h-13.5 shrink-0 items-center gap-2 px-3.5 md:px-5"
+        class="workspace-header-surface sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 px-3 md:px-4"
       >
         <!-- 移动端 / 平板侧边抽屉 (< lg) -->
         <Sheet v-model:open="mobileOpen">
           <SheetTrigger as-child>
             <Button
-              variant="ghost"
+              variant="outline"
               size="icon"
-              class="size-8 rounded-lg text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:hidden"
+              class="size-8 rounded-none text-foreground lg:hidden"
               aria-label="打开菜单"
             >
-              <Menu class="size-[18px]" />
+              <Menu class="size-[17px]" />
             </Button>
           </SheetTrigger>
           <SheetContent
             side="left"
-            class="w-[264px] border-r border-sidebar-island-border bg-sidebar p-0 data-[side=left]:w-[264px]"
+            class="w-[256px] rounded-none border-r border-border-strong bg-sidebar p-0 data-[side=left]:w-[256px]"
           >
             <SheetTitle class="sr-only">导航菜单</SheetTitle>
             <Sidebar in-drawer @navigate="mobileOpen = false" @logout="logoutOpen = true" />
@@ -41,14 +41,14 @@
         <Tooltip>
           <TooltipTrigger as-child>
             <Button
-              variant="ghost"
+              variant="outline"
               size="icon"
-              class="hidden size-8 rounded-lg text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:inline-flex"
+              class="hidden size-8 rounded-none text-foreground lg:inline-flex"
               :aria-label="collapsed ? '展开侧边栏' : '收起侧边栏'"
               @click="toggleSidebar"
             >
-              <PanelLeftOpen v-if="collapsed" class="size-[17px]" />
-              <PanelLeftClose v-else class="size-[17px]" />
+              <PanelLeftOpen v-if="collapsed" class="size-[16px]" />
+              <PanelLeftClose v-else class="size-[16px]" />
             </Button>
           </TooltipTrigger>
           <TooltipContent side="bottom">
@@ -56,18 +56,19 @@
           </TooltipContent>
         </Tooltip>
 
-        <Separator orientation="vertical" class="h-4 bg-border/75" />
-
-        <!-- 面包屑 -->
-        <nav class="flex min-w-0 items-center gap-1.5 pl-1 text-[13px]" aria-label="面包屑">
+        <!-- 遥测风格面包屑 -->
+        <nav class="flex min-w-0 items-center gap-1.5 pl-1 font-mono text-[12px]" aria-label="面包屑">
+          <span class="hidden text-[10px] font-bold tracking-[0.12em] uppercase text-industrial-signal sm:inline">
+            SYS://
+          </span>
           <template v-for="(item, index) in breadcrumbs" :key="item + index">
-            <ChevronRight v-if="index > 0" class="size-3.5 shrink-0 text-muted-foreground/40" />
+            <span v-if="index > 0" class="shrink-0 text-muted-foreground/60">/</span>
             <span
-              class="truncate"
+              class="truncate uppercase tracking-[0.04em]"
               :class="
                 index === breadcrumbs.length - 1
-                  ? 'font-semibold tracking-tight text-foreground'
-                  : 'text-muted-foreground/80'
+                  ? 'font-bold text-foreground'
+                  : 'text-muted-foreground'
               "
             >
               {{ item }}
@@ -77,19 +78,19 @@
 
         <div class="flex-1" />
 
-        <!-- 右侧操作区 -->
+        <!-- 右侧机械工具条 -->
         <div class="flex items-center gap-2">
-          <div class="workspace-toolbar-pill flex items-center gap-0.5 rounded-xl p-0.5">
+          <div class="workspace-toolbar-pill flex items-center divide-x divide-border-strong/70">
             <Tooltip>
               <TooltipTrigger as-child>
                 <Button
                   variant="ghost"
                   size="icon"
-                  class="size-7.5 rounded-lg text-muted-foreground hover:bg-background/80 hover:text-foreground"
+                  class="size-8 rounded-none border-0 text-foreground/80 hover:bg-primary hover:text-primary-foreground"
                   aria-label="刷新当前页面"
                   @click="handleRefresh"
                 >
-                  <RefreshCw class="size-[15px]" :class="isRefreshing && 'animate-spin'" />
+                  <RefreshCw class="size-[14px]" :class="isRefreshing && 'animate-spin'" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="bottom">刷新页面</TooltipContent>
@@ -100,16 +101,16 @@
                 <Button
                   variant="ghost"
                   size="icon"
-                  class="size-7.5 rounded-lg text-muted-foreground hover:bg-background/80 hover:text-foreground"
+                  class="size-8 rounded-none border-0 text-foreground/80 hover:bg-primary hover:text-primary-foreground"
                   :aria-label="isDark ? '切换到亮色主题' : '切换到暗色主题'"
                   @click="toggleTheme"
                 >
-                  <Sun v-if="isDark" class="size-[15px]" />
-                  <Moon v-else class="size-[15px]" />
+                  <Sun v-if="isDark" class="size-[14px]" />
+                  <Moon v-else class="size-[14px]" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="bottom">
-                {{ isDark ? '切换到亮色主题' : '切换到暗色主题' }}
+                {{ isDark ? '切换至 SWISS PRINT 亮色' : '切换至 CRT TELEMETRY 暗色' }}
               </TooltipContent>
             </Tooltip>
 
@@ -118,12 +119,12 @@
                 <Button
                   variant="ghost"
                   size="icon"
-                  class="hidden size-7.5 rounded-lg text-muted-foreground hover:bg-background/80 hover:text-foreground sm:inline-flex"
+                  class="hidden size-8 rounded-none border-0 text-foreground/80 hover:bg-primary hover:text-primary-foreground sm:inline-flex"
                   :aria-label="isFullscreen ? '退出全屏' : '全屏'"
                   @click="toggleFullscreen"
                 >
-                  <Minimize v-if="isFullscreen" class="size-[15px]" />
-                  <Maximize v-else class="size-[15px]" />
+                  <Minimize v-if="isFullscreen" class="size-[14px]" />
+                  <Maximize v-else class="size-[14px]" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="bottom">
@@ -135,16 +136,16 @@
           <DropdownMenu>
             <DropdownMenuTrigger as-child>
               <Button
-                variant="ghost"
-                class="h-8.5 gap-2 rounded-xl border border-transparent px-1.5 pr-2 transition-colors hover:border-workspace-toolbar-border hover:bg-workspace-toolbar-bg"
+                variant="outline"
+                class="h-8 gap-2 rounded-none px-1.5 pr-2"
               >
-                <Avatar class="size-6.5 rounded-lg ring-1 ring-border/80">
+                <Avatar class="size-5.5 rounded-none">
                   <AvatarImage v-if="userInfo.avatar" :src="userInfo.avatar" alt="" />
-                  <AvatarFallback class="rounded-lg bg-primary/12 text-[11px] font-semibold text-primary">
+                  <AvatarFallback class="rounded-none bg-primary font-mono text-[10px] font-bold text-primary-foreground">
                     {{ initials }}
                   </AvatarFallback>
                 </Avatar>
-                <span class="hidden max-w-32 truncate text-[13px] font-medium sm:inline">
+                <span class="hidden max-w-32 truncate font-mono text-[12px] font-semibold sm:inline">
                   {{ userInfo.nickname || userInfo.username || '未登录' }}
                 </span>
                 <ChevronDown class="hidden size-3.5 text-muted-foreground sm:block" />
@@ -207,7 +208,6 @@ import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ChevronDown,
-  ChevronRight,
   LogOut,
   Maximize,
   Menu,

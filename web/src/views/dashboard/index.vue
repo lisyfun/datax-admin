@@ -4,29 +4,29 @@
     <PageHeader :title="`${greeting}，${displayName}`" :description="overviewDescription">
       <template #badge>
         <Badge v-if="stats.failedCount > 0" variant="warning">
-          <span class="size-1.5 rounded-full bg-current" />
+          <span class="size-1.5 rounded-none bg-current" />
           {{ stats.failedCount }} 项失败
         </Badge>
         <Badge v-else variant="success">
-          <span class="size-1.5 rounded-full bg-current" />
-          运行平稳
+          <span class="size-1.5 rounded-none bg-current" />
+          STATUS: OK
         </Badge>
       </template>
 
       <template #actions>
         <div
-          class="hidden items-center gap-3 rounded-xl border border-border/80 bg-card px-3 py-1.5 text-xs shadow-xs sm:flex"
+          class="hidden items-center gap-3 rounded-none border border-border-strong bg-card px-3 py-1.5 font-mono text-[11px] uppercase shadow-xs sm:flex"
         >
           <div class="flex items-center gap-1.5 text-muted-foreground">
-            <span class="size-1.5 rounded-full bg-success" />
-            <span>在线</span>
-            <span class="font-medium text-foreground tabular-nums">{{ stats.onlineCount }}</span>
+            <span class="size-2 rounded-none bg-success" />
+            <span>ONLINE</span>
+            <span class="font-bold text-foreground tabular-nums">{{ stats.onlineCount }}</span>
           </div>
-          <Separator orientation="vertical" class="h-3.5" />
+          <Separator orientation="vertical" class="h-3.5 bg-border-strong/50" />
           <div class="flex items-center gap-1.5 text-muted-foreground">
             <Clock class="size-3.5" />
-            <span>运行</span>
-            <span class="font-mono font-medium text-foreground tabular-nums">
+            <span>UPTIME</span>
+            <span class="font-bold text-foreground tabular-nums">
               {{ systemInfo.uptime || '-' }}
             </span>
           </div>
@@ -39,75 +39,75 @@
       </template>
     </PageHeader>
 
-    <!-- 核心 KPI 指标条：1024px+ 单行 5 列均衡排布 -->
+    <!-- 核心 KPI 指标条：1024px+ 单行 5 列刚性工业网格 -->
     <div class="grid shrink-0 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-      <Card class="gap-0 py-0 transition-all duration-150 hover:border-border hover:shadow-card-hover">
+      <Card class="gap-0 py-0 transition-[transform,box-shadow,border-color] duration-100 hover:-translate-x-px hover:-translate-y-px hover:border-border-strong hover:shadow-card-hover">
         <CardContent class="px-3.5 py-2.5 xl:p-3.5">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-medium text-muted-foreground">用户总数</span>
+            <span class="brutalist-kicker">01 / 用户总数</span>
             <div
-              class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
+              class="flex size-6.5 items-center justify-center rounded-none border border-border-strong/70 bg-surface-subtle text-foreground"
             >
               <Users class="size-3.5" />
             </div>
           </div>
-          <div class="mt-1.5 text-xl leading-none font-semibold tracking-tight tabular-nums xl:mt-2 xl:text-2xl">
+          <div class="mt-2 font-mono text-2xl leading-none font-bold tracking-tight tabular-nums xl:mt-2.5 xl:text-[26px]">
             {{ stats.userCount }}
           </div>
-          <p class="mt-1 text-[11.5px] text-muted-foreground tabular-nums xl:text-xs">
-            当前在线 {{ stats.onlineCount }} 人
+          <p class="mt-1.5 font-mono text-[11px] text-muted-foreground tabular-nums">
+            ONLINE // {{ stats.onlineCount }} 人
           </p>
         </CardContent>
       </Card>
 
-      <Card class="gap-0 py-0 transition-all duration-150 hover:border-border hover:shadow-card-hover">
+      <Card class="gap-0 py-0 transition-[transform,box-shadow,border-color] duration-100 hover:-translate-x-px hover:-translate-y-px hover:border-border-strong hover:shadow-card-hover">
         <CardContent class="px-3.5 py-2.5 xl:p-3.5">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-medium text-muted-foreground">角色总数</span>
+            <span class="brutalist-kicker">02 / 角色总数</span>
             <div
-              class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
+              class="flex size-6.5 items-center justify-center rounded-none border border-border-strong/70 bg-surface-subtle text-foreground"
             >
               <UserRound class="size-3.5" />
             </div>
           </div>
-          <div class="mt-1.5 text-xl leading-none font-semibold tracking-tight tabular-nums xl:mt-2 xl:text-2xl">
+          <div class="mt-2 font-mono text-2xl leading-none font-bold tracking-tight tabular-nums xl:mt-2.5 xl:text-[26px]">
             {{ stats.roleCount }}
           </div>
-          <p class="mt-1 text-[11.5px] text-muted-foreground xl:text-xs">系统角色分组</p>
+          <p class="mt-1.5 font-mono text-[11px] text-muted-foreground">RBAC 角色分组</p>
         </CardContent>
       </Card>
 
-      <Card class="gap-0 py-0 transition-all duration-150 hover:border-border hover:shadow-card-hover">
+      <Card class="gap-0 py-0 transition-[transform,box-shadow,border-color] duration-100 hover:-translate-x-px hover:-translate-y-px hover:border-border-strong hover:shadow-card-hover">
         <CardContent class="px-3.5 py-2.5 xl:p-3.5">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-medium text-muted-foreground">权限总数</span>
+            <span class="brutalist-kicker">03 / 权限总数</span>
             <div
-              class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
+              class="flex size-6.5 items-center justify-center rounded-none border border-border-strong/70 bg-surface-subtle text-foreground"
             >
               <ShieldCheck class="size-3.5" />
             </div>
           </div>
-          <div class="mt-1.5 text-xl leading-none font-semibold tracking-tight tabular-nums xl:mt-2 xl:text-2xl">
+          <div class="mt-2 font-mono text-2xl leading-none font-bold tracking-tight tabular-nums xl:mt-2.5 xl:text-[26px]">
             {{ stats.permissionCount }}
           </div>
-          <p class="mt-1 text-[11.5px] text-muted-foreground xl:text-xs">菜单与按钮节点</p>
+          <p class="mt-1.5 font-mono text-[11px] text-muted-foreground">菜单与按钮节点</p>
         </CardContent>
       </Card>
 
-      <Card class="gap-0 py-0 transition-all duration-150 hover:border-border hover:shadow-card-hover">
+      <Card class="gap-0 py-0 transition-[transform,box-shadow,border-color] duration-100 hover:-translate-x-px hover:-translate-y-px hover:border-border-strong hover:shadow-card-hover">
         <CardContent class="px-3.5 py-2.5 xl:p-3.5">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-medium text-muted-foreground">成功任务</span>
-            <div class="flex size-7 items-center justify-center rounded-lg bg-success/10 text-success">
+            <span class="brutalist-kicker">04 / 成功任务</span>
+            <div class="flex size-6.5 items-center justify-center rounded-none border border-success bg-success/12 text-success">
               <CheckCircle2 class="size-3.5" />
             </div>
           </div>
-          <div class="mt-1.5 text-xl leading-none font-semibold tracking-tight tabular-nums xl:mt-2 xl:text-2xl">
+          <div class="mt-2 font-mono text-2xl leading-none font-bold tracking-tight tabular-nums xl:mt-2.5 xl:text-[26px]">
             {{ stats.successCount }}
           </div>
-          <p class="mt-1 text-[11.5px] text-muted-foreground tabular-nums xl:text-xs">
-            成功率
-            <span class="font-medium text-success">{{ successRate }}%</span>
+          <p class="mt-1.5 font-mono text-[11px] text-muted-foreground tabular-nums">
+            RATE //
+            <span class="font-bold text-success">{{ successRate }}%</span>
           </p>
         </CardContent>
       </Card>
@@ -115,32 +115,33 @@
       <Card
         role="button"
         tabindex="0"
-        class="group col-span-2 cursor-pointer gap-0 py-0 transition-all duration-150 hover:border-destructive/40 hover:shadow-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:col-span-1"
+        class="group col-span-2 cursor-pointer gap-0 py-0 transition-[transform,box-shadow,border-color] duration-100 hover:-translate-x-px hover:-translate-y-px hover:border-industrial-signal hover:shadow-[3px_3px_0_0_var(--industrial-signal)] focus-visible:outline-2 focus-visible:outline-industrial-signal sm:col-span-1"
+        :class="stats.failedCount > 0 && 'border-industrial-signal'"
         @click="handleFailedTaskClick"
         @keydown.enter="handleFailedTaskClick"
         @keydown.space.prevent="handleFailedTaskClick"
       >
         <CardContent class="px-3.5 py-2.5 xl:p-3.5">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-medium text-muted-foreground">失败任务</span>
+            <span class="brutalist-kicker">05 / 失败任务</span>
             <div
-              class="flex size-7 items-center justify-center rounded-lg bg-destructive/10 text-destructive"
+              class="flex size-6.5 items-center justify-center rounded-none border border-destructive bg-destructive/12 text-destructive"
             >
               <XCircle class="size-3.5" />
             </div>
           </div>
           <div
-            class="mt-1.5 text-xl leading-none font-semibold tracking-tight tabular-nums xl:mt-2 xl:text-2xl"
+            class="mt-2 font-mono text-2xl leading-none font-bold tracking-tight tabular-nums xl:mt-2.5 xl:text-[26px]"
             :class="stats.failedCount > 0 && 'text-destructive'"
           >
             {{ stats.failedCount }}
           </div>
           <div
-            class="mt-1 flex items-center gap-1 text-[11.5px] text-muted-foreground transition-colors group-hover:text-destructive xl:text-xs"
+            class="mt-1.5 flex items-center gap-1 font-mono text-[11px] text-muted-foreground transition-colors group-hover:text-destructive"
           >
             <span>查看失败记录</span>
             <ArrowUpRight
-              class="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+              class="size-3.5 transition-transform duration-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
             />
           </div>
         </CardContent>
@@ -153,27 +154,27 @@
       <div class="grid min-h-0 grid-cols-1 items-stretch gap-3 lg:grid-cols-12">
         <Card class="flex min-h-0 flex-col gap-0 py-0 lg:col-span-8">
           <CardHeader
-            class="flex shrink-0 flex-row flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-2.5 xl:px-5 xl:py-3"
+            class="flex shrink-0 flex-row flex-wrap items-center justify-between gap-2 border-b border-border-strong/75 bg-table-header px-4 py-2.5 xl:px-5 xl:py-2.5"
           >
             <div class="flex items-center gap-2.5">
               <div
-                class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
+                class="flex size-7 items-center justify-center rounded-none border border-border-strong bg-card text-foreground"
               >
                 <BarChart3 class="size-3.5" />
               </div>
               <div>
-                <CardTitle class="text-sm font-semibold">任务执行趋势</CardTitle>
-                <p class="text-[11.5px] text-muted-foreground xl:text-xs">周期内成功与失败任务执行频次</p>
+                <CardTitle class="text-[13px] font-bold tracking-[0.04em] uppercase">任务执行趋势</CardTitle>
+                <p class="font-mono text-[11px] text-muted-foreground">EXECUTION TELEMETRY // 周期频次</p>
               </div>
             </div>
 
-            <div class="flex items-center gap-4 text-xs text-muted-foreground">
+            <div class="flex items-center gap-4 font-mono text-[11px] uppercase text-muted-foreground">
               <span class="flex items-center gap-1.5">
-                <span class="size-2 rounded-full bg-success" />
+                <span class="size-2 rounded-none bg-success" />
                 成功
               </span>
               <span class="flex items-center gap-1.5">
-                <span class="size-2 rounded-full bg-destructive" />
+                <span class="size-2 rounded-none bg-destructive" />
                 失败
               </span>
             </div>
@@ -183,7 +184,7 @@
             <div ref="chartRef" class="h-[240px] w-full flex-1 lg:h-full lg:min-h-0" />
             <div
               v-if="!refreshing && trendData.length === 0"
-              class="absolute inset-0 flex items-center justify-center bg-card/85"
+              class="absolute inset-0 flex items-center justify-center bg-card/90"
             >
               <EmptyState
                 compact
@@ -197,17 +198,17 @@
         <!-- 节点资源负载面板 -->
         <Card class="flex min-h-0 flex-col gap-0 py-0 lg:col-span-4">
           <CardHeader
-            class="flex shrink-0 flex-row items-center justify-between gap-2 border-b border-border/70 px-4 py-2.5 xl:px-5 xl:py-3"
+            class="flex shrink-0 flex-row items-center justify-between gap-2 border-b border-border-strong/75 bg-table-header px-4 py-2.5 xl:px-5 xl:py-2.5"
           >
             <div class="flex items-center gap-2.5">
               <div
-                class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
+                class="flex size-7 items-center justify-center rounded-none border border-border-strong bg-card text-foreground"
               >
                 <Activity class="size-3.5" />
               </div>
               <div>
-                <CardTitle class="text-sm font-semibold">系统资源负载</CardTitle>
-                <p class="text-[11.5px] text-muted-foreground xl:text-xs">实时计算与存储水位</p>
+                <CardTitle class="text-[13px] font-bold tracking-[0.04em] uppercase">系统资源负载</CardTitle>
+                <p class="font-mono text-[11px] text-muted-foreground">NODE LOAD // 实时水位</p>
               </div>
             </div>
             <Badge variant="neutral" class="font-mono text-[11px] tabular-nums">
@@ -216,39 +217,39 @@
           </CardHeader>
 
           <CardContent class="flex min-h-0 flex-1 flex-col justify-between overflow-hidden p-0">
-            <div class="flex min-h-0 flex-1 flex-col justify-evenly divide-y divide-border/70 overflow-hidden">
+            <div class="flex min-h-0 flex-1 flex-col justify-evenly divide-y divide-border/80 overflow-hidden">
               <div
                 v-for="metric in resourceMetrics"
                 :key="metric.label"
-                class="space-y-1 px-4 py-1.5 xl:space-y-1.5 xl:px-5 xl:py-2.5"
+                class="space-y-1.5 px-4 py-1.5 xl:px-5 xl:py-2.5"
               >
                 <div class="flex items-baseline justify-between gap-2">
-                  <div class="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                    <component :is="metric.icon" class="size-3.5" />
+                  <div class="flex items-center gap-2 font-mono text-[11.5px] font-semibold uppercase text-muted-foreground">
+                    <component :is="metric.icon" class="size-3.5 text-foreground/80" />
                     <span>{{ metric.label }}</span>
                   </div>
-                  <span class="text-sm font-semibold tracking-tight text-foreground tabular-nums">
+                  <span class="font-mono text-sm font-bold tracking-tight text-foreground tabular-nums">
                     {{ metric.displayValue }}
                   </span>
                 </div>
 
-                <div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                <div class="h-2 w-full overflow-hidden rounded-none border border-border-strong/60 bg-surface-subtle">
                   <div
-                    class="h-full rounded-full transition-all duration-300"
+                    class="h-full rounded-none transition-all duration-200"
                     :class="getUsageBarClass(metric.percent)"
                     :style="{ width: `${metric.percent}%` }"
                   />
                 </div>
 
-                <p class="text-[11px] text-muted-foreground tabular-nums">{{ metric.detail }}</p>
+                <p class="font-mono text-[11px] text-muted-foreground tabular-nums">{{ metric.detail }}</p>
               </div>
             </div>
 
             <div
-              class="flex shrink-0 items-center justify-between border-t border-border/70 bg-table-header/60 px-4 py-2 text-xs text-muted-foreground xl:px-5"
+              class="flex shrink-0 items-center justify-between border-t border-border-strong/75 bg-table-header px-4 py-2 font-mono text-[11px] uppercase text-muted-foreground xl:px-5"
             >
-              <span>活跃 Goroutines</span>
-              <span class="font-mono font-medium text-foreground tabular-nums">
+              <span>GOROUTINES</span>
+              <span class="font-bold text-foreground tabular-nums">
                 {{ systemInfo.numGoroutine || 0 }}
               </span>
             </div>
@@ -260,21 +261,21 @@
       <div class="grid min-h-0 grid-cols-1 items-stretch gap-3 lg:grid-cols-12">
         <Card class="flex min-h-0 flex-col gap-0 py-0 lg:col-span-7">
           <CardHeader
-            class="flex shrink-0 flex-row items-center justify-between gap-2 border-b border-border/70 px-4 py-2.5 xl:px-5 xl:py-3"
+            class="flex shrink-0 flex-row items-center justify-between gap-2 border-b border-border-strong/75 bg-table-header px-4 py-2.5 xl:px-5 xl:py-2.5"
           >
             <div class="flex items-center gap-2.5">
               <div
-                class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
+                class="flex size-7 items-center justify-center rounded-none border border-border-strong bg-card text-foreground"
               >
                 <History class="size-3.5" />
               </div>
               <div>
-                <CardTitle class="text-sm font-semibold">最近登录</CardTitle>
-                <p class="text-[11.5px] text-muted-foreground xl:text-xs">近期控制台访问记录</p>
+                <CardTitle class="text-[13px] font-bold tracking-[0.04em] uppercase">最近登录</CardTitle>
+                <p class="font-mono text-[11px] text-muted-foreground">ACCESS LOG // 控制台记录</p>
               </div>
             </div>
             <Badge variant="neutral" class="tabular-nums">
-              {{ displayedLogins.length > 0 ? `最近 ${displayedLogins.length} 条` : '0 条' }}
+              {{ displayedLogins.length > 0 ? `RECENT ${displayedLogins.length}` : '0' }}
             </Badge>
           </CardHeader>
 
@@ -301,18 +302,18 @@
                   <TableCell class="py-2 pl-5">
                     <div class="flex items-center gap-2.5">
                       <span
-                        class="flex size-6.5 shrink-0 items-center justify-center rounded-full border border-border/80 bg-muted text-[11px] font-semibold text-foreground/80 uppercase"
+                        class="flex size-6 shrink-0 items-center justify-center rounded-none border border-border-strong bg-surface-subtle font-mono text-[11px] font-bold text-foreground uppercase"
                       >
                         {{ record.username.charAt(0) }}
                       </span>
-                      <span class="font-medium text-foreground">{{ record.username }}</span>
+                      <span class="font-mono text-[12.5px] font-semibold text-foreground">{{ record.username }}</span>
                     </div>
                   </TableCell>
-                  <TableCell class="py-2 text-xs text-muted-foreground tabular-nums">
+                  <TableCell class="py-2 font-mono text-xs text-muted-foreground tabular-nums">
                     {{ formatDateTime(record.loginTime) }}
                   </TableCell>
                   <TableCell
-                    class="py-2 pr-5 text-right font-mono text-xs text-muted-foreground tabular-nums"
+                    class="py-2 pr-5 text-right font-mono text-xs text-foreground/85 tabular-nums"
                   >
                     <span :title="formatDisplayIP(record.ip)">{{ formatDisplayIP(record.ip) }}</span>
                   </TableCell>
@@ -324,33 +325,33 @@
 
         <Card class="flex min-h-0 flex-col gap-0 py-0 lg:col-span-5">
           <CardHeader
-            class="flex shrink-0 flex-row items-center justify-between gap-2 border-b border-border/70 px-4 py-2.5 xl:px-5 xl:py-3"
+            class="flex shrink-0 flex-row items-center justify-between gap-2 border-b border-border-strong/75 bg-table-header px-4 py-2.5 xl:px-5 xl:py-2.5"
           >
             <div class="flex items-center gap-2.5">
               <div
-                class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
+                class="flex size-7 items-center justify-center rounded-none border border-border-strong bg-card text-foreground"
               >
                 <Monitor class="size-3.5" />
               </div>
               <div>
-                <CardTitle class="text-sm font-semibold">运行环境</CardTitle>
-                <p class="text-[11.5px] text-muted-foreground xl:text-xs">服务版本与基础运行时参数</p>
+                <CardTitle class="text-[13px] font-bold tracking-[0.04em] uppercase">运行环境</CardTitle>
+                <p class="font-mono text-[11px] text-muted-foreground">RUNTIME SPEC // 基础参数</p>
               </div>
             </div>
             <span v-if="systemInfo.version" class="code-inline">{{ systemInfo.version }}</span>
           </CardHeader>
 
           <CardContent class="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
-            <dl class="grid h-full grid-cols-2 grid-rows-4 divide-y divide-border/70">
+            <dl class="grid h-full grid-cols-2 grid-rows-4 divide-y divide-border/80">
               <div
                 v-for="(item, idx) in envSpecs"
                 :key="item.label"
                 class="flex min-w-0 flex-col justify-center gap-0.5 px-4 py-1 xl:px-5 xl:py-2"
-                :class="idx % 2 === 1 && 'border-l border-border/70'"
+                :class="idx % 2 === 1 && 'border-l border-border/80'"
               >
-                <dt class="text-[11px] leading-tight text-muted-foreground xl:text-xs">{{ item.label }}</dt>
+                <dt class="font-mono text-[10px] leading-tight font-semibold tracking-[0.08em] uppercase text-muted-foreground">{{ item.label }}</dt>
                 <dd
-                  class="truncate text-xs leading-tight font-medium text-foreground tabular-nums xl:text-[13px]"
+                  class="truncate text-xs leading-tight font-semibold text-foreground tabular-nums xl:text-[13px]"
                   :class="item.mono && 'font-mono text-[11.5px] xl:text-xs'"
                   :title="item.value"
                 >
@@ -613,14 +614,16 @@ const isDarkTheme = () => document.documentElement.classList.contains('dark');
 
 const buildChartOption = () => {
   const dark = isDarkTheme();
-  const successColor = dark ? '#34d399' : '#059669';
-  const failedColor = dark ? '#f87171' : '#dc2626';
-  const axisTextColor = dark ? '#94a3b8' : '#64748b';
-  const splitLineColor = dark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.22)';
-  const axisLineColor = dark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(148, 163, 184, 0.28)';
-  const tooltipBg = dark ? '#181e2c' : '#ffffff';
-  const tooltipBorder = dark ? 'rgba(255, 255, 255, 0.12)' : '#e2e8f0';
-  const tooltipText = dark ? '#f1f5f9' : '#0f172a';
+  const monoFont = 'JetBrains Mono, IBM Plex Mono, ui-monospace, SFMono-Regular, monospace';
+  const successColor = dark ? '#34d399' : '#15803d';
+  const failedColor = dark ? '#ff4d2e' : '#d93025';
+  const axisTextColor = dark ? '#9ca3af' : '#4b4842';
+  const splitLineColor = dark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(24, 24, 24, 0.14)';
+  const axisLineColor = dark ? '#474e59' : '#181818';
+  const tooltipBg = dark ? '#161a1f' : '#faf8f4';
+  const tooltipBorder = dark ? '#474e59' : '#181818';
+  const tooltipText = dark ? '#ebece8' : '#121212';
+  const tooltipShadow = dark ? '3px 3px 0 0 #000000' : '3px 3px 0 0 #181818';
 
   const maxValue = trendData.value.reduce(
     (max, item) => Math.max(max, item.successCount, item.failedCount),
@@ -636,16 +639,19 @@ const buildChartOption = () => {
       backgroundColor: tooltipBg,
       borderColor: tooltipBorder,
       borderWidth: 1,
-      padding: [10, 12],
+      padding: [8, 10],
+      extraCssText: `border-radius: 0; box-shadow: ${tooltipShadow};`,
       textStyle: {
         color: tooltipText,
-        fontSize: 12,
+        fontSize: 11,
+        fontFamily: monoFont,
       },
       axisPointer: {
         type: 'line',
         lineStyle: {
-          color: dark ? 'rgba(148, 163, 184, 0.3)' : 'rgba(100, 116, 139, 0.3)',
-          type: 'dashed',
+          color: dark ? '#ff4d2e' : '#181818',
+          width: 1,
+          type: 'solid',
         },
       },
     },
@@ -671,12 +677,17 @@ const buildChartOption = () => {
       boundaryGap: false,
       data: trendData.value.map((item) => item.date),
       axisLine: {
+        lineStyle: { color: axisLineColor, width: 1 },
+      },
+      axisTick: {
+        show: true,
+        length: 4,
         lineStyle: { color: axisLineColor },
       },
-      axisTick: { show: false },
       axisLabel: {
         color: axisTextColor,
-        fontSize: 11,
+        fontSize: 10.5,
+        fontFamily: monoFont,
         margin: 10,
       },
     },
@@ -696,7 +707,8 @@ const buildChartOption = () => {
       },
       axisLabel: {
         color: axisTextColor,
-        fontSize: 11,
+        fontSize: 10.5,
+        fontFamily: monoFont,
         margin: 10,
       },
     },
@@ -705,62 +717,42 @@ const buildChartOption = () => {
         name: '成功次数',
         type: 'line',
         data: trendData.value.map((item) => item.successCount),
-        smooth: 0.32,
-        showSymbol: trendData.value.length <= 1,
-        symbol: 'circle',
-        symbolSize: 6,
+        smooth: 0,
+        showSymbol: true,
+        symbol: 'rect',
+        symbolSize: 5,
         lineStyle: {
           width: 2,
           color: successColor,
         },
         itemStyle: {
           color: successColor,
-          borderColor: dark ? '#181e2c' : '#ffffff',
-          borderWidth: 1.5,
+          borderColor: tooltipBg,
+          borderWidth: 1,
         },
         areaStyle: {
-          color: {
-            type: 'linear' as const,
-            x: 0,
-            y: 0,
-            x2: 0,
-            y2: 1,
-            colorStops: [
-              { offset: 0, color: dark ? 'rgba(52, 211, 153, 0.22)' : 'rgba(5, 150, 105, 0.16)' },
-              { offset: 1, color: dark ? 'rgba(52, 211, 153, 0)' : 'rgba(5, 150, 105, 0)' },
-            ],
-          },
+          color: dark ? 'rgba(52, 211, 153, 0.1)' : 'rgba(21, 128, 61, 0.08)',
         },
       },
       {
         name: '失败次数',
         type: 'line',
         data: trendData.value.map((item) => item.failedCount),
-        smooth: 0.32,
-        showSymbol: trendData.value.length <= 1,
-        symbol: 'circle',
-        symbolSize: 6,
+        smooth: 0,
+        showSymbol: true,
+        symbol: 'rect',
+        symbolSize: 5,
         lineStyle: {
           width: 2,
           color: failedColor,
         },
         itemStyle: {
           color: failedColor,
-          borderColor: dark ? '#181e2c' : '#ffffff',
-          borderWidth: 1.5,
+          borderColor: tooltipBg,
+          borderWidth: 1,
         },
         areaStyle: {
-          color: {
-            type: 'linear' as const,
-            x: 0,
-            y: 0,
-            x2: 0,
-            y2: 1,
-            colorStops: [
-              { offset: 0, color: dark ? 'rgba(248, 113, 113, 0.2)' : 'rgba(220, 38, 38, 0.14)' },
-              { offset: 1, color: dark ? 'rgba(248, 113, 113, 0)' : 'rgba(220, 38, 38, 0)' },
-            ],
-          },
+          color: dark ? 'rgba(255, 77, 46, 0.12)' : 'rgba(217, 48, 37, 0.09)',
         },
       },
     ],

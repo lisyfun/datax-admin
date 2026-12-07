@@ -21,7 +21,7 @@ withDefaults(
     :class="compact ? 'gap-2 py-8 px-4' : 'gap-2.5 py-14 px-6'"
   >
     <div
-      class="flex items-center justify-center rounded-2xl border border-border/80 bg-card text-muted-foreground shadow-xs"
+      class="flex items-center justify-center rounded-none border border-border-strong bg-card text-foreground shadow-xs"
       :class="compact ? 'size-9' : 'size-11'"
     >
       <slot name="icon">
@@ -29,12 +29,12 @@ withDefaults(
       </slot>
     </div>
     <div class="space-y-0.5">
-      <p class="font-medium text-foreground" :class="compact ? 'text-[13px]' : 'text-sm'">
+      <p class="font-mono font-semibold tracking-[0.04em] uppercase text-foreground" :class="compact ? 'text-[12.5px]' : 'text-[13px]'">
         {{ title }}
       </p>
       <p
         v-if="description"
-        class="max-w-sm text-xs leading-relaxed text-muted-foreground"
+        class="max-w-sm font-mono text-[11.5px] leading-relaxed text-muted-foreground"
       >
         {{ description }}
       </p>

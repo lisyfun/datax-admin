@@ -41,7 +41,7 @@ const emit = defineEmits<{
       <div class="flex items-start gap-3.5">
         <div
           v-if="destructive"
-          class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-destructive/25 bg-destructive/10 text-destructive"
+          class="flex size-9 shrink-0 items-center justify-center rounded-none border border-destructive bg-destructive/12 text-destructive"
         >
           <AlertTriangle class="size-4" />
         </div>

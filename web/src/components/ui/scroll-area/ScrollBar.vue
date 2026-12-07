@@ -21,7 +21,7 @@ const delegatedProps = reactiveOmit(props, 'class')
   >
     <ScrollAreaThumb
       data-slot="scroll-area-thumb"
-      class="rounded-full relative flex-1 bg-border"
+      class="rounded-none relative flex-1 bg-border-strong/70"
     />
   </ScrollAreaScrollbar>
 </template>

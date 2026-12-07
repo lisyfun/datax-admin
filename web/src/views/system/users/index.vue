@@ -14,7 +14,7 @@
 
     <Card class="flex min-h-0 flex-1 flex-col gap-0 py-0">
       <CardHeader
-        class="flex shrink-0 flex-row flex-wrap items-center justify-between gap-3 border-b border-border/70 py-3"
+        class="flex shrink-0 flex-row flex-wrap items-center justify-between gap-3 border-b border-border-strong/75 bg-table-header py-3"
       >
         <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <div class="relative w-full sm:w-64 lg:w-72">
@@ -30,7 +30,7 @@
             <button
               v-if="searchKeyword"
               type="button"
-              class="absolute right-1.5 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              class="absolute right-1.5 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-none text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               aria-label="清空搜索"
               @click="clearSearch"
             >
@@ -40,7 +40,7 @@
           <Button variant="outline" @click="handleSearch">查询</Button>
         </div>
 
-        <span class="text-xs text-muted-foreground tabular-nums">共 {{ total }} 个用户</span>
+        <span class="brutalist-telemetry text-muted-foreground">共 {{ total }} 个用户</span>
       </CardHeader>
 
       <CardContent class="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
@@ -73,7 +73,7 @@
                 <TableCell>
                   <div class="flex items-center gap-2.5">
                     <span
-                      class="flex size-6.5 shrink-0 items-center justify-center rounded-full border border-border/80 bg-muted text-[11px] font-semibold text-foreground/80 uppercase"
+                      class="flex size-6.5 shrink-0 items-center justify-center rounded-none border border-border-strong/80 bg-surface-subtle font-mono text-[11px] font-bold text-foreground uppercase"
                     >
                       {{ record.username.charAt(0) }}
                     </span>
@@ -103,7 +103,7 @@
                       @update:model-value="(value) => handleStatusChange(record, value ? 1 : 0)"
                     />
                     <span
-                      class="w-7 text-left text-xs"
+                      class="w-7 text-left font-mono text-[11px] font-semibold"
                       :class="record.status === 1 ? 'text-success' : 'text-muted-foreground'"
                     >
                       {{ record.status === 1 ? '启用' : '禁用' }}
@@ -193,7 +193,7 @@
     <!-- 用户表单对话框 -->
     <Dialog :open="showUserForm" @update:open="handleUserFormOpenChange">
       <DialogContent class="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
-        <DialogHeader class="shrink-0 border-b border-border/70 px-5 py-4">
+        <DialogHeader class="shrink-0 border-b border-border-strong/75 bg-table-header px-5 py-4">
           <DialogTitle>{{ isEdit ? '编辑用户' : '新增用户' }}</DialogTitle>
           <DialogDescription>
             {{ isEdit ? '修改用户的昵称与联系邮箱信息' : '创建新的平台用户并分配初始角色' }}
@@ -240,7 +240,7 @@
                 />
                 <button
                   type="button"
-                  class="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  class="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-none text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   :aria-label="passwordVisible.new ? '隐藏密码' : '显示密码'"
                   @click="passwordVisible.new = !passwordVisible.new"
                 >
@@ -274,18 +274,18 @@
               </div>
             </div>
 
-            <div v-if="!isEdit" class="space-y-1.5 border-t border-border/70 pt-4">
+            <div v-if="!isEdit" class="space-y-1.5 border-t border-border-strong/60 pt-4">
               <div class="flex items-center justify-between">
                 <Label>初始角色</Label>
-                <span class="text-xs text-muted-foreground tabular-nums">
+                <span class="brutalist-telemetry text-muted-foreground">
                   已选 {{ userForm.roleIds.length }} 项
                 </span>
               </div>
-              <div class="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-border/80 bg-surface-subtle p-1.5">
+              <div class="max-h-40 space-y-1 overflow-y-auto rounded-none border border-border-strong/80 bg-surface-subtle p-1.5">
                 <div
                   v-for="role in roles"
                   :key="role.id"
-                  class="flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-[13px] transition-colors hover:bg-muted/70"
+                  class="flex cursor-pointer items-center justify-between gap-2 rounded-none px-2.5 py-1.5 text-[13px] transition-colors hover:bg-muted/70"
                   @click="toggleRoleId(userForm.roleIds, role.id, !userForm.roleIds.includes(role.id))"
                 >
                   <div class="flex items-center gap-2">
@@ -322,7 +322,7 @@
     <!-- 分配角色对话框 -->
     <Dialog :open="showRoleForm" @update:open="handleRoleFormOpenChange">
       <DialogContent class="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
-        <DialogHeader class="shrink-0 border-b border-border/70 px-5 py-4">
+        <DialogHeader class="shrink-0 border-b border-border-strong/75 bg-table-header px-5 py-4">
           <DialogTitle>分配角色</DialogTitle>
           <DialogDescription>
             为用户「{{ roleTargetUsername }}」选择所属角色
@@ -330,15 +330,15 @@
         </DialogHeader>
 
         <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden px-5 py-4">
-          <div class="flex shrink-0 items-center justify-between text-xs text-muted-foreground">
+          <div class="flex shrink-0 items-center justify-between font-mono text-[11px] text-muted-foreground">
             <span>可选角色列表</span>
             <span class="tabular-nums">已选 {{ roleForm.roleIds.length }} 项</span>
           </div>
-          <div class="min-h-0 flex-1 space-y-1 overflow-y-auto rounded-lg border border-border/80 bg-surface-subtle p-1.5">
+          <div class="min-h-0 flex-1 space-y-1 overflow-y-auto rounded-none border border-border-strong/80 bg-surface-subtle p-1.5">
             <div
               v-for="role in roles"
               :key="role.id"
-              class="flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-[13px] transition-colors hover:bg-muted/70"
+              class="flex cursor-pointer items-center justify-between gap-2 rounded-none px-2.5 py-2 text-[13px] transition-colors hover:bg-muted/70"
               @click="toggleRoleId(roleForm.roleIds, role.id, !roleForm.roleIds.includes(role.id))"
             >
               <div class="flex items-center gap-2.5">
@@ -394,7 +394,7 @@
               />
               <button
                 type="button"
-                class="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                class="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-none text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 :aria-label="passwordVisible.reset ? '隐藏密码' : '显示密码'"
                 @click="passwordVisible.reset = !passwordVisible.reset"
               >

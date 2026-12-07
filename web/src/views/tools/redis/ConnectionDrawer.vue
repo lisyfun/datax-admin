@@ -4,7 +4,7 @@
       side="right"
       class="flex flex-col gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[520px]"
     >
-      <SheetHeader class="shrink-0 border-b border-border/70 px-5 py-4">
+      <SheetHeader class="shrink-0 border-b border-border-strong/75 bg-table-header px-5 py-4">
         <SheetTitle>Redis 连接管理</SheetTitle>
         <SheetDescription>切换、搜索、测试连接或新增 Redis 实例</SheetDescription>
       </SheetHeader>
@@ -32,9 +32,9 @@
         <!-- 新增连接表单 -->
         <div
           v-if="showCreate"
-          class="animate-in fade-in slide-in-from-top-1 space-y-3 rounded-lg border border-border/80 bg-surface-subtle/50 p-4"
+          class="animate-in fade-in slide-in-from-top-1 space-y-3 rounded-none border border-border-strong/80 bg-surface-subtle/70 p-4"
         >
-          <div class="flex items-center justify-between border-b border-border/60 pb-2.5">
+          <div class="flex items-center justify-between border-b border-border-strong/60 pb-2.5">
             <span class="text-xs font-semibold text-foreground">新增 Redis 实例</span>
             <span class="text-[11px] text-muted-foreground">默认端口 6379</span>
           </div>
@@ -122,7 +122,7 @@
             </div>
           </div>
 
-          <div class="flex justify-end gap-2 border-t border-border/60 pt-3">
+          <div class="flex justify-end gap-2 border-t border-border-strong/60 pt-3">
             <Button variant="outline" size="sm" @click="closeCreate">取消</Button>
             <Button size="sm" :disabled="creating" @click="create">
               <Loader2 v-if="creating" class="size-3.5 animate-spin" />
@@ -132,7 +132,7 @@
         </div>
 
         <!-- 连接列表 -->
-        <div class="divide-y divide-border/70 overflow-hidden rounded-lg border border-border/80 bg-card">
+        <div class="divide-y divide-border/70 overflow-hidden rounded-none border border-border-strong/80 bg-card">
           <div
             v-for="c in list"
             :key="c.id"
@@ -142,7 +142,7 @@
             <div class="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5" @click="selectConnection(c.id)">
               <button
                 type="button"
-                class="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-warning"
+                class="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-none text-muted-foreground transition-colors hover:bg-muted hover:text-warning"
                 :title="c.favorite ? '取消收藏' : '收藏连接'"
                 :aria-label="c.favorite ? '取消收藏' : '收藏连接'"
                 @click.stop="fav(c.id)"

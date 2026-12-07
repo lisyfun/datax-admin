@@ -42,14 +42,14 @@
       <div class="main-content relative flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
         <!-- 左侧编辑器 -->
         <div
-          class="editor-panel flex min-h-0 flex-col overflow-hidden max-md:h-1/2 max-md:w-full! max-md:border-b max-md:border-border/70"
+          class="editor-panel flex min-h-0 flex-col overflow-hidden max-md:h-1/2 max-md:w-full! max-md:border-b max-md:border-border-strong/75"
           :class="{ 'bg-primary/[0.03]': isDraggingFile }"
           :style="{ width: leftWidth + '%' }"
           @dragover.prevent="isDraggingFile = true"
           @dragleave.prevent="isDraggingFile = false"
           @drop.prevent="handleFileDrop"
         >
-          <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-surface-subtle/70 px-3.5">
+          <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border-strong/75 bg-table-header px-3.5">
             <div class="flex items-center gap-2">
               <Code class="size-3.5 text-muted-foreground" />
               <span class="text-xs font-medium text-foreground">源码输入</span>
@@ -91,14 +91,14 @@
 
         <!-- 极细可拖动分割线 -->
         <div
-          class="group relative w-px shrink-0 cursor-col-resize bg-border/80 transition-colors duration-150 hover:bg-primary/70 max-md:hidden"
+          class="group relative w-px shrink-0 cursor-col-resize bg-border-strong/60 transition-colors duration-150 hover:bg-industrial-signal max-md:hidden"
           title="拖动调整分栏宽度，双击重置"
           @mousedown="startResize"
           @dblclick="resetSplit"
         >
           <div class="absolute inset-y-0 -inset-x-1.5 z-10" />
           <div
-            class="pointer-events-none absolute left-1/2 top-1/2 h-8 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-border opacity-0 transition-opacity duration-150 group-hover:bg-primary group-hover:opacity-100"
+            class="pointer-events-none absolute left-1/2 top-1/2 h-8 w-1 -translate-x-1/2 -translate-y-1/2 rounded-none bg-border-strong opacity-0 transition-opacity duration-150 group-hover:bg-industrial-signal group-hover:opacity-100"
           />
         </div>
 
@@ -107,13 +107,13 @@
           class="preview-panel flex min-h-0 flex-col overflow-hidden max-md:h-1/2 max-md:w-full!"
           :style="{ width: rightWidth + '%' }"
         >
-          <div class="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-surface-subtle/70 px-3.5 py-1.5">
+          <div class="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-strong/75 bg-table-header px-3.5 py-1.5">
             <div class="flex items-center gap-2">
-              <div class="inline-flex items-center rounded-md border border-border/80 bg-background p-0.5">
+              <div class="inline-flex items-center rounded-none border border-border-strong/80 bg-background p-0.5">
                 <Button
                   :variant="viewMode === 'tree' ? 'secondary' : 'ghost'"
                   size="xs"
-                  class="h-6 rounded-sm px-2 text-xs"
+                  class="h-6 rounded-none px-2 text-xs"
                   @click="viewMode = 'tree'"
                 >
                   <ListTree class="size-3" />
@@ -122,7 +122,7 @@
                 <Button
                   :variant="viewMode === 'text' ? 'secondary' : 'ghost'"
                   size="xs"
-                  class="h-6 rounded-sm px-2 text-xs"
+                  class="h-6 rounded-none px-2 text-xs"
                   @click="viewMode = 'text'"
                 >
                   <Code class="size-3" />
@@ -145,7 +145,7 @@
                 <button
                   v-if="searchText"
                   type="button"
-                  class="absolute right-1.5 top-1/2 flex size-4 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground"
+                  class="absolute right-1.5 top-1/2 flex size-4 -translate-y-1/2 items-center justify-center rounded-none text-muted-foreground hover:text-foreground"
                   aria-label="清除搜索"
                   @click="clearSearch"
                 >
@@ -194,14 +194,14 @@
               <div
                 v-for="node in visibleTreeNodes"
                 :key="node.key"
-                class="group flex items-start gap-1.5 rounded-md py-0.5 pr-2 font-mono text-[13px] leading-relaxed transition-colors duration-100 hover:bg-muted/60"
+                class="group flex items-start gap-1.5 rounded-none py-0.5 pr-2 font-mono text-[13px] leading-relaxed transition-colors duration-100 hover:bg-muted/60"
                 :class="{ 'bg-primary/10 ring-1 ring-primary/20': node.highlight }"
                 :style="{ paddingLeft: node.depth * 18 + 6 + 'px' }"
               >
                 <button
                   v-if="node.children && node.children.length"
                   type="button"
-                  class="mt-1 flex size-3.5 shrink-0 items-center justify-center rounded-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  class="mt-1 flex size-3.5 shrink-0 items-center justify-center rounded-none text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   :aria-label="isExpanded(node.key) ? '收起节点' : '展开节点'"
                   @click="toggleNode(node.key)"
                 >
@@ -222,7 +222,7 @@
                   </span>
                   <button
                     type="button"
-                    class="ml-auto shrink-0 rounded px-1 py-0.5 text-[11px] text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground group-hover:opacity-100"
+                    class="ml-auto shrink-0 rounded-none px-1 py-0.5 text-[11px] text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground group-hover:opacity-100"
                     title="复制值"
                     @click.stop="copyNodeValue(node.value)"
                   >
@@ -231,7 +231,7 @@
                 </template>
                 <span
                   v-else
-                  class="ml-1 mt-0.5 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground"
+                  class="ml-1 mt-0.5 rounded-none border border-border-strong/50 bg-muted px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground"
                 >
                   {{ getObjectTypeLabel(node.value) }}
                 </span>
@@ -247,7 +247,7 @@
       </div>
 
       <!-- 底部工作台状态栏 -->
-      <div class="flex h-7 shrink-0 items-center justify-between gap-4 border-t border-border/70 bg-surface-subtle/50 px-3.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+      <div class="flex h-7 shrink-0 items-center justify-between gap-4 border-t border-border-strong/75 bg-table-header px-3.5 font-mono text-[11px] tabular-nums text-muted-foreground">
         <div class="flex items-center gap-2.5">
           <span>UTF-8</span>
           <span class="text-border">·</span>

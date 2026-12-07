@@ -5,7 +5,7 @@
     <Card class="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0">
       <Tabs v-model="activeTab" class="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden">
         <!-- 顶部算法切换 + 密钥配置栏 -->
-        <div class="flex shrink-0 flex-col gap-3 border-b border-border/70 bg-surface-subtle/60 px-4 py-2.5 lg:flex-row lg:items-center lg:justify-between">
+        <div class="flex shrink-0 flex-col gap-3 border-b border-border-strong/75 bg-table-header px-4 py-2.5 lg:flex-row lg:items-center lg:justify-between">
           <div class="flex flex-wrap items-center gap-3">
             <TabsList>
               <TabsTrigger value="1">AES</TabsTrigger>
@@ -43,7 +43,7 @@
                 </span>
                 <button
                   type="button"
-                  class="flex size-5 items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground"
+                  class="flex size-5 items-center justify-center rounded-none text-muted-foreground transition-colors hover:text-foreground"
                   :aria-label="showKey ? '隐藏密钥' : '显示密钥'"
                   @click="showKey = !showKey"
                 >
@@ -69,7 +69,7 @@
           <div class="grid min-h-0 flex-1 grid-cols-1 divide-y divide-border/70 overflow-hidden lg:grid-cols-2 lg:divide-x lg:divide-y-0">
             <!-- 加密分栏 -->
             <section class="flex min-h-0 flex-col overflow-hidden">
-              <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-surface-subtle/30 px-4">
+              <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border-strong/70 bg-surface-subtle/70 px-4">
                 <div class="flex items-center gap-2">
                   <Lock class="size-3.5 text-primary" />
                   <h2 class="text-xs font-semibold text-foreground">明文加密</h2>
@@ -132,7 +132,7 @@
 
             <!-- 解密分栏 -->
             <section class="flex min-h-0 flex-col overflow-hidden">
-              <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-surface-subtle/30 px-4">
+              <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border-strong/70 bg-surface-subtle/70 px-4">
                 <div class="flex items-center gap-2">
                   <Unlock class="size-3.5 text-success" />
                   <h2 class="text-xs font-semibold text-foreground">密文解密</h2>
@@ -211,7 +211,7 @@
           <div class="grid min-h-0 flex-1 grid-cols-1 divide-y divide-border/70 overflow-hidden lg:grid-cols-2 lg:divide-x lg:divide-y-0">
             <!-- SM4 加密分栏 -->
             <section class="flex min-h-0 flex-col overflow-hidden">
-              <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-surface-subtle/30 px-4">
+              <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border-strong/70 bg-surface-subtle/70 px-4">
                 <div class="flex items-center gap-2">
                   <Lock class="size-3.5 text-primary" />
                   <h2 class="text-xs font-semibold text-foreground">明文加密</h2>
@@ -274,7 +274,7 @@
 
             <!-- SM4 解密分栏 -->
             <section class="flex min-h-0 flex-col overflow-hidden">
-              <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-surface-subtle/30 px-4">
+              <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border-strong/70 bg-surface-subtle/70 px-4">
                 <div class="flex items-center gap-2">
                   <Unlock class="size-3.5 text-success" />
                   <h2 class="text-xs font-semibold text-foreground">密文解密</h2>
@@ -353,12 +353,12 @@
     <!-- JSON 格式化弹窗 -->
     <Dialog :open="showJsonModal" @update:open="onJsonModalOpen">
       <DialogContent class="flex h-[84vh] w-[92vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-6xl">
-        <DialogHeader class="shrink-0 border-b border-border/70 px-5 py-3.5">
+        <DialogHeader class="shrink-0 border-b border-border-strong/75 bg-table-header px-5 py-3.5">
           <DialogTitle>JSON 格式化预览</DialogTitle>
           <DialogDescription>左侧编辑或格式化 JSON 源码，右侧同步浏览可折叠树形结构</DialogDescription>
         </DialogHeader>
 
-        <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-surface-subtle/60 px-5 py-2.5">
+        <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-strong/75 bg-surface-subtle/80 px-5 py-2.5">
           <div class="flex flex-wrap items-center gap-1.5">
             <Button size="sm" @click="formatJson">
               <Braces class="size-3.5" />
@@ -409,7 +409,7 @@
               <div
                 v-for="node in visibleTreeNodes"
                 :key="node.key"
-                class="flex items-start gap-1.5 rounded-md py-0.5 pr-2 transition-colors hover:bg-muted/60"
+                class="flex items-start gap-1.5 rounded-none py-0.5 pr-2 transition-colors hover:bg-muted/60"
                 :style="{ paddingLeft: node.depth * 18 + 4 + 'px' }"
               >
                 <button
@@ -435,7 +435,7 @@
                 </template>
                 <template v-else>
                   <span class="shrink-0 font-medium text-primary dark:text-sky-300">{{ node.title }}</span>
-                  <span class="ml-1 mt-0.5 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+                  <span class="ml-1 mt-0.5 rounded-none border border-border-strong/50 bg-muted px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
                     {{ Array.isArray(node.value) ? `Array(${node.value.length})` : `Object(${Object.keys(node.value as Record<string, unknown>).length})` }}
                   </span>
                 </template>

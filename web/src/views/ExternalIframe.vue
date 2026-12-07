@@ -2,7 +2,7 @@
   <div class="flex min-h-0 flex-1 flex-col gap-3">
     <!-- 顶部外部页面工具栏 -->
     <div
-      class="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-card px-3 py-2 shadow-[0_1px_2px_0_oklch(0.18_0.015_255/0.04)] dark:shadow-none"
+      class="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-none border border-border-strong/80 bg-table-header px-3 py-2 shadow-xs"
     >
       <div class="flex min-w-0 flex-1 items-center gap-2">
         <Button variant="ghost" size="sm" class="shrink-0 text-muted-foreground" @click="goBack">
@@ -35,14 +35,14 @@
 
     <!-- 内嵌内容容器 -->
     <div
-      class="relative flex min-h-0 flex-1 overflow-hidden rounded-xl border border-border/80 bg-card shadow-[0_1px_2px_0_oklch(0.18_0.015_255/0.04)] dark:shadow-none"
+      class="relative flex min-h-0 flex-1 overflow-hidden rounded-none border border-border-strong/80 bg-card shadow-card"
     >
       <template v-if="url">
         <div
           v-if="iframeLoading"
-          class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-card/80 backdrop-blur-xs"
+          class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-card/95"
         >
-          <div class="flex items-center gap-2 text-xs text-muted-foreground">
+          <div class="flex items-center gap-2 font-mono text-xs text-muted-foreground">
             <Loader2 class="size-4 animate-spin text-primary" />
             正在加载外部页面…
           </div>

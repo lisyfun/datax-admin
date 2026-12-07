@@ -9,7 +9,7 @@ const props = defineProps<AvatarImageProps>()
   <AvatarImage
     data-slot="avatar-image"
     v-bind="props"
-    class="rounded-full aspect-square size-full object-cover"
+    class="rounded-none aspect-square size-full object-cover"
   >
     <slot />
   </AvatarImage>

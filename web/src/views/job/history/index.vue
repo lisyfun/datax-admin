@@ -40,7 +40,7 @@
 
     <Card class="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0">
       <CardHeader
-        class="flex shrink-0 flex-col gap-3 border-b border-border/70 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+        class="flex shrink-0 flex-col gap-3 border-b border-border-strong/75 bg-table-header py-3.5 sm:flex-row sm:items-center sm:justify-between"
       >
         <div class="flex flex-wrap items-center gap-2">
           <div class="relative w-full sm:w-64 lg:w-72">
@@ -56,7 +56,7 @@
             <button
               v-if="searchForm.jobName"
               type="button"
-              class="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+              class="absolute right-2 top-1/2 -translate-y-1/2 rounded-none p-0.5 text-muted-foreground transition-colors hover:text-foreground"
               aria-label="清空任务名称"
               @click="handleClearKeyword"
             >
@@ -87,7 +87,7 @@
             任务 #{{ searchForm.jobId }}
             <button
               type="button"
-              class="rounded-full transition-opacity hover:opacity-70"
+              class="rounded-none transition-opacity hover:opacity-70"
               aria-label="清除任务筛选"
               @click="handleClearJobId"
             >
@@ -106,7 +106,7 @@
             <RotateCcw class="size-3.5" />
             重置筛选
           </Button>
-          <span class="text-xs text-muted-foreground tabular-nums">
+          <span class="brutalist-telemetry text-muted-foreground">
             共 {{ pagination.total }} 条
           </span>
         </div>
@@ -176,11 +176,11 @@
                     <Loader2 v-if="record.status === -1" class="size-3 animate-spin" />
                     <span
                       v-else-if="record.status === 1"
-                      class="size-1.5 rounded-full bg-success"
+                      class="size-1.5 rounded-none bg-success"
                     />
                     <span
                       v-else-if="record.status === 0"
-                      class="size-1.5 rounded-full bg-destructive"
+                      class="size-1.5 rounded-none bg-destructive"
                     />
                     {{ getStatusText(record.status) }}
                   </Badge>
@@ -243,7 +243,7 @@
         side="right"
         class="gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[960px]"
       >
-        <SheetHeader class="border-b border-border/70 px-6 py-4 pr-14">
+        <SheetHeader class="border-b border-border-strong/75 bg-table-header px-6 py-4 pr-14">
           <div class="flex flex-wrap items-center justify-between gap-2.5">
             <div class="flex min-w-0 flex-wrap items-center gap-2">
               <SheetTitle class="truncate">
@@ -253,16 +253,16 @@
                 <Loader2 v-if="currentRecord.status === -1" class="size-3 animate-spin" />
                 <span
                   v-else-if="currentRecord.status === 1"
-                  class="size-1.5 rounded-full bg-success"
+                  class="size-1.5 rounded-none bg-success"
                 />
                 <span
                   v-else-if="currentRecord.status === 0"
-                  class="size-1.5 rounded-full bg-destructive"
+                  class="size-1.5 rounded-none bg-destructive"
                 />
                 {{ getStatusText(currentRecord.status) }}
               </Badge>
               <Badge v-if="streamConnected" variant="info" class="gap-1.5">
-                <span class="size-1.5 rounded-full bg-info" />
+                <span class="size-1.5 rounded-none bg-info" />
                 实时推送
               </Badge>
             </div>
@@ -288,7 +288,7 @@
         <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-6 py-4">
           <!-- 元信息条 -->
           <div
-            class="grid grid-cols-1 divide-y divide-border/70 rounded-lg border border-border/80 bg-surface-subtle sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+            class="grid grid-cols-1 divide-y divide-border/70 rounded-none border border-border-strong/80 bg-surface-subtle sm:grid-cols-3 sm:divide-x sm:divide-y-0"
           >
             <div class="flex flex-col gap-0.5 px-3.5 py-2.5">
               <span class="text-[11px] font-medium text-muted-foreground">开始时间</span>
@@ -311,9 +311,9 @@
           </div>
 
           <!-- 日志控制台容器 -->
-          <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border/80 bg-surface-subtle">
+          <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-none border border-border-strong/80 bg-surface-subtle">
             <div
-              class="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-muted/50 px-3.5 py-2"
+              class="flex flex-wrap items-center justify-between gap-2 border-b border-border-strong/70 bg-table-header px-3.5 py-2"
             >
               <div class="flex items-center gap-2 text-xs text-muted-foreground">
                 <Terminal class="size-3.5" />

@@ -14,7 +14,7 @@
 
     <Card class="flex min-h-0 flex-1 flex-col gap-0 py-0">
       <CardHeader
-        class="flex shrink-0 flex-row flex-wrap items-center justify-between gap-3 border-b border-border/70 py-3"
+        class="flex shrink-0 flex-row flex-wrap items-center justify-between gap-3 border-b border-border-strong/75 bg-table-header py-3"
       >
         <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <div class="relative w-full sm:w-64 lg:w-72">
@@ -30,7 +30,7 @@
             <button
               v-if="searchKeyword"
               type="button"
-              class="absolute right-1.5 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              class="absolute right-1.5 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-none text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               aria-label="清空搜索"
               @click="clearSearch"
             >
@@ -40,7 +40,7 @@
           <Button variant="outline" @click="handleSearch">查询</Button>
         </div>
 
-        <span class="text-xs text-muted-foreground tabular-nums">共 {{ total }} 个角色</span>
+        <span class="brutalist-telemetry text-muted-foreground">共 {{ total }} 个角色</span>
       </CardHeader>
 
       <CardContent class="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
@@ -79,7 +79,7 @@
                       @update:model-value="(value) => handleStatusChange(record, Boolean(value))"
                     />
                     <span
-                      class="w-7 text-left text-xs"
+                      class="w-7 text-left font-mono text-[11px] font-semibold"
                       :class="record.status === 1 ? 'text-success' : 'text-muted-foreground'"
                     >
                       {{ record.status === 1 ? '启用' : '禁用' }}
@@ -212,7 +212,7 @@
         class="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg"
         @interact-outside.prevent
       >
-        <DialogHeader class="shrink-0 border-b border-border/70 px-5 py-4">
+        <DialogHeader class="shrink-0 border-b border-border-strong/75 bg-table-header px-5 py-4">
           <DialogTitle>分配权限</DialogTitle>
           <DialogDescription>
             为角色「{{ activeRoleName }}」勾选可访问的菜单与按钮权限
@@ -227,7 +227,7 @@
             </Badge>
           </div>
 
-          <div class="min-h-0 flex-1 overflow-y-auto rounded-lg border border-border/80 bg-surface-subtle p-2">
+          <div class="min-h-0 flex-1 overflow-y-auto rounded-none border border-border-strong/80 bg-surface-subtle p-2">
             <div v-if="permissionLoading" class="flex items-center justify-center gap-2 py-12 text-xs text-muted-foreground">
               <Loader2 class="size-4 animate-spin text-primary" />
               正在加载权限树…
@@ -236,13 +236,13 @@
               <div
                 v-for="item in flatPermissionTree"
                 :key="item.node.id"
-                class="flex cursor-pointer items-center gap-2 rounded-md py-1.5 pr-2.5 text-[13px] transition-colors hover:bg-muted/70"
+                class="flex cursor-pointer items-center gap-2 rounded-none py-1.5 pr-2.5 text-[13px] transition-colors hover:bg-muted/70"
                 :style="{ paddingLeft: `${0.5 + item.depth * 1.25}rem` }"
                 @click="togglePermission(item.node, !isPermissionChecked(item.node.id))"
               >
                 <span
                   v-if="item.depth > 0"
-                  class="mr-0.5 inline-block h-3.5 w-2.5 shrink-0 rounded-bl-[3px] border-b border-l border-border/80"
+                  class="mr-0.5 inline-block h-3.5 w-2.5 shrink-0 rounded-none border-b border-l border-border-strong/70"
                 />
                 <Checkbox
                   :model-value="isPermissionChecked(item.node.id)"
@@ -261,7 +261,7 @@
                 </span>
                 <span
                   v-if="item.node.children.length"
-                  class="ml-auto text-[11px] text-muted-foreground tabular-nums"
+                  class="ml-auto font-mono text-[11px] text-muted-foreground tabular-nums"
                 >
                   {{ item.node.children.length }} 项
                 </span>

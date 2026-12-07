@@ -14,7 +14,7 @@
         <div
           v-for="(item, index) in value"
           :key="index"
-          class="flex items-center gap-2 rounded-md transition-colors"
+          class="flex items-center gap-2 rounded-none transition-colors"
         >
           <span class="w-5 shrink-0 text-right font-mono text-[11px] text-muted-foreground tabular-nums">
             {{ index }}
@@ -54,7 +54,7 @@
         <div
           v-for="(val, key) in value"
           :key="key"
-          class="mb-3 border-l border-border/80 pl-3.5 last:mb-0"
+          class="mb-3 border-l border-border-strong/60 pl-3.5 last:mb-0"
         >
           <div class="mb-1 font-mono text-xs font-medium text-muted-foreground">{{ key }}</div>
           <div class="flex flex-col gap-2">

@@ -1,7 +1,7 @@
 <template>
   <Dialog :open="open" @update:open="handleOpenChange">
     <DialogContent class="flex max-h-[88dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-      <DialogHeader class="shrink-0 border-b border-border/70 px-6 py-4 pr-12">
+      <DialogHeader class="shrink-0 border-b border-border-strong/75 bg-table-header px-6 py-4 pr-12">
         <div class="flex flex-wrap items-center gap-2">
           <DialogTitle class="flex items-center gap-2">
             <ShieldCheck class="size-4 text-primary" />
@@ -9,7 +9,7 @@
           </DialogTitle>
           <Badge :variant="form.enabled ? 'success' : 'neutral'">
             <span
-              class="size-1.5 rounded-full"
+              class="size-1.5 rounded-none"
               :class="form.enabled ? 'bg-success' : 'bg-muted-foreground/60'"
             />
             {{ form.enabled ? '已启用' : '未启用' }}
@@ -33,7 +33,7 @@
       <div v-else class="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
         <!-- 总开关 -->
         <section
-          class="flex items-center justify-between gap-4 rounded-xl border border-border/80 bg-surface-subtle/70 px-4 py-3.5"
+          class="flex items-center justify-between gap-4 rounded-none border border-border-strong/80 bg-surface-subtle/70 px-4 py-3.5"
         >
           <div class="space-y-0.5">
             <Label for="shell-policy-enabled" class="text-sm font-medium text-foreground">
@@ -51,7 +51,7 @@
         </section>
 
         <!-- 允许的解释器 -->
-        <section class="space-y-3 border-t border-border/70 pt-4">
+        <section class="space-y-3 border-t border-border-strong/60 pt-4">
           <div class="flex items-center justify-between gap-2">
             <div>
               <h3 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
@@ -70,11 +70,11 @@
             <label
               v-for="item in INTERPRETER_OPTIONS"
               :key="item.value"
-              class="flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 transition-colors"
+              class="flex items-start gap-2.5 rounded-none border px-3.5 py-2.5 transition-colors"
               :class="[
                 form.allowed_interpreters.includes(item.value)
-                  ? 'border-primary/50 bg-primary/5 text-foreground'
-                  : 'border-border/80 bg-background text-muted-foreground',
+                  ? 'border-border-strong bg-surface-subtle text-foreground'
+                  : 'border-border-strong/50 bg-background text-muted-foreground',
                 canEdit ? 'cursor-pointer hover:bg-muted/40' : 'cursor-not-allowed opacity-75',
               ]"
             >
@@ -101,7 +101,7 @@
           <div
             v-if="form.allowed_interpreters.includes('python3')"
             role="alert"
-            class="flex items-start gap-2.5 rounded-lg border border-warning/35 bg-warning/10 px-3.5 py-2.5 text-xs text-foreground"
+            class="flex items-start gap-2.5 rounded-none border border-warning/50 bg-warning/10 px-3.5 py-2.5 text-xs text-foreground"
           >
             <TriangleAlert class="mt-0.5 size-4 shrink-0 text-warning" />
             <div class="space-y-0.5 leading-relaxed">
@@ -114,7 +114,7 @@
         </section>
 
         <!-- 命令白名单 -->
-        <section class="space-y-2.5 border-t border-border/70 pt-4">
+        <section class="space-y-2.5 border-t border-border-strong/60 pt-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
@@ -156,7 +156,7 @@
           </div>
 
           <div
-            class="flex min-h-10 flex-wrap items-center gap-1.5 rounded-lg border border-border/80 bg-surface-subtle/50 p-2.5"
+            class="flex min-h-10 flex-wrap items-center gap-1.5 rounded-none border border-border-strong/80 bg-surface-subtle/50 p-2.5"
           >
             <span
               v-if="form.allowed_commands.length === 0"
@@ -174,7 +174,7 @@
               <button
                 v-if="canEdit"
                 type="button"
-                class="rounded-full p-0.5 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
+                class="rounded-none p-0.5 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
                 :aria-label="`移除白名单命令 ${cmd}`"
                 @click="removeTag(form.allowed_commands, cmd)"
               >
@@ -185,7 +185,7 @@
         </section>
 
         <!-- 命令黑名单 -->
-        <section class="space-y-2.5 border-t border-border/70 pt-4">
+        <section class="space-y-2.5 border-t border-border-strong/60 pt-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
@@ -221,7 +221,7 @@
           </div>
 
           <div
-            class="flex min-h-10 flex-wrap items-center gap-1.5 rounded-lg border border-border/80 bg-surface-subtle/50 p-2.5"
+            class="flex min-h-10 flex-wrap items-center gap-1.5 rounded-none border border-border-strong/80 bg-surface-subtle/50 p-2.5"
           >
             <span
               v-if="form.blocked_commands.length === 0"
@@ -239,7 +239,7 @@
               <button
                 v-if="canEdit"
                 type="button"
-                class="rounded-full p-0.5 transition-colors hover:bg-destructive/20"
+                class="rounded-none p-0.5 transition-colors hover:bg-destructive/20"
                 :aria-label="`移除黑名单命令 ${cmd}`"
                 @click="removeTag(form.blocked_commands, cmd)"
               >
@@ -250,7 +250,7 @@
         </section>
 
         <!-- 允许的工作目录 -->
-        <section class="space-y-2.5 border-t border-border/70 pt-4">
+        <section class="space-y-2.5 border-t border-border-strong/60 pt-4">
           <div>
             <h3 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
               允许的工作目录前缀
@@ -274,7 +274,7 @@
           </div>
 
           <div
-            class="flex min-h-10 flex-wrap items-center gap-1.5 rounded-lg border border-border/80 bg-surface-subtle/50 p-2.5"
+            class="flex min-h-10 flex-wrap items-center gap-1.5 rounded-none border border-border-strong/80 bg-surface-subtle/50 p-2.5"
           >
             <span
               v-if="form.allowed_work_dirs.length === 0"
@@ -293,7 +293,7 @@
               <button
                 v-if="canEdit"
                 type="button"
-                class="rounded-full p-0.5 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
+                class="rounded-none p-0.5 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
                 :aria-label="`移除目录 ${dir}`"
                 @click="removeTag(form.allowed_work_dirs, dir)"
               >
@@ -304,14 +304,14 @@
         </section>
 
         <!-- 语法防绕过选项与长度限制 -->
-        <section class="space-y-3 border-t border-border/70 pt-4">
+        <section class="space-y-3 border-t border-border-strong/60 pt-4">
           <h3 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
             语法防绕过与长度限制
           </h3>
 
           <div class="grid gap-2.5 sm:grid-cols-2">
             <div
-              class="flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-surface-subtle/40 px-3.5 py-2.5"
+              class="flex items-center justify-between gap-3 rounded-none border border-border-strong/75 bg-surface-subtle/40 px-3.5 py-2.5"
             >
               <div class="space-y-0.5">
                 <Label for="policy-block-subst" class="text-xs font-medium text-foreground">
@@ -329,7 +329,7 @@
             </div>
 
             <div
-              class="flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-surface-subtle/40 px-3.5 py-2.5"
+              class="flex items-center justify-between gap-3 rounded-none border border-border-strong/75 bg-surface-subtle/40 px-3.5 py-2.5"
             >
               <div class="space-y-0.5">
                 <Label for="policy-block-pipe" class="text-xs font-medium text-foreground">
@@ -347,7 +347,7 @@
             </div>
 
             <div
-              class="flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-surface-subtle/40 px-3.5 py-2.5"
+              class="flex items-center justify-between gap-3 rounded-none border border-border-strong/75 bg-surface-subtle/40 px-3.5 py-2.5"
             >
               <div class="space-y-0.5">
                 <Label for="policy-block-redirect" class="text-xs font-medium text-foreground">
@@ -365,7 +365,7 @@
             </div>
 
             <div
-              class="flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-surface-subtle/40 px-3.5 py-2.5"
+              class="flex items-center justify-between gap-3 rounded-none border border-border-strong/75 bg-surface-subtle/40 px-3.5 py-2.5"
             >
               <div class="space-y-0.5">
                 <Label for="policy-max-length" class="text-xs font-medium text-foreground">
@@ -390,7 +390,7 @@
         </section>
 
         <!-- AST 预检测试区 -->
-        <section class="space-y-3 border-t border-border/70 pt-4">
+        <section class="space-y-3 border-t border-border-strong/60 pt-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
@@ -456,7 +456,7 @@
 
           <div
             v-if="testResult"
-            class="space-y-2.5 rounded-lg border px-3.5 py-3 text-xs"
+            class="space-y-2.5 rounded-none border px-3.5 py-3 text-xs"
             :class="
               testResult.allowed
                 ? 'border-success/35 bg-success/5'
@@ -504,7 +504,7 @@
       </div>
 
       <DialogFooter
-        class="m-0 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/70 px-6 py-3.5 sm:justify-between"
+        class="m-0 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border-strong/75 px-6 py-3.5 sm:justify-between"
       >
         <div class="text-xs text-muted-foreground">
           <template v-if="meta.updated_by_name || meta.updated_at">

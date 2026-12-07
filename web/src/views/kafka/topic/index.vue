@@ -24,7 +24,7 @@
 
     <Card class="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0">
       <CardHeader
-        class="flex shrink-0 flex-col gap-3 border-b border-border/70 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+        class="flex shrink-0 flex-col gap-3 border-b border-border-strong/75 bg-table-header py-3.5 sm:flex-row sm:items-center sm:justify-between"
       >
         <div class="flex flex-wrap items-center gap-2">
           <div class="relative w-full sm:w-60 lg:w-68">
@@ -40,7 +40,7 @@
             <button
               v-if="searchForm.search"
               type="button"
-              class="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+              class="absolute right-2 top-1/2 -translate-y-1/2 rounded-none p-0.5 text-muted-foreground transition-colors hover:text-foreground"
               aria-label="清空搜索"
               @click="reset"
             >
@@ -58,7 +58,7 @@
         </div>
 
         <div class="flex items-center gap-2">
-          <span class="text-xs text-muted-foreground tabular-nums">
+          <span class="brutalist-telemetry text-muted-foreground">
             共 {{ pagination.total }} 个主题
           </span>
           <Button variant="outline" size="sm" :disabled="loading" @click="fetchData">
@@ -173,7 +173,7 @@
     <!-- 新建 / 编辑主题 -->
     <Dialog :open="visible" @update:open="handleTopicDialogOpenChange">
       <DialogContent class="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
-        <DialogHeader class="shrink-0 border-b border-border/70 px-6 py-4 pr-12">
+        <DialogHeader class="shrink-0 border-b border-border-strong/75 bg-table-header px-6 py-4 pr-12">
           <DialogTitle>{{ isEditTopic ? '编辑主题' : '新增主题' }}</DialogTitle>
           <DialogDescription>
             {{ isEditTopic ? '仅支持增加该主题的分区数。' : '在当前集群创建一个新的 Kafka 主题。' }}
@@ -249,7 +249,7 @@
     <!-- 消费消息 -->
     <Dialog :open="consumerVisible" @update:open="handleConsumerDialogOpenChange">
       <DialogContent class="flex max-h-[86dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-        <DialogHeader class="shrink-0 border-b border-border/70 px-6 py-4 pr-12">
+        <DialogHeader class="shrink-0 border-b border-border-strong/75 bg-table-header px-6 py-4 pr-12">
           <DialogTitle>消费消息</DialogTitle>
           <DialogDescription>
             为 <code class="code-inline">{{ consumerForm.name || '当前主题' }}</code> 指定分区与起始偏移量并跳转浏览
@@ -343,7 +343,7 @@
                 <div
                   v-for="(message, index) in messages"
                   :key="index"
-                  class="space-y-2 rounded-lg border border-border/80 bg-surface-subtle p-3 text-xs"
+                  class="space-y-2 rounded-none border border-border-strong/80 bg-surface-subtle p-3 text-xs"
                 >
                   <div class="flex flex-wrap items-center gap-2 text-muted-foreground">
                     <Badge variant="info" class="font-mono tabular-nums">

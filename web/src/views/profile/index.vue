@@ -5,26 +5,26 @@
     <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
       <!-- 左侧账号概览 -->
       <Card class="gap-0 self-start py-0 lg:col-span-4">
-        <div class="flex flex-col items-center border-b border-border/70 px-6 py-7 text-center">
-          <Avatar class="size-24 ring-2 ring-border/80">
+        <div class="flex flex-col items-center border-b border-border-strong/75 bg-table-header/50 px-6 py-7 text-center">
+          <Avatar class="size-24 rounded-none border-2 border-border-strong">
             <AvatarImage v-if="userInfo?.avatar" :src="userInfo.avatar" alt="用户头像" />
-            <AvatarFallback class="bg-foreground text-xl font-semibold text-background">
+            <AvatarFallback class="rounded-none bg-foreground font-mono text-xl font-bold text-background">
               {{ avatarInitials }}
             </AvatarFallback>
           </Avatar>
 
-          <h2 class="mt-4 text-base font-semibold tracking-tight text-foreground">
+          <h2 class="mt-4 text-base font-bold tracking-[-0.02em] text-foreground">
             {{ userInfo?.nickname || userInfo?.username || '管理员' }}
           </h2>
           <p class="mt-0.5 font-mono text-xs text-muted-foreground">
             @{{ userInfo?.username || '-' }}
           </p>
-          <p class="mt-2.5 text-[11px] text-muted-foreground">
+          <p class="mt-2.5 font-mono text-[11px] text-muted-foreground">
             可在右侧基本资料中配置头像图片链接
           </p>
         </div>
 
-        <dl class="divide-y divide-border/70 px-6 py-2 text-[13px]">
+        <dl class="divide-y divide-border-strong/40 px-6 py-2 text-[13px]">
           <div
             v-for="item in userDescriptions"
             :key="item.label"
@@ -49,16 +49,16 @@
       <div class="space-y-5 lg:col-span-8">
         <!-- 修改基本资料 -->
         <Card class="gap-0 py-0">
-          <CardHeader class="border-b border-border/70 py-4">
+          <CardHeader class="border-b border-border-strong/75 bg-table-header py-3.5">
             <div class="flex items-center gap-2.5">
               <div
-                class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
+                class="flex size-7 items-center justify-center rounded-none border border-border-strong bg-card text-foreground"
               >
                 <UserRound class="size-3.5" />
               </div>
               <div>
-                <CardTitle class="text-sm font-semibold">基本资料</CardTitle>
-                <CardDescription class="text-xs">更新你的显示昵称与常用联系邮箱</CardDescription>
+                <CardTitle class="text-[13px] font-bold tracking-[0.04em] uppercase">基本资料</CardTitle>
+                <CardDescription class="font-mono text-[11px]">更新你的显示昵称与常用联系邮箱</CardDescription>
               </div>
             </div>
           </CardHeader>
@@ -103,7 +103,7 @@
                 </p>
               </div>
 
-              <div class="flex justify-end border-t border-border/70 pt-4">
+              <div class="flex justify-end border-t border-border-strong/60 pt-4">
                 <Button type="submit" :disabled="updating">
                   <Loader2 v-if="updating" class="size-4 animate-spin" />
                   {{ updating ? '保存中…' : '保存修改' }}
@@ -115,16 +115,16 @@
 
         <!-- 修改密码 -->
         <Card class="gap-0 py-0">
-          <CardHeader class="border-b border-border/70 py-4">
+          <CardHeader class="border-b border-border-strong/75 bg-table-header py-3.5">
             <div class="flex items-center gap-2.5">
               <div
-                class="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-muted/70 text-foreground/80"
+                class="flex size-7 items-center justify-center rounded-none border border-border-strong bg-card text-foreground"
               >
                 <ShieldCheck class="size-3.5" />
               </div>
               <div>
-                <CardTitle class="text-sm font-semibold">修改密码</CardTitle>
-                <CardDescription class="text-xs">定期更新密码有助于保护你的控制台账号安全</CardDescription>
+                <CardTitle class="text-[13px] font-bold tracking-[0.04em] uppercase">修改密码</CardTitle>
+                <CardDescription class="font-mono text-[11px]">定期更新密码有助于保护你的控制台账号安全</CardDescription>
               </div>
             </div>
           </CardHeader>
@@ -149,7 +149,7 @@
                     />
                     <button
                       type="button"
-                      class="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                      class="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-none text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                       :aria-label="showPassword.old ? '隐藏密码' : '显示密码'"
                       @click="showPassword.old = !showPassword.old"
                     >
@@ -180,7 +180,7 @@
                       />
                       <button
                         type="button"
-                        class="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        class="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-none text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                         :aria-label="showPassword.new ? '隐藏密码' : '显示密码'"
                         @click="showPassword.new = !showPassword.new"
                       >
@@ -210,7 +210,7 @@
                       />
                       <button
                         type="button"
-                        class="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        class="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-none text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                         :aria-label="showPassword.confirm ? '隐藏密码' : '显示密码'"
                         @click="showPassword.confirm = !showPassword.confirm"
                       >
@@ -225,7 +225,7 @@
                 </div>
               </div>
 
-              <div class="flex justify-end border-t border-border/70 pt-4">
+              <div class="flex justify-end border-t border-border-strong/60 pt-4">
                 <Button type="submit" :disabled="updatingPassword">
                   <Loader2 v-if="updatingPassword" class="size-4 animate-spin" />
                   {{ updatingPassword ? '修改中…' : '更新密码' }}

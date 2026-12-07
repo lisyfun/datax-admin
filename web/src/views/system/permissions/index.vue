@@ -14,7 +14,7 @@
 
     <Card class="flex min-h-0 flex-1 flex-col gap-0 py-0">
       <CardHeader
-        class="flex shrink-0 flex-row flex-wrap items-center justify-between gap-3 border-b border-border/70 py-3"
+        class="flex shrink-0 flex-row flex-wrap items-center justify-between gap-3 border-b border-border-strong/75 bg-table-header py-3"
       >
         <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <div class="relative w-full sm:w-64 lg:w-72">
@@ -30,7 +30,7 @@
             <button
               v-if="searchKeyword"
               type="button"
-              class="absolute right-1.5 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              class="absolute right-1.5 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-none text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               aria-label="清空搜索"
               @click="searchKeyword = ''"
             >
@@ -55,7 +55,7 @@
           </Button>
         </div>
 
-        <span class="text-xs text-muted-foreground tabular-nums">
+        <span class="brutalist-telemetry text-muted-foreground">
           显示 {{ displayedPermissions.length }} / 共 {{ flatPermissions.length }} 项
         </span>
       </CardHeader>
@@ -93,7 +93,7 @@
                   >
                     <span
                       v-if="row.depth > 0"
-                      class="inline-block h-3.5 w-2.5 shrink-0 rounded-bl-[3px] border-b border-l border-border/80"
+                      class="inline-block h-3.5 w-2.5 shrink-0 rounded-none border-b border-l border-border-strong/70"
                     />
                     <Folder
                       v-if="row.item.type === 'menu'"
@@ -227,7 +227,7 @@
     <!-- 权限表单对话框（固定头尾 + 内部滚动） -->
     <Dialog :open="showPermissionForm" @update:open="handlePermissionFormOpenChange">
       <DialogContent class="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-        <DialogHeader class="shrink-0 border-b border-border/70 px-5 py-4">
+        <DialogHeader class="shrink-0 border-b border-border-strong/75 bg-table-header px-5 py-4">
           <DialogTitle>{{ isEdit ? '编辑权限' : '新增权限' }}</DialogTitle>
           <DialogDescription>配置权限类型、层级关系与路由访问参数</DialogDescription>
         </DialogHeader>
@@ -335,8 +335,8 @@
 
             <!-- 菜单路由配置 -->
             <template v-if="formData.type === 'menu'">
-              <div class="space-y-4 border-t border-border/70 pt-4">
-                <div class="text-xs font-medium text-muted-foreground">路由与跳转配置</div>
+              <div class="space-y-4 border-t border-border-strong/60 pt-4">
+                <div class="brutalist-kicker">路由与跳转配置</div>
 
                 <div class="space-y-1.5">
                   <Label>链接类型</Label>
@@ -422,7 +422,7 @@
               </div>
 
               <!-- 菜单显示选项 -->
-              <div class="grid gap-4 border-t border-border/70 pt-4 sm:grid-cols-2">
+              <div class="grid gap-4 border-t border-border-strong/60 pt-4 sm:grid-cols-2">
                 <div class="space-y-1.5">
                   <Label>侧边栏显示</Label>
                   <RadioGroup v-model="hiddenModel" class="flex items-center gap-6">

@@ -2,7 +2,7 @@
   <div class="space-y-5">
     <!-- 连接信息 -->
     <section class="space-y-4">
-      <h4 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+      <h4 class="brutalist-kicker">
         连接配置
       </h4>
 
@@ -109,8 +109,8 @@
     </section>
 
     <!-- 抽取配置 -->
-    <section class="space-y-4 border-t border-border/70 pt-4">
-      <h4 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+    <section class="space-y-4 border-t border-border-strong/60 pt-4">
+      <h4 class="brutalist-kicker">
         抽取配置
       </h4>
 

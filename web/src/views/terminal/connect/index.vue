@@ -2,7 +2,7 @@
   <div class="terminal-connect" :class="{ 'fullscreen-mode': isFullscreen }">
     <div class="flex h-full min-h-0 flex-col overflow-hidden">
       <!-- 顶部工作台工具栏 -->
-      <header class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/80 bg-card px-4 py-2.5">
+      <header class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border-strong bg-table-header px-4 py-2.5">
         <div class="flex min-w-0 items-center gap-2.5">
           <Button
             variant="ghost"
@@ -15,7 +15,7 @@
             <ArrowLeft class="size-4" />
           </Button>
           <span
-            class="flex size-7 shrink-0 items-center justify-center rounded-md border border-border/80 bg-surface-subtle text-primary"
+            class="flex size-7 shrink-0 items-center justify-center rounded-none border border-border-strong bg-card text-foreground"
           >
             <TerminalIcon class="size-3.5" />
           </span>
@@ -34,7 +34,7 @@
               class="gap-1.5"
             >
               <span
-                class="size-1.5 rounded-full"
+                class="size-1.5 rounded-none"
                 :class="
                   connected
                     ? 'bg-success'
@@ -51,7 +51,7 @@
         <div class="flex flex-wrap items-center gap-1.5">
           <!-- 字号控制组 -->
           <div
-            class="inline-flex items-center rounded-lg border border-border/80 bg-surface-subtle/60 p-0.5"
+            class="inline-flex items-center rounded-none border border-border-strong/80 bg-card p-0.5"
             title="字体大小"
           >
             <Button
@@ -81,7 +81,7 @@
 
           <!-- 行高控制组 -->
           <div
-            class="hidden items-center rounded-lg border border-border/80 bg-surface-subtle/60 p-0.5 sm:inline-flex"
+            class="hidden items-center rounded-none border border-border-strong/80 bg-card p-0.5 sm:inline-flex"
             title="行高"
           >
             <Button
@@ -174,7 +174,7 @@
       <!-- 主机元信息条 -->
       <div
         v-if="terminalInfo && showInfoPanel"
-        class="terminal-info shrink-0 border-b border-border/70 bg-surface-subtle/70 px-4 py-2.5"
+        class="terminal-info shrink-0 border-b border-border-strong/80 bg-surface-subtle px-4 py-2.5"
       >
         <dl class="grid grid-cols-2 gap-x-6 gap-y-2 text-xs sm:grid-cols-3 lg:grid-cols-6">
           <div v-for="item in terminalInfoData" :key="item.label" class="min-w-0">
@@ -201,7 +201,7 @@
       >
         <template v-if="!connected">
           <div class="terminal-placeholder">
-            <div class="mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-zinc-300">
+            <div class="mx-auto mb-4 flex size-14 items-center justify-center rounded-none border border-white/25 bg-white/[0.04] text-zinc-300">
               <TerminalIcon class="size-6" />
             </div>
             <h2 class="text-base font-medium text-zinc-100">
@@ -256,7 +256,7 @@
         <div class="flex min-w-0 items-center gap-2.5">
           <span class="inline-flex items-center gap-1.5">
             <span
-              class="size-1.5 rounded-full"
+              class="size-1.5 rounded-none"
               :class="connected ? 'bg-emerald-400' : connecting ? 'bg-sky-400' : 'bg-zinc-500'"
             />
             <span class="text-zinc-300">{{ connected ? 'SSH CONNECTED' : connecting ? 'CONNECTING' : 'DISCONNECTED' }}</span>
@@ -1393,19 +1393,20 @@ body.terminal-fullscreen-body {
 /* 复制粘贴操作反馈 */
 .action-feedback {
   position: absolute;
-  background-color: rgba(15, 23, 42, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(8px);
+  background-color: #0f131a;
+  border: 1px solid rgba(255, 255, 255, 0.28);
   color: #f8fafc;
   padding: 6px 12px;
-  border-radius: 9999px;
-  font-size: 12px;
-  font-weight: 500;
+  border-radius: 0px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   display: flex;
   align-items: center;
   gap: 6px;
   z-index: 100;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: 3px 3px 0 0 #000000;
 }
 
 .action-feedback.copy-feedback {

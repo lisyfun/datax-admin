@@ -24,7 +24,7 @@
 
     <Card class="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0">
       <CardHeader
-        class="flex shrink-0 flex-col gap-3 border-b border-border/70 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+        class="flex shrink-0 flex-col gap-3 border-b border-border-strong/75 bg-table-header py-3.5 sm:flex-row sm:items-center sm:justify-between"
       >
         <div class="flex flex-wrap items-center gap-2">
           <div class="relative w-full sm:w-60 lg:w-68">
@@ -40,7 +40,7 @@
             <button
               v-if="searchForm.name"
               type="button"
-              class="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+              class="absolute right-2 top-1/2 -translate-y-1/2 rounded-none p-0.5 text-muted-foreground transition-colors hover:text-foreground"
               aria-label="清空任务名称"
               @click="handleClearName"
             >
@@ -208,11 +208,11 @@
                   </TableCell>
                   <TableCell>
                     <Badge v-if="record.status === 1" variant="success">
-                      <span class="size-1.5 rounded-full bg-success" />
+                      <span class="size-1.5 rounded-none bg-success" />
                       运行中
                     </Badge>
                     <Badge v-else variant="neutral">
-                      <span class="size-1.5 rounded-full bg-muted-foreground/60" />
+                      <span class="size-1.5 rounded-none bg-muted-foreground/60" />
                       已停止
                     </Badge>
                   </TableCell>
