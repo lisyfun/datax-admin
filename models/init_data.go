@@ -15,9 +15,46 @@ import (
 	"gorm.io/gorm"
 )
 
+// builtinMenuSync 内置菜单的规范结构，启动时按 code 校正已有数据库，
+// 避免历史安装沿用旧的菜单名、父级或组件路径。
+var builtinMenuSync = map[string]struct {
+	name      string
+	parentID  uint
+	path      string
+	component string
+}{
+	"tools.kafka":  {name: "Kafka 管理", parentID: 1, path: "kafka", component: "views/kafka/index.vue"},
+	"tools.redis":  {name: "Redis 管理", parentID: 1, path: "redis", component: "views/redis/index.vue"},
+}
+
+// syncBuiltinMenus 幂等校正内置菜单结构（含软删除记录）。
+func syncBuiltinMenus() {
+	for code, want := range builtinMenuSync {
+		result := DB.Unscoped().Model(&Permission{}).
+			Where("code = ? AND (name <> ? OR parent_id <> ? OR path <> ? OR component <> ?)",
+				code, want.name, want.parentID, want.path, want.component).
+			Updates(map[string]any{
+				"name":      want.name,
+				"parent_id": want.parentID,
+				"path":      want.path,
+				"component": want.component,
+			})
+		if result.Error != nil {
+			logger.Error("校正内置菜单失败 (code=%s): %v", code, result.Error)
+			continue
+		}
+		if result.RowsAffected > 0 {
+			logger.Info("已校正内置菜单结构: %s", code)
+		}
+	}
+}
+
 // InitDefaultData 初始化默认数据
 func InitDefaultData() error {
 	logger.Info("开始初始化默认数据...")
+
+	// 无论是否跳过默认数据初始化，都要先校正内置菜单结构
+	syncBuiltinMenus()
 
 	// 检查是否强制重置
 	forceReset := config.GlobalConfig.Init.ForceReset
@@ -176,7 +213,7 @@ func createDefaultPermissions(tx *gorm.DB) error {
 		{ID: 9, Name: "工具管理", Code: "tools", Type: "menu", ParentID: uintPtr(1), Path: "tools", Component: "views/tools/index.vue", Icon: "icon-common", Sort: 4, Status: 1, Hidden: 0, Cache: 1},
 		{ID: 10, Name: "格式化工具", Code: "tools.json-formatter", Type: "menu", ParentID: uintPtr(9), Path: "json-formatter", Component: "views/tools/JsonFormatter.vue", Icon: "icon-code", Sort: 0, Status: 1, Hidden: 0, Cache: 1},
 		{ID: 11, Name: "加解密工具", Code: "tools.crypto", Type: "menu", ParentID: uintPtr(9), Path: "crypto", Component: "views/tools/Crypto.vue", Icon: "icon-lock", Sort: 1, Status: 1, Hidden: 0, Cache: 1},
-		{ID: 12, Name: "消息管理", Code: "tools.kafka", Type: "menu", ParentID: uintPtr(1), Path: "kafka", Component: "views/kafka/index.vue", Icon: "icon-apps", Sort: 3, Status: 1, Hidden: 0, Cache: 1},
+		{ID: 12, Name: "Kafka 管理", Code: "tools.kafka", Type: "menu", ParentID: uintPtr(1), Path: "kafka", Component: "views/kafka/index.vue", Icon: "icon-apps", Sort: 3, Status: 1, Hidden: 0, Cache: 1},
 		{ID: 13, Name: "集群管理", Code: "tools.kafka.cluster", Type: "menu", ParentID: uintPtr(12), Path: "cluster", Component: "views/kafka/cluster/index.vue", Icon: "icon-apps", Sort: 0, Status: 1, Hidden: 0, Cache: 1},
 		{ID: 14, Name: "主题管理", Code: "tools.kafka.topic", Type: "menu", ParentID: uintPtr(12), Path: "kafka/cluster/:clusterId/topic", Component: "views/kafka/topic/index.vue", Icon: "", Sort: 1, Status: 1, Hidden: 1, Cache: 1},
 		{ID: 15, Name: "消息列表", Code: "tools.kafka.message", Type: "menu", ParentID: uintPtr(12), Path: "kafka/clusters/:clusterId/topics/:topicName/messages", Component: "views/kafka/topic/components/MessageList.vue", Icon: "", Sort: 2, Status: 1, Hidden: 1, Cache: 1},
@@ -245,7 +282,7 @@ func createDefaultPermissions(tx *gorm.DB) error {
 		{ID: 62, Name: "Kafka 消息查询", Code: "tools.kafka.message.query", Type: "button", ParentID: uintPtr(15), Path: "", Component: "", Icon: "", Sort: 0, Status: 1, Hidden: 0, Cache: 0},
 
 		// Redis 管理
-		{ID: 1008, Name: "Redis 管理", Code: "tools.redis", Type: "menu", ParentID: uintPtr(9), Path: "redis", Component: "views/tools/redis/index.vue", Icon: "icon-database", Sort: 2, Status: 1, Hidden: 0, Cache: 0},
+		{ID: 1008, Name: "Redis 管理", Code: "tools.redis", Type: "menu", ParentID: uintPtr(1), Path: "redis", Component: "views/redis/index.vue", Icon: "icon-database", Sort: 4, Status: 1, Hidden: 0, Cache: 0},
 		{ID: 1009, Name: "Redis 查询", Code: "tools.redis.query", Type: "button", ParentID: uintPtr(1008), Path: "", Component: "", Icon: "", Sort: 0, Status: 1, Hidden: 0, Cache: 0},
 		{ID: 1010, Name: "Redis 设置", Code: "tools.redis.set", Type: "button", ParentID: uintPtr(1008), Path: "", Component: "", Icon: "", Sort: 0, Status: 1, Hidden: 0, Cache: 0},
 		{ID: 1011, Name: "Redis 删除", Code: "tools.redis.del", Type: "button", ParentID: uintPtr(1008), Path: "", Component: "", Icon: "", Sort: 0, Status: 1, Hidden: 0, Cache: 0},

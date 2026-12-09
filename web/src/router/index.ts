@@ -39,6 +39,7 @@ export const appRoutes: AppRouteRecordRaw[] = [
       requiresAuth: true,
     },
     children: [
+      // ── 概览 ──────────────────────────────────────────────
       {
         path: 'dashboard',
         name: 'Dashboard',
@@ -63,6 +64,7 @@ export const appRoutes: AppRouteRecordRaw[] = [
         },
       },
 
+      // ── 数据与调度 ────────────────────────────────────────
       {
         path: 'job',
         name: 'Job',
@@ -101,6 +103,8 @@ export const appRoutes: AppRouteRecordRaw[] = [
           },
         ],
       },
+
+      // ── 运维与工具 ────────────────────────────────────────
       {
         path: 'terminal',
         name: 'Terminal',
@@ -140,62 +144,12 @@ export const appRoutes: AppRouteRecordRaw[] = [
         ],
       },
       {
-            path: 'kafka',
-            name: 'Kafka',
-            component: () => import('@/views/kafka/index.vue'),
-            meta: {
-              title: 'KAFKA 管理',
-              requiresAuth: true,
-              icon: 'icon-apps',
-               order: 3,
-            },
-            redirect: '/kafka/cluster',
-            children: [
-              {
-                path: 'cluster',
-                name: 'KafkaCluster',
-                component: () => import('@/views/kafka/cluster/index.vue'),
-                meta: {
-                  title: '集群管理',
-                  requiresAuth: true,
-                  roles: ['*'],
-                  icon: 'icon-apps',
-                  permission: 'tools.kafka.cluster',
-                },
-              },
-              {
-                path: 'cluster/:clusterId/topic',
-                name: 'KafkaTopic',
-                component: () => import('@/views/kafka/topic/index.vue'),
-                meta: {
-                  title: '主题管理',
-                  requiresAuth: true,
-                  roles: ['*'],
-                  hideInMenu: true,
-                  permission: 'tools.kafka.topic',
-                },
-              },
-              {
-                path: 'clusters/:clusterId/topics/:topicName/messages',
-                name: 'KafkaMessage',
-                component: () => import('@/views/kafka/topic/components/MessageList.vue'),
-                meta: {
-                  title: '消息列表',
-                  requiresAuth: true,
-                  roles: ['*'],
-                  hideInMenu: true,
-                  permission: 'tools.kafka.message',
-                },
-              },
-            ],
-          },
-      {
         path: 'tools',
         name: 'Tools',
         component: () => import('@/views/tools/index.vue'),
         redirect: '/tools/json-formatter',
         meta: {
-          title: '工具箱',
+          title: '工具管理',
           requiresAuth: true,
           icon: 'icon-common',
           order: 4,
@@ -225,22 +179,75 @@ export const appRoutes: AppRouteRecordRaw[] = [
               permission: 'tools.crypto',
             },
           },
-
-          {
-            path: 'redis',
-            name: 'Redis',
-            component: () => import('@/views/tools/redis/index.vue'),
-            meta: {
-              title: 'Redis 管理',
-              requiresAuth: true,
-              icon: 'icon-database',
-              roles: ['*'],
-              permission: 'tools.redis',
-            },
-          },
-
         ],
       },
+
+      // ── 中间件管理 ────────────────────────────────────────
+      {
+        path: 'redis',
+        name: 'Redis',
+        component: () => import('@/views/redis/index.vue'),
+        meta: {
+          title: 'Redis 管理',
+          requiresAuth: true,
+          icon: 'icon-database',
+          roles: ['*'],
+          permission: 'tools.redis',
+          order: 4,
+        },
+      },
+      {
+        path: 'kafka',
+        name: 'Kafka',
+        component: () => import('@/views/kafka/index.vue'),
+        redirect: '/kafka/cluster',
+        meta: {
+          title: 'Kafka 管理',
+          requiresAuth: true,
+          icon: 'icon-apps',
+          order: 3,
+        },
+        children: [
+          {
+            path: 'cluster',
+            name: 'KafkaCluster',
+            component: () => import('@/views/kafka/cluster/index.vue'),
+            meta: {
+              title: '集群管理',
+              requiresAuth: true,
+              roles: ['*'],
+              icon: 'icon-apps',
+              permission: 'tools.kafka.cluster',
+            },
+          },
+          {
+            path: 'cluster/:clusterId/topic',
+            name: 'KafkaTopic',
+            component: () => import('@/views/kafka/topic/index.vue'),
+            meta: {
+              title: '主题管理',
+              requiresAuth: true,
+              roles: ['*'],
+              hideInMenu: true,
+              permission: 'tools.kafka.topic',
+            },
+          },
+          {
+            path: 'clusters/:clusterId/topics/:topicName/messages',
+            name: 'KafkaMessage',
+            component: () => import('@/views/kafka/topic/components/MessageList.vue'),
+            meta: {
+              title: '消息列表',
+              requiresAuth: true,
+              roles: ['*'],
+              hideInMenu: true,
+              permission: 'tools.kafka.message',
+            },
+          },
+        ],
+      },
+
+      // ── 隐藏路由 ──────────────────────────────────────────
       {
         path: 'external-iframe',
         name: 'ExternalIframe',
@@ -252,6 +259,8 @@ export const appRoutes: AppRouteRecordRaw[] = [
           roles: ['*'],
         },
       },
+
+      // ── 系统管理 ──────────────────────────────────────────
       {
         path: 'system',
         name: 'System',

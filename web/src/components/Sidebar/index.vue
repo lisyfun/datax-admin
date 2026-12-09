@@ -554,8 +554,15 @@ function resolveGroupKey(menu: PermissionInfo): string {
   const seg = (menu.path || '').replace(/^\/+/, '').split('/')[0].toLowerCase()
   const code = (menu.code || '').toLowerCase()
   if (seg === 'dashboard' || code === 'dashboard') return 'overview'
-  if (seg === 'job' || seg === 'kafka' || code.startsWith('job') || code.startsWith('kafka')) {
-    return 'data'
+  if (seg === 'job' || code.startsWith('job')) return 'data'
+  // Kafka 与 Redis 统一归入「中间件管理」分组
+  if (
+    seg === 'kafka' ||
+    seg === 'redis' ||
+    code.startsWith('kafka') ||
+    code.startsWith('tools.redis')
+  ) {
+    return 'middleware'
   }
   if (
     seg === 'terminal' ||
@@ -572,6 +579,7 @@ function resolveGroupKey(menu: PermissionInfo): string {
 const GROUP_META: Array<{ key: string; label: string }> = [
   { key: 'overview', label: '概览' },
   { key: 'data', label: '数据与调度' },
+  { key: 'middleware', label: '中间件管理' },
   { key: 'ops', label: '运维与工具' },
   { key: 'system', label: '系统管理' },
   { key: 'other', label: '更多功能' },
