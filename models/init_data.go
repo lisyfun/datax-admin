@@ -23,8 +23,8 @@ var builtinMenuSync = map[string]struct {
 	path      string
 	component string
 }{
-	"tools.kafka":  {name: "Kafka 管理", parentID: 1, path: "kafka", component: "views/kafka/index.vue"},
-	"tools.redis":  {name: "Redis 管理", parentID: 1, path: "redis", component: "views/redis/index.vue"},
+	"tools.kafka": {name: "Kafka 管理", parentID: 1, path: "kafka", component: "views/kafka/index.vue"},
+	"tools.redis": {name: "Redis 管理", parentID: 1, path: "redis", component: "views/redis/index.vue"},
 }
 
 // syncBuiltinMenus 幂等校正内置菜单结构（含软删除记录）。
@@ -45,6 +45,86 @@ func syncBuiltinMenus() {
 		}
 		if result.RowsAffected > 0 {
 			logger.Info("已校正内置菜单结构: %s", code)
+		}
+	}
+}
+
+// syncSecurityPermissions 幂等补齐「系统管理 → 安全设置」菜单与按钮权限。
+// 该页面仅管理员可访问，管理员在权限查询中会直接返回全部菜单，因此无需额外分配角色权限；
+// 使用按 code 查询而不是固定 ID，避免与用户自定义权限的 ID 冲突。
+func syncSecurityPermissions() {
+	type securityPermissionRule struct {
+		Name       string
+		Code       string
+		Type       string
+		ParentCode string
+		Path       string
+		Component  string
+		Icon       string
+		Sort       int
+	}
+
+	rules := []securityPermissionRule{
+		{
+			Name:       "安全设置",
+			Code:       "system.security",
+			Type:       "menu",
+			ParentCode: "system",
+			Path:       "security",
+			Component:  "views/system/security/index.vue",
+			Icon:       "icon-safe",
+			Sort:       3,
+		},
+		{Name: "安全设置查询", Code: "system.security.query", Type: "button", ParentCode: "system.security"},
+		{Name: "安全设置修改", Code: "system.security.update", Type: "button", ParentCode: "system.security"},
+	}
+
+	for _, rule := range rules {
+		var existing Permission
+		err := DB.Unscoped().Where("code = ?", rule.Code).First(&existing).Error
+		if err == nil {
+			if existing.DeletedAt.Valid {
+				if restoreErr := DB.Unscoped().Model(&existing).Update("deleted_at", nil).Error; restoreErr != nil {
+					logger.Error("恢复安全设置权限失败 (code=%s): %v", rule.Code, restoreErr)
+				}
+			}
+			continue
+		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			logger.Error("查询安全设置权限失败 (code=%s): %v", rule.Code, err)
+			continue
+		}
+
+		var parentID *uint
+		if rule.ParentCode != "" {
+			var parent Permission
+			if parentErr := DB.Where("code = ?", rule.ParentCode).First(&parent).Error; parentErr != nil {
+				logger.Error("安全设置权限的父级菜单不存在 (code=%s parent=%s): %v", rule.Code, rule.ParentCode, parentErr)
+				continue
+			}
+			pid := parent.ID
+			parentID = &pid
+		}
+
+		cache := 1
+		if rule.Type == "button" {
+			cache = 0
+		}
+		permission := Permission{
+			Name:      rule.Name,
+			Code:      rule.Code,
+			Type:      rule.Type,
+			ParentID:  parentID,
+			Path:      rule.Path,
+			Component: rule.Component,
+			Icon:      rule.Icon,
+			Sort:      rule.Sort,
+			Status:    1,
+			Hidden:    0,
+			Cache:     cache,
+		}
+		if createErr := DB.Create(&permission).Error; createErr != nil {
+			logger.Error("创建安全设置权限失败 (code=%s): %v", rule.Code, createErr)
 		}
 	}
 }
@@ -80,6 +160,9 @@ func InitDefaultData() error {
 		logger.Info("如需重新初始化，请在配置文件中设置 init.force_reset: true")
 		// 即使跳过初始化，也校正一次序列，修复历史版本显式 ID 初始化导致的滞后。
 		syncSequencesBestEffort()
+		// 老部署升级后补齐新增的安全设置菜单，避免管理后台看不到入口。
+		// 必须放在序列校正之后：该菜单使用自增 ID，PostgreSQL 下序列未推进会主键冲突。
+		syncSecurityPermissions()
 		return nil
 	}
 
@@ -137,6 +220,10 @@ func InitDefaultData() error {
 	// 初始化使用显式主键（管理员 ID=1、权限固定 ID），PostgreSQL 不会自动推进序列，
 	// 这里统一校正，确保后续自增插入不会主键冲突。
 	syncSequencesBestEffort()
+
+	// 补齐安全设置菜单与按钮权限（全新安装与老部署升级都走这里）。
+	// 必须放在序列校正之后：该菜单使用自增 ID，PostgreSQL 下序列未推进会主键冲突。
+	syncSecurityPermissions()
 	return nil
 }
 

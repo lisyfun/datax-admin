@@ -119,6 +119,7 @@ func AutoMigrate() error {
 		&OperationLog{},
 		&RedisConnection{},
 		&ShellSecurityPolicy{},
+		&SecuritySetting{},
 	}
 
 	var firstErr error

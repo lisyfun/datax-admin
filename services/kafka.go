@@ -28,13 +28,14 @@ var (
 )
 
 // newKafkaTLSConfig 构建 Kafka 客户端 TLS 配置。
-// 默认校验 broker 证书与主机名；仅当 kafka.insecure_skip_verify=true 时跳过，
-// 也可通过 kafka.ca_file 指定自签 CA。
+// 默认校验 broker 证书与主机名；仅当安全设置中开启「跳过 TLS 证书校验」时跳过，
+// 也可通过配置文件 kafka.ca_file 指定自签 CA。
 func newKafkaTLSConfig() *tls.Config {
+	security := GetSecuritySettingsService().Get()
 	cfg := &tls.Config{
 		MinVersion: tls.VersionTLS12,
-		// 由 kafka.insecure_skip_verify 控制，默认 false（校验证书与主机名）
-		InsecureSkipVerify: config.GlobalConfig.Kafka.InsecureSkipVerify, // #nosec G402 -- 配置项控制，默认安全
+		// 由「系统管理 → 安全设置」动态控制，默认 false（校验证书与主机名）
+		InsecureSkipVerify: security.KafkaInsecureSkipVerify, // #nosec G402 -- 配置项控制，默认安全
 	}
 	if pool := kafkaRootCAs(); pool != nil {
 		cfg.RootCAs = pool

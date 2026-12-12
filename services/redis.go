@@ -30,7 +30,7 @@ const (
 	maxRedisCountIterations = 200
 	maxRedisCollectionItems = 1000
 	// MaxRedisBulkLines 批量 CLI 单次允许的最大命令条数
-	MaxRedisBulkLines = 100
+	MaxRedisBulkLines  = 100
 	redisLookupTimeout = 5 * time.Second
 )
 
@@ -40,13 +40,14 @@ var (
 )
 
 // newRedisTLSConfig 构建 Redis 客户端 TLS 配置。
-// 默认校验证书与主机名；仅当 redis.insecure_skip_verify=true 时跳过，
-// 也可通过 redis.ca_file 指定自签 CA。
+// 默认校验证书与主机名；仅当安全设置中开启「跳过 TLS 证书校验」时跳过，
+// 也可通过配置文件 redis.ca_file 指定自签 CA。
 func newRedisTLSConfig(host string) *tls.Config {
+	security := GetSecuritySettingsService().Get()
 	cfg := &tls.Config{
 		MinVersion:         tls.VersionTLS12,
 		ServerName:         host,
-		InsecureSkipVerify: config.GlobalConfig.Redis.InsecureSkipVerify, // #nosec G402 -- 配置项控制，默认安全
+		InsecureSkipVerify: security.RedisInsecureSkipVerify, // #nosec G402 -- 配置项控制，默认安全
 	}
 	if pool := redisRootCAs(); pool != nil {
 		cfg.RootCAs = pool
@@ -117,7 +118,7 @@ func validateRedisTarget(host string) error {
 }
 
 func validateRedisTargetWithContext(ctx context.Context, host string) error {
-	allowed := config.GlobalConfig.Redis.AllowedHosts
+	allowed := GetSecuritySettingsService().Get().RedisAllowedHosts
 	if len(allowed) == 0 {
 		return nil
 	}
@@ -162,7 +163,7 @@ func newRedisSafeDialer() func(ctx context.Context, network, addr string) (net.C
 		KeepAlive: 30 * time.Second,
 	}
 	return func(ctx context.Context, network, addr string) (net.Conn, error) {
-		allowed := config.GlobalConfig.Redis.AllowedHosts
+		allowed := GetSecuritySettingsService().Get().RedisAllowedHosts
 		if len(allowed) == 0 {
 			return baseDialer.DialContext(ctx, network, addr)
 		}
@@ -247,14 +248,14 @@ var redisDangerousCommands = map[string]bool{
 	"CLIENT":       true,
 }
 
-// checkRedisCommand 拦截危险命令；redis.allow_dangerous_commands=true 时放行。
+// checkRedisCommand 拦截危险命令；安全设置中开启 allow_dangerous_commands 时放行。
 func checkRedisCommand(argv []string) error {
-	if config.GlobalConfig.Redis.AllowDangerousCommands || len(argv) == 0 {
+	if GetSecuritySettingsService().Get().RedisAllowDangerousCommands || len(argv) == 0 {
 		return nil
 	}
 	cmd := strings.ToUpper(strings.TrimSpace(argv[0]))
 	if redisDangerousCommands[cmd] {
-		return fmt.Errorf("命令 %s 已被禁用（如需执行请由运维修改 redis.allow_dangerous_commands）", cmd)
+		return fmt.Errorf("命令 %s 已被禁用（如需执行请在「系统管理 → 安全设置」中开启危险命令）", cmd)
 	}
 	return nil
 }

@@ -41,6 +41,12 @@ func main() {
 	// 初始化数据库
 	models.InitDB()
 
+	// 首次启动时把配置文件中的 SSH/Kafka/Redis 安全策略写入数据库作为初始值；
+	// 之后以数据库（管理后台「系统管理 → 安全设置」）为准，修改后立即生效。
+	if err := services.GetSecuritySettingsService().SeedFromConfig(); err != nil {
+		logger.Error("初始化安全策略配置失败（将回退到配置文件）: %v", err)
+	}
+
 	// 初始化加密中间件
 	if err := middleware.InitCrypto(); err != nil {
 		logger.Fatal("加密中间件初始化失败: %v", err)

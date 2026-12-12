@@ -80,25 +80,23 @@ init:
 security:
   encryption_key: ""       # 建议通过 SECURITY_ENCRYPTION_KEY 注入；为空时自动生成 data/encryption.key
 
-# SSH 安全配置
+# SSH / Kafka / Redis 的安全开关（insecure_*、strict_host_key_checking、
+# trust_on_first_use、allowed_hosts、allow_dangerous_commands）已迁移到
+# 「系统管理 → 安全设置」，保存后立即生效，不再从本文件读取，无需在此配置。
+# 下面仅保留仍需由部署环境决定的文件路径项，修改后需重启。
+
+# SSH 主机密钥文件路径
 ssh:
   # 默认 data/known_hosts；请持久化 data 目录，否则容器重建后已信任主机密钥丢失。
   known_hosts_path: "data/known_hosts"
-  insecure_ignore_host_key: false  # 危险：完全跳过校验，仅测试环境可设为 true
-  strict_host_key_checking: true   # 默认拒绝 known_hosts 中不存在的主机
-  trust_on_first_use: false        # 显式开启后首次连接会记录主机密钥（TOFU）
 
-# Kafka 客户端 TLS 配置
+# Kafka 自签 CA 证书路径（PEM）
 kafka:
-  insecure_skip_verify: false  # 危险：跳过 broker 证书校验，仅测试环境可设为 true
-  ca_file: ""                  # 自签 CA 证书路径（PEM）
+  ca_file: ""  # 仅在需要校验自签证书时配置；留空使用系统信任库
 
-# Redis 客户端安全配置
+# Redis 自签 CA 证书路径（PEM）
 redis:
-  insecure_skip_verify: false  # 危险：跳过 TLS 证书与主机名校验，仅测试环境可设为 true
-  ca_file: ""                  # 自签 CA 证书路径（PEM）
-  allowed_hosts: []            # 允许连接的主机白名单（精确主机名或 CIDR）；为空不限制
-  allow_dangerous_commands: false  # 是否允许命令控制台执行危险命令，默认 false
+  ca_file: ""  # 仅在需要校验自签证书时配置；留空使用系统信任库
 
 # 任务安全配置
 job:

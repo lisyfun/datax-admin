@@ -310,6 +310,18 @@ export const appRoutes: AppRouteRecordRaw[] = [
             },
           },
           {
+            path: 'security',
+            name: 'SecuritySettings',
+            component: () => import('@/views/system/security/index.vue'),
+            meta: {
+              title: '安全设置',
+              requiresAuth: true,
+              icon: 'icon-safe',
+              roles: ['admin'],
+              permission: 'system.security',
+            },
+          },
+          {
             path: 'logs',
             name: 'OperationLogs',
             component: () => import('@/views/system/logs/index.vue'),
