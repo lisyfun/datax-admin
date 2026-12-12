@@ -1,0 +1,4 @@
+[submodule "third_party/go-datax"]
+	path = third_party/go-datax
+	url = https://github.com/lisyfun/go-datax.git
+	branch = main

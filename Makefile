@@ -19,6 +19,13 @@ DOCKER_USERNAME?=lisongyu
 # Docker 镜像内置的默认配置模板（切勿默认打包本地含凭据的 config.yaml）
 CONFIG_FILE?=./config-mysql.yaml
 
+# DataX 通过 Git submodule 引入，构建时在本地编译，二进制不提交到仓库。
+# 首次使用：git submodule update --init --recursive
+# 更新版本：git submodule update --remote third_party/go-datax
+DATAX_REPO_DIR=third_party/go-datax
+DATAX_DIR=./datax
+DATAX_PLATFORMS=darwin-arm64 linux-amd64 linux-arm64
+
 # Go 环境变量
 export GO111MODULE=on
 export CGO_ENABLED=0
@@ -47,6 +54,9 @@ help:
 	@echo "  build           构建后端可执行文件 (Linux AMD64)"
 	@echo "  build-arm64     构建后端可执行文件 (Linux ARM64)"
 	@echo "  build-frontend  构建前端"
+	@echo "  submodule       初始化 DataX submodule"
+	@echo "  datax           初始化 submodule 并构建 DataX（三平台）"
+	@echo "  datax-clean     清理本地 DataX 构建产物"
 	@echo "  clean           清理构建产物"
 	@echo "  test            运行后端单元测试"
 	@echo "  lint            运行 go vet 与 golangci-lint"
@@ -62,6 +72,7 @@ help:
 	@echo ""
 	@echo "示例:"
 	@echo "  make build"
+	@echo "  make datax"
 	@echo "  make docker VERSION=v1.0.0"
 	@echo "  make docker-arm64 VERSION=v1.0.0"
 	@echo "  make docker-all VERSION=v1.0.0"
@@ -212,6 +223,39 @@ build-frontend:
 	cd $(FRONTEND_DIR) && pnpm install && pnpm run build;
 	@echo -e "$(GREEN)前端构建完成$(NC)"
 
+# 初始化 DataX submodule
+.PHONY: submodule
+submodule:
+	@echo -e "$(YELLOW)初始化 DataX submodule...$(NC)"
+	git submodule update --init --recursive $(DATAX_REPO_DIR)
+
+# 从 submodule 源码构建 DataX 可执行文件（不提交到仓库）
+.PHONY: datax
+datax: submodule
+	@echo -e "$(YELLOW)从 $(DATAX_REPO_DIR) 构建 DataX...$(NC)"
+	@mkdir -p $(DATAX_DIR)
+	@set -eu; \
+	repo_root=$$(pwd); \
+	version=$$(cd $(DATAX_REPO_DIR) && git describe --tags --always --dirty 2>/dev/null || echo unknown); \
+	build_time=$$(date '+%Y-%m-%d %H:%M:%S'); \
+	commit_id=$$(cd $(DATAX_REPO_DIR) && git rev-parse --short HEAD 2>/dev/null || echo unknown); \
+	for platform in $(DATAX_PLATFORMS); do \
+		os=$${platform%-*}; arch=$${platform#*-}; \
+		printf '  -> %s/%s\n' "$$os" "$$arch"; \
+		(cd $(DATAX_REPO_DIR) && GOOS="$$os" GOARCH="$$arch" go build \
+			-ldflags "-X 'main.Version=$$version' -X 'main.BuildTime=$$build_time' -X 'main.CommitID=$$commit_id'" \
+			-o "$$repo_root/$(DATAX_DIR)/datax-$$platform" .); \
+	done
+	@chmod +x $(DATAX_DIR)/datax-*
+	@echo -e "$(GREEN)DataX 构建完成: $(DATAX_DIR)/datax-*$(NC)"
+
+# 清理本地 DataX 构建产物
+.PHONY: datax-clean
+datax-clean:
+	@echo -e "$(YELLOW)清理 DataX 构建产物...$(NC)"
+	rm -rf $(DATAX_DIR)
+	@echo -e "$(GREEN)清理完成$(NC)"
+
 # 构建后端 (AMD平台)
 .PHONY: build
 build: $(DIST_DIR)
@@ -236,6 +280,7 @@ build-arm64: $(DIST_DIR)
 # 构建 Docker 镜像 (AMD64)
 .PHONY: docker
 docker: build
+	@if [ ! -x "$(DATAX_DIR)/datax-linux-amd64" ]; then $(MAKE) datax; fi
 	@echo -e "$(YELLOW)构建 Docker 镜像 $(DOCKER_IMAGE):$(VERSION)-amd64...$(NC)"
 	docker build --platform linux/amd64 -f docker/Dockerfile \
 		--build-arg BINARY_NAME=$(BINARY_NAME) \
@@ -251,6 +296,7 @@ docker: build
 # 构建 Docker 镜像 (ARM64)
 .PHONY: docker-arm64
 docker-arm64: build-arm64
+	@if [ ! -x "$(DATAX_DIR)/datax-linux-arm64" ]; then $(MAKE) datax; fi
 	@echo -e "$(YELLOW)构建 ARM64 Docker 镜像 $(DOCKER_IMAGE):$(VERSION)-arm64...$(NC)"
 	docker build --platform linux/arm64 -f docker/Dockerfile \
 		--build-arg BINARY_NAME=$(BINARY_NAME) \
