@@ -161,6 +161,10 @@ cd datax-admin
 make docker VERSION=v1.0.0
 ```
 
+> DataX 通过 Git submodule 引入，二进制不再提交到仓库。首次克隆请使用
+> `git clone --recurse-submodules`；`make docker` / `make docker-arm64` 会在需要时
+> 自动执行 `make datax`，从 `third_party/go-datax` 本地编译对应平台二进制。
+
 3. 运行容器
 ```bash
 docker run -d \
@@ -197,11 +201,43 @@ make run
 - `make build` - 构建前端和后端（Linux AMD64）
 - `make build-arm64` - 构建前端和后端（Linux ARM64）
 - `make build-frontend` - 仅构建前端
+- `make submodule` - 初始化/更新 DataX submodule
+- `make datax` - 从 submodule 构建 DataX（darwin-arm64 / linux-amd64 / linux-arm64）
+- `make datax-clean` - 清理本地 DataX 构建产物
 - `make docker VERSION=v1.0.0` - 构建 Docker 镜像（AMD64）
 - `make docker-arm64 VERSION=v1.0.0` - 构建 Docker 镜像（ARM64）
 - `make docker-all VERSION=v1.0.0` - 构建所有架构的 Docker 镜像
 - `make clean` - 清理构建产物
 - `make help` - 显示帮助信息
+
+### DataX 依赖
+
+go-datax 以 Git submodule 的形式放在 `third_party/go-datax`，源码不进入 datax-admin 主仓库；
+DataX 二进制在构建时从 submodule 本地编译，也不提交到仓库。
+
+```bash
+# 克隆主仓库时一并拉取 submodule
+git clone --recurse-submodules https://github.com/lisyfun/datax-admin.git
+
+# 已有仓库初始化 submodule
+git submodule update --init --recursive
+
+# 更新到 go-datax main 分支最新提交
+git submodule update --remote third_party/go-datax
+
+# 构建三平台 DataX 二进制
+make datax
+
+# 清理本地产物
+make datax-clean
+```
+
+- submodule 路径：`third_party/go-datax`（`.gitmodules` 中 `branch = main`）
+- 产物：`datax/datax-darwin-arm64`、`datax/datax-linux-amd64`、`datax/datax-linux-arm64`
+- `datax/` 已在 `.gitignore` 中忽略，不会提交
+- 运行时仍以独立进程执行 DataX，保留进程隔离
+- 本地开发：把 `config.yaml` 的 `datax.bin` 指向 `./datax/datax-darwin-arm64`（或对应平台文件）
+- 更新流程：先在 go-datax 提交并推送，再在主仓库执行 `git submodule update --remote third_party/go-datax`，提交新的 submodule 指针
 
 
 ## 配置说明
@@ -392,7 +428,9 @@ datax-admin/
 │
 ├── config/                 # 配置管理
 ├── controllers/            # 控制器层
-├── datax/                  # DataX 相关文件
+├── datax/                  # 构建时编译的 DataX 二进制（不纳入 Git）
+├── third_party/
+│   └── go-datax/           # DataX 源码 Git submodule
 ├── docker/                 # Docker 配置文件
 ├── middleware/             # 中间件（认证、安全、日志等）
 ├── models/                 # 数据模型 (GORM)
