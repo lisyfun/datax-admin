@@ -2,123 +2,73 @@
   <div class="terminal-connect" :class="{ 'fullscreen-mode': isFullscreen }">
     <div class="flex h-full min-h-0 flex-col overflow-hidden">
       <!-- 顶部工作台工具栏 -->
-      <header class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border-strong bg-table-header px-4 py-2.5">
-        <div class="flex min-w-0 items-center gap-2.5">
+      <header class="terminal-toolbar flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border-strong bg-table-header px-4 py-2.5">
+        <div class="flex min-w-0 items-center gap-3">
           <Button
             variant="ghost"
             size="icon-sm"
-            class="text-muted-foreground hover:text-foreground"
+            class="terminal-back-btn text-muted-foreground hover:text-foreground"
             title="返回终端列表"
             aria-label="返回终端列表"
             @click="handleBack"
           >
             <ArrowLeft class="size-4" />
           </Button>
-          <span
-            class="flex size-7 shrink-0 items-center justify-center rounded-none border border-border-strong bg-card text-foreground"
-          >
-            <TerminalIcon class="size-3.5" />
+          <span class="terminal-emblem shrink-0">
+            <TerminalIcon class="size-4" />
           </span>
-          <div class="flex min-w-0 flex-wrap items-center gap-2">
-            <span class="truncate text-sm font-semibold text-foreground">
-              {{ terminalInfo?.name || 'SSH 终端' }}
-            </span>
-            <span
-              v-if="terminalInfo"
-              class="code-inline hidden max-w-[260px] truncate tabular-nums text-muted-foreground sm:inline-flex"
-            >
-              {{ terminalInfo.username }}@{{ terminalInfo.host }}:{{ terminalInfo.port }}
-            </span>
-            <Badge
-              :variant="connected ? 'success' : connecting ? 'info' : 'neutral'"
-              class="gap-1.5"
-            >
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="terminal-kicker">SSH SESSION</span>
+              <span class="terminal-kicker-sep">//</span>
+              <span class="terminal-kicker terminal-kicker-id">
+                {{ terminalInfo ? `#${String(terminalInfo.id).padStart(2, '0')}` : '#--' }}
+              </span>
+              <Badge
+                :variant="connected ? 'success' : connecting ? 'info' : 'neutral'"
+                class="gap-1.5"
+              >
+                <span
+                  class="terminal-status-dot"
+                  :class="
+                    connected
+                      ? 'is-online'
+                      : connecting
+                        ? 'is-connecting'
+                        : 'is-offline'
+                  "
+                />
+                {{ connected ? '已连接' : connecting ? '连接中…' : '未连接' }}
+              </Badge>
+            </div>
+            <div class="mt-1 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+              <span class="truncate text-sm leading-none font-semibold text-foreground">
+                {{ terminalInfo?.name || 'SSH 终端' }}
+              </span>
               <span
-                class="size-1.5 rounded-none"
-                :class="
-                  connected
-                    ? 'bg-success'
-                    : connecting
-                      ? 'bg-info'
-                      : 'bg-muted-foreground/60'
-                "
-              />
-              {{ connected ? '已连接' : connecting ? '连接中…' : '未连接' }}
-            </Badge>
+                v-if="terminalInfo"
+                class="terminal-host-chip code-inline hidden max-w-[300px] truncate tabular-nums sm:inline-flex"
+              >
+                <Server class="size-3 shrink-0 text-muted-foreground" />
+                <span class="truncate">
+                  {{ terminalInfo.username }}@{{ terminalInfo.host }}:{{ terminalInfo.port }}
+                </span>
+              </span>
+            </div>
           </div>
         </div>
 
         <div class="flex flex-wrap items-center gap-1.5">
-          <!-- 字号控制组 -->
-          <div
-            class="inline-flex items-center rounded-none border border-border-strong/80 bg-card p-0.5"
-            title="字体大小"
-          >
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              title="减小字体"
-              aria-label="减小字体"
-              :disabled="!connected || fontSize <= 8"
-              @click="decreaseFontSize"
-            >
-              <Minus class="size-3" />
-            </Button>
-            <span class="min-w-[40px] px-1 text-center font-mono text-[11px] tabular-nums text-muted-foreground">
-              {{ fontSize }}px
-            </span>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              title="增大字体"
-              aria-label="增大字体"
-              :disabled="!connected || fontSize >= 32"
-              @click="increaseFontSize"
-            >
-              <Plus class="size-3" />
-            </Button>
-          </div>
-
-          <!-- 行高控制组 -->
-          <div
-            class="hidden items-center rounded-none border border-border-strong/80 bg-card p-0.5 sm:inline-flex"
-            title="行高"
-          >
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              title="减小行高"
-              aria-label="减小行高"
-              :disabled="!connected || lineHeight <= 1.0"
-              @click="decreaseLineHeight"
-            >
-              <Minus class="size-3" />
-            </Button>
-            <span class="min-w-[36px] px-1 text-center font-mono text-[11px] tabular-nums text-muted-foreground">
-              {{ lineHeight.toFixed(1) }}×
-            </span>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              title="增大行高"
-              aria-label="增大行高"
-              :disabled="!connected || lineHeight >= 2.0"
-              @click="increaseLineHeight"
-            >
-              <Plus class="size-3" />
-            </Button>
-          </div>
-
-          <!-- 粗体切换 -->
+          <!-- 终端设置：字体、光标、滚动、配色统一在设置面板中修改 -->
           <Button
-            :variant="isBold ? 'secondary' : 'outline'"
-            size="icon-sm"
-            title="切换粗体显示"
-            aria-label="切换粗体显示"
-            :disabled="!connected"
-            @click="toggleFontWeight"
+            :variant="settingsOpen ? 'secondary' : 'outline'"
+            size="sm"
+            title="终端设置"
+            aria-label="终端设置"
+            @click="settingsOpen = true"
           >
-            <Bold class="size-3.5" />
+            <Settings2 class="size-3.5" />
+            <span class="hidden sm:inline">终端设置</span>
           </Button>
 
           <Separator orientation="vertical" class="mx-1 h-5" />
@@ -135,22 +85,12 @@
             <span class="hidden sm:inline">{{ showInfoPanel ? '收起详情' : '主机详情' }}</span>
           </Button>
 
-          <Button
-            variant="outline"
-            size="icon-sm"
-            :title="isFullscreen ? '退出全屏 (F11)' : '全屏模式 (F11)'"
-            :aria-label="isFullscreen ? '退出全屏' : '全屏模式'"
-            @click="toggleFullscreen"
-          >
-            <Minimize2 v-if="isFullscreen" class="size-3.5" />
-            <Maximize2 v-else class="size-3.5" />
-          </Button>
-
           <Separator orientation="vertical" class="mx-1 h-5" />
 
           <!-- 连接控制 -->
           <Button
             v-if="!connected"
+            class="terminal-connect-btn"
             size="sm"
             :disabled="connecting || !terminalInfo"
             @click="handleConnect"
@@ -176,12 +116,12 @@
         v-if="terminalInfo && showInfoPanel"
         class="terminal-info shrink-0 border-b border-border-strong/80 bg-surface-subtle px-4 py-2.5"
       >
-        <dl class="grid grid-cols-2 gap-x-6 gap-y-2 text-xs sm:grid-cols-3 lg:grid-cols-6">
-          <div v-for="item in terminalInfoData" :key="item.label" class="min-w-0">
-            <dt class="text-[11px] text-muted-foreground">{{ item.label }}</dt>
+        <dl class="terminal-metrics">
+          <div v-for="item in terminalInfoData" :key="item.label" class="terminal-metric min-w-0">
+            <dt class="terminal-metric-label">{{ item.label }}</dt>
             <dd
-              class="mt-0.5 truncate font-medium text-foreground"
-              :class="{ 'font-mono tabular-nums': item.mono }"
+              class="terminal-metric-value truncate"
+              :class="{ 'is-mono': item.mono }"
             >
               {{ item.value }}
             </dd>
@@ -198,41 +138,71 @@
         @click="handleTerminalClick"
         @contextmenu.prevent="handleRightClick"
         @focus="handleTerminalFocus"
+        @focusin="terminalFocused = true"
+        @focusout="terminalFocused = false"
       >
+        <div v-if="connecting" class="terminal-progress" aria-hidden="true"></div>
         <template v-if="!connected">
           <div class="terminal-placeholder">
-            <div class="mx-auto mb-4 flex size-14 items-center justify-center rounded-none border border-white/25 bg-white/[0.04] text-zinc-300">
-              <TerminalIcon class="size-6" />
-            </div>
-            <h2 class="text-base font-medium text-zinc-100">
-              {{ terminalInfo?.name || '准备建立 SSH 会话' }}
-            </h2>
-            <p
-              v-if="terminalInfo"
-              class="mt-1.5 font-mono text-xs tabular-nums text-zinc-400"
-            >
-              ssh {{ terminalInfo.username }}@{{ terminalInfo.host }} -p {{ terminalInfo.port }}
-            </p>
-            <p v-else class="mt-1.5 text-xs text-zinc-400">
-              正在读取主机配置…
-            </p>
-            <div class="mt-5 flex items-center justify-center gap-2">
-              <Button
-                size="sm"
-                :disabled="connecting || !terminalInfo"
-                @click.stop="handleConnect"
-              >
-                <Loader2 v-if="connecting" class="size-3.5 animate-spin" />
-                <CirclePlay v-else class="size-3.5" />
-                {{ connecting ? '正在连接…' : '连接终端' }}
-              </Button>
-            </div>
-            <div class="mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-zinc-500">
-              <span>选中即自动复制</span>
-              <span>·</span>
-              <span>右键快速粘贴</span>
-              <span>·</span>
-              <span>F11 切换全屏</span>
+            <div class="terminal-frame">
+              <div class="terminal-frame-bar">
+                <span class="terminal-frame-dots" aria-hidden="true">
+                  <i class="bg-red-400/80"></i>
+                  <i class="bg-amber-400/80"></i>
+                  <i class="bg-emerald-400/80"></i>
+                </span>
+                <span class="terminal-frame-title">
+                  ssh://{{ terminalInfo?.host || 'pending' }}
+                </span>
+                <span class="terminal-frame-state" :class="{ 'is-busy': connecting }">
+                  {{ connecting ? 'DIALING' : 'STANDBY' }}
+                </span>
+              </div>
+
+              <div class="terminal-frame-body">
+                <div class="terminal-emblem terminal-emblem-lg mx-auto">
+                  <TerminalIcon class="size-6" />
+                </div>
+                <p class="terminal-kicker mt-4">AWAITING CONNECTION</p>
+                <h2 class="mt-1.5 text-lg leading-tight font-semibold text-zinc-100">
+                  {{ terminalInfo?.name || '准备建立 SSH 会话' }}
+                </h2>
+                <p v-if="terminalInfo" class="terminal-command">
+                  <span class="text-emerald-400/90">$</span>
+                  <span>ssh {{ terminalInfo.username }}@{{ terminalInfo.host }} -p {{ terminalInfo.port }}</span>
+                  <span class="terminal-caret" aria-hidden="true"></span>
+                </p>
+                <p v-else class="mt-2 text-xs text-zinc-400">
+                  正在读取主机配置…
+                </p>
+
+                <div v-if="terminalInfo" class="terminal-chip-row">
+                  <span class="terminal-chip">USER <b>{{ terminalInfo.username }}</b></span>
+                  <span class="terminal-chip">PORT <b>{{ terminalInfo.port }}</b></span>
+                  <span class="terminal-chip">
+                    AUTH <b>{{ terminalInfo.authType === 'key' ? 'KEY' : 'PASSWORD' }}</b>
+                  </span>
+                </div>
+
+                <div class="mt-6 flex items-center justify-center">
+                  <Button
+                    class="terminal-connect-btn"
+                    size="sm"
+                    :disabled="connecting || !terminalInfo"
+                    @click.stop="handleConnect"
+                  >
+                    <Loader2 v-if="connecting" class="size-3.5 animate-spin" />
+                    <CirclePlay v-else class="size-3.5" />
+                    {{ connecting ? '正在连接…' : '连接终端' }}
+                  </Button>
+                </div>
+
+                <div class="terminal-shortcuts">
+                  <span><kbd>选中</kbd> 自动复制</span>
+                  <span><kbd>右键</kbd> 快速粘贴</span>
+                  <span><kbd>F11</kbd> 切换全屏</span>
+                </div>
+              </div>
             </div>
           </div>
         </template>
@@ -241,39 +211,302 @@
         </template>
 
         <!-- 操作提示 -->
-        <div v-if="showCopyTip" class="action-feedback copy-feedback">
-          <CircleCheck class="size-3.5 text-emerald-400" />
-          <span>已复制到剪贴板</span>
+        <div
+          v-if="showCopyTip"
+          class="action-feedback copy-feedback"
+          role="status"
+          aria-live="polite"
+        >
+          <CircleCheck class="size-3.5 shrink-0 text-emerald-400" />
+          <span class="action-feedback-label">COPIED</span>
+          <span class="action-feedback-text">
+            已复制{{ copiedChars ? ` ${copiedChars} 字符` : '到剪贴板' }}
+          </span>
         </div>
-        <div v-if="showPasteTip" class="action-feedback paste-feedback">
-          <CircleCheck class="size-3.5 text-emerald-400" />
-          <span>已粘贴</span>
+        <div
+          v-if="showPasteTip"
+          class="action-feedback paste-feedback"
+          role="status"
+          aria-live="polite"
+        >
+          <CircleCheck class="size-3.5 shrink-0 text-emerald-400" />
+          <span class="action-feedback-label">PASTED</span>
+          <span class="action-feedback-text">
+            已粘贴{{ pastedChars ? ` ${pastedChars} 字符` : '' }}
+          </span>
         </div>
       </div>
 
       <!-- 底部终端状态栏 -->
-      <footer class="flex h-7 shrink-0 items-center justify-between gap-4 border-t border-white/10 bg-[#090b10] px-4 font-mono text-[11px] text-zinc-400">
+      <footer class="terminal-statusbar flex h-8 shrink-0 items-center justify-between gap-4 px-4 font-mono text-[11px] text-zinc-400">
         <div class="flex min-w-0 items-center gap-2.5">
-          <span class="inline-flex items-center gap-1.5">
-            <span
-              class="size-1.5 rounded-none"
-              :class="connected ? 'bg-emerald-400' : connecting ? 'bg-sky-400' : 'bg-zinc-500'"
-            />
-            <span class="text-zinc-300">{{ connected ? 'SSH CONNECTED' : connecting ? 'CONNECTING' : 'DISCONNECTED' }}</span>
+          <span
+            class="terminal-status-dot"
+            :class="connected ? 'is-online' : connecting ? 'is-connecting' : 'is-offline'"
+          />
+          <span
+            class="terminal-statusbar-state"
+            :class="connected ? 'is-online' : connecting ? 'is-connecting' : 'is-offline'"
+          >
+            {{ connected ? 'SSH CONNECTED' : connecting ? 'CONNECTING' : 'DISCONNECTED' }}
           </span>
-          <span class="text-zinc-600">|</span>
+          <span class="terminal-statusbar-sep">|</span>
           <span v-if="terminalInfo" class="truncate tabular-nums">
+            <span class="mr-1.5 text-zinc-600">SESSION</span>
             {{ terminalInfo.username }}@{{ terminalInfo.host }}:{{ terminalInfo.port }}
           </span>
         </div>
-        <div class="hidden shrink-0 items-center gap-3 tabular-nums sm:flex">
-          <span>UTF-8</span>
-          <span class="text-zinc-600">·</span>
-          <span>{{ fontSize }}px / {{ lineHeight.toFixed(1) }}×</span>
-          <span class="text-zinc-600">·</span>
-          <span class="text-zinc-500">选中复制 · 右键粘贴</span>
+        <div class="hidden shrink-0 items-center gap-2 tabular-nums sm:flex">
+          <span
+            class="terminal-statusbar-chip"
+            :class="connected ? (terminalFocused ? 'is-focus' : 'is-warn') : 'is-muted'"
+          >
+            {{ connected ? (terminalFocused ? 'FOCUSED' : 'CLICK TO FOCUS') : 'STANDBY' }}
+          </span>
+          <span class="terminal-statusbar-chip">UTF-8</span>
+          <span class="terminal-statusbar-chip">{{ fontSize }}px / {{ lineHeight.toFixed(1) }}×</span>
+          <span class="terminal-statusbar-chip is-muted">选中复制 · 右键粘贴</span>
         </div>
       </footer>
+    </div>
+
+    <!-- 终端设置面板 -->
+    <div v-if="settingsOpen" class="terminal-settings-layer" @click.self="settingsOpen = false">
+      <aside class="terminal-settings-panel" role="dialog" aria-modal="true" aria-label="终端设置">
+        <header class="terminal-settings-header">
+          <div class="flex min-w-0 items-center gap-2.5">
+            <span class="terminal-emblem shrink-0">
+              <Settings2 class="size-4" />
+            </span>
+            <div class="min-w-0">
+              <h2 class="text-sm leading-none font-semibold text-foreground">终端设置</h2>
+              <p class="terminal-kicker mt-1.5">XTERM OPTIONS</p>
+            </div>
+          </div>
+          <Button variant="ghost" size="icon-sm" aria-label="关闭设置" @click="settingsOpen = false">
+            <X class="size-4" />
+          </Button>
+        </header>
+
+        <div class="terminal-settings-body">
+          <!-- 字体 -->
+          <section class="terminal-settings-section">
+            <div class="terminal-settings-section-head">
+              <span class="terminal-settings-section-title">字体</span>
+              <span class="terminal-settings-section-index">01</span>
+            </div>
+
+            <div class="terminal-settings-field">
+              <Label class="terminal-settings-label">字体族</Label>
+              <NativeSelect v-model="fontFamilyModel" class="w-full" aria-label="字体族">
+                <NativeSelectOption
+                  v-for="item in FONT_FAMILY_OPTIONS"
+                  :key="item.value"
+                  :value="item.value"
+                >
+                  {{ item.label }}
+                </NativeSelectOption>
+              </NativeSelect>
+            </div>
+
+            <div class="terminal-settings-field">
+              <div class="flex items-center justify-between gap-3">
+                <Label class="terminal-settings-label">字号</Label>
+                <span class="terminal-settings-value">{{ fontSize }} px</span>
+              </div>
+              <input
+                v-model.number="fontSize"
+                class="terminal-range"
+                type="range"
+                min="8"
+                max="32"
+                step="1"
+                aria-label="字号"
+              />
+            </div>
+
+            <div class="flex items-center justify-between gap-4">
+              <div class="min-w-0">
+                <Label class="terminal-settings-label">粗体显示</Label>
+                <p class="terminal-settings-hint">加粗终端字体笔画</p>
+              </div>
+              <Switch v-model="isBold" aria-label="粗体显示" />
+            </div>
+
+            <div class="terminal-settings-field">
+              <div class="flex items-center justify-between gap-3">
+                <Label class="terminal-settings-label">行高</Label>
+                <span class="terminal-settings-value">{{ lineHeight.toFixed(1) }}×</span>
+              </div>
+              <input
+                v-model.number="lineHeight"
+                class="terminal-range"
+                type="range"
+                min="1"
+                max="2"
+                step="0.1"
+                aria-label="行高"
+              />
+            </div>
+
+            <div class="terminal-settings-field">
+              <div class="flex items-center justify-between gap-3">
+                <Label class="terminal-settings-label">字间距</Label>
+                <span class="terminal-settings-value">{{ letterSpacing.toFixed(1) }} px</span>
+              </div>
+              <input
+                v-model.number="letterSpacing"
+                class="terminal-range"
+                type="range"
+                min="0"
+                max="2"
+                step="0.1"
+                aria-label="字间距"
+              />
+            </div>
+          </section>
+
+          <!-- 光标 -->
+          <section class="terminal-settings-section">
+            <div class="terminal-settings-section-head">
+              <span class="terminal-settings-section-title">光标</span>
+              <span class="terminal-settings-section-index">02</span>
+            </div>
+
+            <div class="terminal-settings-field">
+              <Label class="terminal-settings-label">光标样式</Label>
+              <NativeSelect v-model="cursorStyleModel" class="w-full" aria-label="光标样式">
+                <NativeSelectOption value="block">方块</NativeSelectOption>
+                <NativeSelectOption value="bar">竖线</NativeSelectOption>
+                <NativeSelectOption value="underline">下划线</NativeSelectOption>
+              </NativeSelect>
+            </div>
+
+            <div class="flex items-center justify-between gap-4">
+              <div class="min-w-0">
+                <Label class="terminal-settings-label">光标闪烁</Label>
+                <p class="terminal-settings-hint">关闭后光标保持常亮</p>
+              </div>
+              <Switch v-model="cursorBlink" aria-label="光标闪烁" />
+            </div>
+
+            <div class="terminal-settings-field">
+              <Label class="terminal-settings-label">失焦时光标样式</Label>
+              <NativeSelect v-model="cursorInactiveStyleModel" class="w-full" aria-label="失焦时光标样式">
+                <NativeSelectOption value="outline">空心</NativeSelectOption>
+                <NativeSelectOption value="block">方块</NativeSelectOption>
+                <NativeSelectOption value="bar">竖线</NativeSelectOption>
+                <NativeSelectOption value="underline">下划线</NativeSelectOption>
+                <NativeSelectOption value="none">隐藏</NativeSelectOption>
+              </NativeSelect>
+            </div>
+          </section>
+
+          <!-- 滚动 -->
+          <section class="terminal-settings-section">
+            <div class="terminal-settings-section-head">
+              <span class="terminal-settings-section-title">滚动</span>
+              <span class="terminal-settings-section-index">03</span>
+            </div>
+
+            <div class="terminal-settings-field">
+              <div class="flex items-center justify-between gap-3">
+                <Label class="terminal-settings-label">回滚行数</Label>
+                <span class="terminal-settings-value">{{ scrollback }} 行</span>
+              </div>
+              <input
+                v-model.number="scrollback"
+                class="terminal-range"
+                type="range"
+                min="100"
+                max="10000"
+                step="100"
+                aria-label="回滚行数"
+              />
+            </div>
+
+            <div class="terminal-settings-field">
+              <div class="flex items-center justify-between gap-3">
+                <Label class="terminal-settings-label">滚轮灵敏度</Label>
+                <span class="terminal-settings-value">{{ scrollSensitivity.toFixed(1) }}×</span>
+              </div>
+              <input
+                v-model.number="scrollSensitivity"
+                class="terminal-range"
+                type="range"
+                min="0.5"
+                max="3"
+                step="0.1"
+                aria-label="滚轮灵敏度"
+              />
+            </div>
+
+            <div class="terminal-settings-field">
+              <div class="flex items-center justify-between gap-3">
+                <Label class="terminal-settings-label">平滑滚动时长</Label>
+                <span class="terminal-settings-value">{{ smoothScrollDuration }} ms</span>
+              </div>
+              <input
+                v-model.number="smoothScrollDuration"
+                class="terminal-range"
+                type="range"
+                min="0"
+                max="500"
+                step="10"
+                aria-label="平滑滚动时长"
+              />
+            </div>
+          </section>
+
+          <!-- 渲染与配色 -->
+          <section class="terminal-settings-section">
+            <div class="terminal-settings-section-head">
+              <span class="terminal-settings-section-title">渲染与配色</span>
+              <span class="terminal-settings-section-index">04</span>
+            </div>
+
+            <div class="terminal-settings-field">
+              <div class="flex items-center justify-between gap-3">
+                <Label class="terminal-settings-label">最小对比度</Label>
+                <span class="terminal-settings-value">{{ minimumContrastRatio.toFixed(1) }}:1</span>
+              </div>
+              <input
+                v-model.number="minimumContrastRatio"
+                class="terminal-range"
+                type="range"
+                min="1"
+                max="21"
+                step="0.5"
+                aria-label="最小对比度"
+              />
+            </div>
+
+            <div class="terminal-settings-field">
+              <Label class="terminal-settings-label">配色主题</Label>
+              <NativeSelect v-model="themeModel" class="w-full" aria-label="配色主题">
+                <NativeSelectOption
+                  v-for="item in TERMINAL_THEME_OPTIONS"
+                  :key="item.value"
+                  :value="item.value"
+                >
+                  {{ item.label }}
+                </NativeSelectOption>
+              </NativeSelect>
+            </div>
+          </section>
+        </div>
+
+        <footer class="terminal-settings-footer">
+          <p class="terminal-settings-note">设置按终端保存在当前浏览器，修改后立即生效。</p>
+          <div class="flex items-center gap-2">
+            <Button variant="outline" size="sm" @click="resetTerminalSettings">
+              <RotateCcw class="size-3.5" />
+              恢复默认
+            </Button>
+            <Button size="sm" @click="settingsOpen = false">完成</Button>
+          </div>
+        </footer>
+      </aside>
     </div>
   </div>
 </template>
@@ -284,25 +517,26 @@ import { useRoute, useRouter } from 'vue-router';
 import { toast } from 'vue-sonner';
 import {
   ArrowLeft,
-  Bold,
   CirclePlay,
   Terminal as TerminalIcon,
   ChevronUp,
   ChevronDown,
   X,
-  Minus,
-  Plus,
-  Maximize2,
-  Minimize2,
   CircleCheck,
   Loader2,
+  RotateCcw,
+  Server,
+  Settings2,
 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
+import { Switch } from '@/components/ui/switch';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import type { TerminalInfo } from '@/types/terminal';
 import terminalApi from '@/api/terminal';
-import { Terminal } from '@xterm/xterm';
+import { Terminal, type ITheme } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { WebglAddon } from '@xterm/addon-webgl';
@@ -335,15 +569,204 @@ let isUnmounted = false;
 const RECONNECT_INTERVAL = 3000; // 3秒后尝试重连
 const MAX_RECONNECT_ATTEMPTS = 3; // 最大重连次数
 
-// 字体设置相关
-const fontSize = ref(14);
-const isBold = ref(false);
-const lineHeight = ref(1.3);
+type TerminalFontFamilyKey = 'jetbrains' | 'menlo' | 'monaco' | 'consolas' | 'courier' | 'system';
+type TerminalThemeKey = 'industrial' | 'midnight' | 'contrast';
+type TerminalCursorStyle = 'block' | 'bar' | 'underline';
+type TerminalCursorInactiveStyle = 'outline' | 'block' | 'bar' | 'underline' | 'none';
+
+const FONT_FAMILY_OPTIONS: Array<{
+  value: TerminalFontFamilyKey;
+  label: string;
+  stack: string;
+}> = [
+  {
+    value: 'jetbrains',
+    label: 'JetBrains Mono / SF Mono',
+    stack: '"JetBrains Mono", "SF Mono", Menlo, Monaco, Consolas, "Courier New", monospace',
+  },
+  { value: 'menlo', label: 'Menlo', stack: 'Menlo, Monaco, "Courier New", monospace' },
+  { value: 'monaco', label: 'Monaco', stack: 'Monaco, Menlo, "Courier New", monospace' },
+  { value: 'consolas', label: 'Consolas', stack: 'Consolas, "Courier New", monospace' },
+  { value: 'courier', label: 'Courier New', stack: '"Courier New", monospace' },
+  {
+    value: 'system',
+    label: '系统等宽字体',
+    stack: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+  },
+];
+
+const FONT_FAMILY_STACKS = Object.fromEntries(
+  FONT_FAMILY_OPTIONS.map((item) => [item.value, item.stack]),
+) as Record<TerminalFontFamilyKey, string>;
+
+const TERMINAL_THEME_OPTIONS: Array<{ value: TerminalThemeKey; label: string }> = [
+  { value: 'industrial', label: '工业暗色' },
+  { value: 'midnight', label: '深海蓝' },
+  { value: 'contrast', label: '高对比' },
+];
+
+const TERMINAL_THEMES: Record<TerminalThemeKey, ITheme> = {
+  industrial: {
+    background: '#0b0e14',
+    foreground: '#dbe3ef',
+    cursor: '#7dd3fc',
+    cursorAccent: '#0b0e14',
+    selectionBackground: 'rgba(56, 132, 255, 0.32)',
+    selectionInactiveBackground: 'rgba(148, 163, 184, 0.18)',
+    black: '#171c26',
+    red: '#f87171',
+    green: '#4ade80',
+    yellow: '#facc15',
+    blue: '#60a5fa',
+    magenta: '#c084fc',
+    cyan: '#22d3ee',
+    white: '#dbe3ef',
+    brightBlack: '#5b6678',
+    brightRed: '#fca5a5',
+    brightGreen: '#86efac',
+    brightYellow: '#fde047',
+    brightBlue: '#93c5fd',
+    brightMagenta: '#d8b4fe',
+    brightCyan: '#67e8f9',
+    brightWhite: '#f8fafc',
+  },
+  midnight: {
+    background: '#081018',
+    foreground: '#cfe3f5',
+    cursor: '#38bdf8',
+    cursorAccent: '#081018',
+    selectionBackground: 'rgba(56, 189, 248, 0.3)',
+    selectionInactiveBackground: 'rgba(125, 211, 252, 0.16)',
+    black: '#0d1722',
+    red: '#fb7185',
+    green: '#34d399',
+    yellow: '#fbbf24',
+    blue: '#60a5fa',
+    magenta: '#a78bfa',
+    cyan: '#22d3ee',
+    white: '#cfe3f5',
+    brightBlack: '#5b7385',
+    brightRed: '#fda4af',
+    brightGreen: '#6ee7b7',
+    brightYellow: '#fde68a',
+    brightBlue: '#93c5fd',
+    brightMagenta: '#c4b5fd',
+    brightCyan: '#67e8f9',
+    brightWhite: '#f0f9ff',
+  },
+  contrast: {
+    background: '#000000',
+    foreground: '#ffffff',
+    cursor: '#00ff9d',
+    cursorAccent: '#000000',
+    selectionBackground: 'rgba(0, 255, 157, 0.28)',
+    selectionInactiveBackground: 'rgba(255, 255, 255, 0.16)',
+    black: '#000000',
+    red: '#ff5555',
+    green: '#00ff9d',
+    yellow: '#ffff5f',
+    blue: '#5fafff',
+    magenta: '#ff5fff',
+    cyan: '#5fffff',
+    white: '#ffffff',
+    brightBlack: '#808080',
+    brightRed: '#ff8080',
+    brightGreen: '#80ffb0',
+    brightYellow: '#ffffa0',
+    brightBlue: '#a0d0ff',
+    brightMagenta: '#ffa0ff',
+    brightCyan: '#a0ffff',
+    brightWhite: '#ffffff',
+  },
+};
+
+const DEFAULT_TERMINAL_SETTINGS = {
+  fontFamilyKey: 'jetbrains' as TerminalFontFamilyKey,
+  fontSize: 14,
+  isBold: false,
+  lineHeight: 1.3,
+  letterSpacing: 0.4,
+  cursorStyle: 'block' as TerminalCursorStyle,
+  cursorBlink: true,
+  cursorInactiveStyle: 'outline' as TerminalCursorInactiveStyle,
+  scrollback: 1000,
+  scrollSensitivity: 1.15,
+  smoothScrollDuration: 120,
+  minimumContrastRatio: 4.5,
+  themeKey: 'industrial' as TerminalThemeKey,
+};
+
+// 字体与 xterm 可设定项
+const settingsOpen = ref(false);
+const fontSize = ref(DEFAULT_TERMINAL_SETTINGS.fontSize);
+const isBold = ref(DEFAULT_TERMINAL_SETTINGS.isBold);
+const lineHeight = ref(DEFAULT_TERMINAL_SETTINGS.lineHeight);
+const fontFamilyKey = ref<TerminalFontFamilyKey>(DEFAULT_TERMINAL_SETTINGS.fontFamilyKey);
+const letterSpacing = ref(DEFAULT_TERMINAL_SETTINGS.letterSpacing);
+const cursorStyle = ref<TerminalCursorStyle>(DEFAULT_TERMINAL_SETTINGS.cursorStyle);
+const cursorBlink = ref(DEFAULT_TERMINAL_SETTINGS.cursorBlink);
+const cursorInactiveStyle = ref<TerminalCursorInactiveStyle>(
+  DEFAULT_TERMINAL_SETTINGS.cursorInactiveStyle,
+);
+const scrollback = ref(DEFAULT_TERMINAL_SETTINGS.scrollback);
+const scrollSensitivity = ref(DEFAULT_TERMINAL_SETTINGS.scrollSensitivity);
+const smoothScrollDuration = ref(DEFAULT_TERMINAL_SETTINGS.smoothScrollDuration);
+const minimumContrastRatio = ref(DEFAULT_TERMINAL_SETTINGS.minimumContrastRatio);
+const themeKey = ref<TerminalThemeKey>(DEFAULT_TERMINAL_SETTINGS.themeKey);
 const hasSelection = ref(false);
+const terminalFocused = ref(false);
+
+const fontFamilyModel = computed({
+  get: () => fontFamilyKey.value,
+  set: (value) => {
+    fontFamilyKey.value = value as TerminalFontFamilyKey;
+  },
+});
+
+const cursorStyleModel = computed({
+  get: () => cursorStyle.value,
+  set: (value) => {
+    cursorStyle.value = value as TerminalCursorStyle;
+  },
+});
+
+const cursorInactiveStyleModel = computed({
+  get: () => cursorInactiveStyle.value,
+  set: (value) => {
+    cursorInactiveStyle.value = value as TerminalCursorInactiveStyle;
+  },
+});
+
+const themeModel = computed({
+  get: () => themeKey.value,
+  set: (value) => {
+    themeKey.value = value as TerminalThemeKey;
+  },
+});
+
+const clampNumber = (value: unknown, min: number, max: number, fallback: number) => {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
+};
+
+const isFontFamilyKey = (value: unknown): value is TerminalFontFamilyKey =>
+  FONT_FAMILY_OPTIONS.some((item) => item.value === value);
+
+const isCursorStyle = (value: unknown): value is TerminalCursorStyle =>
+  value === 'block' || value === 'bar' || value === 'underline';
+
+const isCursorInactiveStyle = (value: unknown): value is TerminalCursorInactiveStyle =>
+  value === 'outline' || value === 'block' || value === 'bar' || value === 'underline' || value === 'none';
+
+const isThemeKey = (value: unknown): value is TerminalThemeKey =>
+  TERMINAL_THEME_OPTIONS.some((item) => item.value === value);
 
 // 显示气泡提示的配置
 const showCopyTip = ref(false);
 const showPasteTip = ref(false);
+const copiedChars = ref(0);
+const pastedChars = ref(0);
 
 const triggerCopyTip = () => {
   showCopyTip.value = true;
@@ -354,7 +777,8 @@ const triggerCopyTip = () => {
   }, 1000);
 };
 
-const triggerPasteTip = () => {
+const triggerPasteTip = (text?: string) => {
+  pastedChars.value = text?.length ?? 0;
   showPasteTip.value = true;
   if (pasteTipTimer) clearTimeout(pasteTipTimer);
   pasteTipTimer = window.setTimeout(() => {
@@ -368,42 +792,89 @@ const removeFullscreenClasses = () => {
   document.body.classList.remove('terminal-fullscreen-body');
 };
 
-// 从本地存储加载字体设置
-const loadFontSettings = () => {
+// 恢复默认终端设置（不落盘，由 watcher 统一保存）
+const applyDefaultTerminalSettings = () => {
+  const defaults = DEFAULT_TERMINAL_SETTINGS;
+  fontSize.value = defaults.fontSize;
+  isBold.value = defaults.isBold;
+  lineHeight.value = defaults.lineHeight;
+  fontFamilyKey.value = defaults.fontFamilyKey;
+  letterSpacing.value = defaults.letterSpacing;
+  cursorStyle.value = defaults.cursorStyle;
+  cursorBlink.value = defaults.cursorBlink;
+  cursorInactiveStyle.value = defaults.cursorInactiveStyle;
+  scrollback.value = defaults.scrollback;
+  scrollSensitivity.value = defaults.scrollSensitivity;
+  smoothScrollDuration.value = defaults.smoothScrollDuration;
+  minimumContrastRatio.value = defaults.minimumContrastRatio;
+  themeKey.value = defaults.themeKey;
+};
+
+// 从本地存储加载终端设置（按终端 ID 独立保存）
+const loadTerminalSettings = () => {
   if (!Number.isFinite(terminalId.value) || terminalId.value <= 0) return;
   const savedSettings = localStorage.getItem(`terminal_settings_${terminalId.value}`);
   if (!savedSettings) return;
   try {
     const settings = JSON.parse(savedSettings);
-    const parsedSize = Number(settings?.fontSize);
-    const parsedLineHeight = Number(settings?.lineHeight);
-    fontSize.value =
-      Number.isFinite(parsedSize) && parsedSize >= 8 && parsedSize <= 32 ? parsedSize : 14;
+    const defaults = DEFAULT_TERMINAL_SETTINGS;
+    fontSize.value = Math.round(clampNumber(settings?.fontSize, 8, 32, defaults.fontSize));
     isBold.value = settings?.fontWeight === 'bold';
     lineHeight.value =
-      Number.isFinite(parsedLineHeight) && parsedLineHeight >= 1.0 && parsedLineHeight <= 2.0
-        ? Math.round(parsedLineHeight * 10) / 10
-        : 1.3;
+      Math.round(clampNumber(settings?.lineHeight, 1.0, 2.0, defaults.lineHeight) * 10) / 10;
+    fontFamilyKey.value = isFontFamilyKey(settings?.fontFamilyKey)
+      ? settings.fontFamilyKey
+      : defaults.fontFamilyKey;
+    letterSpacing.value =
+      Math.round(clampNumber(settings?.letterSpacing, 0, 2, defaults.letterSpacing) * 10) / 10;
+    cursorStyle.value = isCursorStyle(settings?.cursorStyle)
+      ? settings.cursorStyle
+      : defaults.cursorStyle;
+    cursorBlink.value =
+      typeof settings?.cursorBlink === 'boolean' ? settings.cursorBlink : defaults.cursorBlink;
+    cursorInactiveStyle.value = isCursorInactiveStyle(settings?.cursorInactiveStyle)
+      ? settings.cursorInactiveStyle
+      : defaults.cursorInactiveStyle;
+    scrollback.value = Math.round(clampNumber(settings?.scrollback, 100, 10000, defaults.scrollback));
+    scrollSensitivity.value =
+      Math.round(
+        clampNumber(settings?.scrollSensitivity, 0.5, 3, defaults.scrollSensitivity) * 10,
+      ) / 10;
+    smoothScrollDuration.value = Math.round(
+      clampNumber(settings?.smoothScrollDuration, 0, 500, defaults.smoothScrollDuration),
+    );
+    minimumContrastRatio.value =
+      Math.round(
+        clampNumber(settings?.minimumContrastRatio, 1, 21, defaults.minimumContrastRatio) * 2,
+      ) / 2;
+    themeKey.value = isThemeKey(settings?.themeKey) ? settings.themeKey : defaults.themeKey;
   } catch {
     // 本地存储损坏时回退默认值
-    fontSize.value = 14;
-    isBold.value = false;
-    lineHeight.value = 1.3;
+    applyDefaultTerminalSettings();
   }
 };
 
-// 保存字体设置到本地存储
-const saveFontSettings = () => {
-  if (Number.isFinite(terminalId.value) && terminalId.value > 0) {
-    localStorage.setItem(
-      `terminal_settings_${terminalId.value}`,
-      JSON.stringify({
-        fontSize: fontSize.value,
-        fontWeight: isBold.value ? 'bold' : 'normal',
-        lineHeight: lineHeight.value
-      })
-    );
-  }
+// 保存终端设置到本地存储
+const saveTerminalSettings = () => {
+  if (!Number.isFinite(terminalId.value) || terminalId.value <= 0) return;
+  localStorage.setItem(
+    `terminal_settings_${terminalId.value}`,
+    JSON.stringify({
+      fontFamilyKey: fontFamilyKey.value,
+      fontSize: fontSize.value,
+      fontWeight: isBold.value ? 'bold' : 'normal',
+      lineHeight: lineHeight.value,
+      letterSpacing: letterSpacing.value,
+      cursorStyle: cursorStyle.value,
+      cursorBlink: cursorBlink.value,
+      cursorInactiveStyle: cursorInactiveStyle.value,
+      scrollback: scrollback.value,
+      scrollSensitivity: scrollSensitivity.value,
+      smoothScrollDuration: smoothScrollDuration.value,
+      minimumContrastRatio: minimumContrastRatio.value,
+      themeKey: themeKey.value,
+    }),
+  );
 };
 
 const fitTerminal = () => {
@@ -427,61 +898,66 @@ const sendTerminalResize = () => {
   }
 };
 
-// 应用字体设置到终端
-const applyFontSettings = () => {
-  if (terminal) {
-    terminal.options.fontSize = fontSize.value;
-    terminal.options.fontWeight = isBold.value ? 'bold' : 'normal';
-    terminal.options.lineHeight = lineHeight.value;
+// 应用全部 xterm 可设定项到终端
+const applyTerminalSettings = () => {
+  if (!terminal) return;
+  terminal.options.fontFamily = FONT_FAMILY_STACKS[fontFamilyKey.value];
+  terminal.options.fontSize = fontSize.value;
+  terminal.options.fontWeight = isBold.value ? 'bold' : 'normal';
+  terminal.options.lineHeight = lineHeight.value;
+  terminal.options.letterSpacing = letterSpacing.value;
+  terminal.options.cursorStyle = cursorStyle.value;
+  terminal.options.cursorBlink = cursorBlink.value;
+  terminal.options.cursorInactiveStyle = cursorInactiveStyle.value;
+  terminal.options.scrollback = scrollback.value;
+  terminal.options.scrollSensitivity = scrollSensitivity.value;
+  terminal.options.smoothScrollDuration = smoothScrollDuration.value;
+  terminal.options.minimumContrastRatio = minimumContrastRatio.value;
+  terminal.options.theme = { ...TERMINAL_THEMES[themeKey.value] };
+
+  // 字体/行高/字间距变化后需要重新计算尺寸；字体加载是异步的，补一次延迟 fit。
+  nextTick(() => {
     fitTerminal();
+    window.setTimeout(fitTerminal, 60);
+  });
+};
+
+// 恢复默认设置
+const resetTerminalSettings = () => {
+  applyDefaultTerminalSettings();
+  toast.success('终端设置已恢复默认');
+};
+
+// 任意外观设置变化时实时应用并持久化（未连接时仅保存，连接后由 initTerminal 读取）
+watch(
+  [
+    fontFamilyKey,
+    fontSize,
+    isBold,
+    lineHeight,
+    letterSpacing,
+    cursorStyle,
+    cursorBlink,
+    cursorInactiveStyle,
+    scrollback,
+    scrollSensitivity,
+    smoothScrollDuration,
+    minimumContrastRatio,
+    themeKey,
+  ],
+  () => {
+    applyTerminalSettings();
+    saveTerminalSettings();
+  },
+);
+
+// 全局快捷键：F11 切换全屏，Esc 关闭设置面板
+const handleGlobalKeyDown = (e: KeyboardEvent) => {
+  if (e.key === 'Escape' && settingsOpen.value) {
+    e.preventDefault();
+    settingsOpen.value = false;
+    return;
   }
-};
-
-// 增大字体
-const increaseFontSize = () => {
-  if (fontSize.value < 32) {
-    fontSize.value += 1;
-    applyFontSettings();
-    saveFontSettings();
-  }
-};
-
-// 减小字体
-const decreaseFontSize = () => {
-  if (fontSize.value > 8) {
-    fontSize.value -= 1;
-    applyFontSettings();
-    saveFontSettings();
-  }
-};
-
-// 切换字体粗细
-const toggleFontWeight = () => {
-  isBold.value = !isBold.value;
-  applyFontSettings();
-  saveFontSettings();
-};
-
-// 增大行高
-const increaseLineHeight = () => {
-  if (lineHeight.value < 2.0) {
-    lineHeight.value = Math.round((lineHeight.value + 0.1) * 10) / 10;
-    applyFontSettings();
-    saveFontSettings();
-  }
-};
-
-// 减小行高
-const decreaseLineHeight = () => {
-  if (lineHeight.value > 1.0) {
-    lineHeight.value = Math.round((lineHeight.value - 0.1) * 10) / 10;
-    applyFontSettings();
-    saveFontSettings();
-  }
-};
-
-// 处理F11键全屏切换
-const handleF11KeyDown = (e: KeyboardEvent) => {
   if (e.key === 'F11') {
     e.preventDefault();
     toggleFullscreen();
@@ -630,37 +1106,22 @@ const initTerminal = () => {
 
   // 创建终端实例
   terminal = new Terminal({
-    cursorBlink: true,
-    theme: {
-      background: '#0c0f16',
-      foreground: '#e4e8f1',
-      cursor: '#60a5fa',
-      cursorAccent: '#0c0f16',
-      selectionBackground: 'rgba(96, 165, 250, 0.28)',
-      black: '#1e2433',
-      red: '#f87171',
-      green: '#4ade80',
-      yellow: '#facc15',
-      blue: '#60a5fa',
-      magenta: '#c084fc',
-      cyan: '#22d3ee',
-      white: '#e4e8f1',
-      brightBlack: '#64748b',
-      brightRed: '#fca5a5',
-      brightGreen: '#86efac',
-      brightYellow: '#fde047',
-      brightBlue: '#93c5fd',
-      brightMagenta: '#d8b4fe',
-      brightCyan: '#67e8f9',
-      brightWhite: '#f8fafc',
-    },
+    cursorBlink: cursorBlink.value,
+    cursorStyle: cursorStyle.value,
+    cursorInactiveStyle: cursorInactiveStyle.value,
+    theme: { ...TERMINAL_THEMES[themeKey.value] },
     fontSize: fontSize.value,
-    fontFamily: '"JetBrains Mono", "SF Mono", Menlo, Monaco, Consolas, "Courier New", monospace',
+    fontFamily: FONT_FAMILY_STACKS[fontFamilyKey.value],
     fontWeight: isBold.value ? 'bold' : 'normal',
-    scrollback: 1000,
+    scrollback: scrollback.value,
     convertEol: true,
     lineHeight: lineHeight.value,
-    letterSpacing: 0.4,
+    letterSpacing: letterSpacing.value,
+    smoothScrollDuration: smoothScrollDuration.value,
+    scrollSensitivity: scrollSensitivity.value,
+    fastScrollModifier: 'alt',
+    fastScrollSensitivity: 5,
+    minimumContrastRatio: minimumContrastRatio.value,
     allowTransparency: true,
     rightClickSelectsWord: true, // 右键选中单词
   });
@@ -953,7 +1414,7 @@ const copySelectionToClipboard = () => {
   if (navigator.clipboard && window.isSecureContext) {
     navigator.clipboard.writeText(selection)
       .then(() => {
-        showCopiedFeedback();
+        showCopiedFeedback(selection);
       })
       .catch(() => {
         // 降级处理
@@ -987,7 +1448,7 @@ function fallbackCopyTextToClipboard(text: string) {
   try {
     const successful = document.execCommand('copy');
     if (successful) {
-      showCopiedFeedback();
+      showCopiedFeedback(text);
     } else {
       toast.error('复制失败，请手动复制');
     }
@@ -998,7 +1459,8 @@ function fallbackCopyTextToClipboard(text: string) {
 }
 
 // 显示复制成功的反馈
-const showCopiedFeedback = () => {
+const showCopiedFeedback = (text?: string) => {
+  copiedChars.value = text?.length ?? 0;
   triggerCopyTip();
 };
 
@@ -1012,7 +1474,7 @@ const handleRightClick = async (e: MouseEvent) => {
       const text = await navigator.clipboard.readText();
       if (text && socket?.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ type: 'input', data: text }));
-        triggerPasteTip();
+        triggerPasteTip(text);
       } else {
         toast.warning('剪贴板为空，请先复制内容');
       }
@@ -1034,7 +1496,7 @@ const handleRightClick = async (e: MouseEvent) => {
       const text = textArea.value;
       if (text && socket?.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ type: 'input', data: text }));
-        triggerPasteTip();
+        triggerPasteTip(text);
         pasted = true;
       }
     }
@@ -1069,7 +1531,7 @@ const handlePasteEvent = async (event: ClipboardEvent) => {
     if (text && text.trim()) {
       if (socket?.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ type: 'input', data: text }));
-        triggerPasteTip();
+        triggerPasteTip(text);
       } else {
         toast.warning('终端连接已断开');
       }
@@ -1203,7 +1665,7 @@ const handleKeyDown = async (event: KeyboardEvent) => {
       if (text && text.trim()) {
         if (socket?.readyState === WebSocket.OPEN) {
           socket.send(JSON.stringify({ type: 'input', data: text }));
-          triggerPasteTip();
+          triggerPasteTip(text);
         } else {
           toast.warning('终端连接已断开');
         }
@@ -1225,7 +1687,7 @@ const handleKeyDown = async (event: KeyboardEvent) => {
       const text = await readClipboard();
       if (text && text.trim() && socket?.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ type: 'input', data: text }));
-        triggerPasteTip();
+        triggerPasteTip(text);
       } else if (!text || !text.trim()) {
         toast.warning('剪贴板内容为空');
       }
@@ -1244,7 +1706,7 @@ watch(terminalId, async (newId, oldId) => {
   connected.value = false;
   connecting.value = false;
   terminalInfo.value = undefined;
-  loadFontSettings();
+  loadTerminalSettings();
   const info = await fetchTerminalInfo();
   if (!isUnmounted && info?.status === 'online') {
     handleConnect();
@@ -1254,7 +1716,7 @@ watch(terminalId, async (newId, oldId) => {
 // 组件挂载
 onMounted(async () => {
   const info = await fetchTerminalInfo();
-  loadFontSettings(); // 加载字体设置
+  loadTerminalSettings(); // 加载终端设置
 
   // 自动触发连接
   if (!isUnmounted && info?.status === 'online') {
@@ -1266,7 +1728,7 @@ onMounted(async () => {
     terminalContainer.value.addEventListener('paste', handlePasteEvent);
     terminalContainer.value.addEventListener('keydown', handleKeyDown);
   }
-  window.addEventListener('keydown', handleF11KeyDown);
+  window.addEventListener('keydown', handleGlobalKeyDown);
 });
 
 // 处理终端容器点击事件
@@ -1304,7 +1766,7 @@ onBeforeUnmount(() => {
     terminalContainer.value.removeEventListener('paste', handlePasteEvent);
     terminalContainer.value.removeEventListener('keydown', handleKeyDown);
   }
-  window.removeEventListener('keydown', handleF11KeyDown);
+  window.removeEventListener('keydown', handleGlobalKeyDown);
 });
 </script>
 
@@ -1345,27 +1807,90 @@ body.terminal-fullscreen-body {
 .terminal-container {
   flex: 1;
   position: relative;
-  background-color: #0c0f16;
+  isolation: isolate;
+  background-color: #0b0e14;
+  background-image:
+    radial-gradient(circle at 50% 42%, rgba(56, 132, 255, 0.1), transparent 58%),
+    radial-gradient(circle at 12% 6%, rgba(34, 211, 238, 0.06), transparent 42%),
+    linear-gradient(rgba(148, 163, 184, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.055) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    100% 100%,
+    32px 32px,
+    32px 32px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
 
+/* 暗色画布上的暗角，让终端内容更聚焦 */
+.terminal-container::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, 0.5) 100%);
+}
+
 .terminal-container.connected {
-  padding: 10px 12px;
+  padding: 0;
+  transition: box-shadow 0.2s ease;
+}
+
+.terminal-container.connected:focus-within {
+  box-shadow:
+    inset 0 0 0 1px rgba(96, 165, 250, 0.36),
+    inset 0 0 48px rgba(56, 132, 255, 0.05);
+}
+
+/* 连接中的顶部进度条 */
+.terminal-progress {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 3;
+  height: 2px;
+  overflow: hidden;
+  background: rgba(56, 132, 255, 0.12);
+  pointer-events: none;
+}
+
+.terminal-progress::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 36%;
+  background: linear-gradient(90deg, transparent, #38bdf8, #22d3ee, transparent);
+  animation: terminal-progress-slide 1.1s ease-in-out infinite;
+}
+
+@keyframes terminal-progress-slide {
+  0% {
+    left: -36%;
+  }
+  100% {
+    left: 100%;
+  }
 }
 
 .terminal-container .terminal-placeholder {
   position: absolute;
   top: 50%;
   left: 50%;
+  z-index: 2;
   transform: translate(-50%, -50%);
-  width: min(440px, calc(100% - 32px));
+  width: min(520px, calc(100% - 32px));
   text-align: center;
 }
 
 .terminal-container .terminal-content {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 100%;
   display: flex;
@@ -1378,7 +1903,7 @@ body.terminal-fullscreen-body {
   height: 100% !important;
   display: flex;
   flex-direction: column;
-  padding-left: 6px;
+  padding-left: 0;
 }
 
 .terminal-container .terminal-content :deep(.xterm .xterm-viewport) {
@@ -1390,23 +1915,589 @@ body.terminal-fullscreen-body {
   margin: 0;
 }
 
+/* 终端滚动条：细窄、半透明，融入暗色画布 */
+.terminal-container .terminal-content :deep(.xterm-viewport) {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+.terminal-container .terminal-content :deep(.xterm-viewport::-webkit-scrollbar) {
+  width: 8px;
+}
+
+.terminal-container .terminal-content :deep(.xterm-viewport::-webkit-scrollbar-track) {
+  background: transparent;
+}
+
+.terminal-container .terminal-content :deep(.xterm-viewport::-webkit-scrollbar-thumb) {
+  background: rgba(148, 163, 184, 0.24);
+  background-clip: content-box;
+  border: 2px solid transparent;
+}
+
+.terminal-container .terminal-content :deep(.xterm-viewport::-webkit-scrollbar-thumb:hover) {
+  background: rgba(148, 163, 184, 0.45);
+  background-clip: content-box;
+}
+
+/* ===== 顶部会话工具栏 ===== */
+.terminal-toolbar {
+  position: relative;
+}
+
+.terminal-toolbar::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    var(--industrial-signal),
+    transparent 28%,
+    transparent 72%,
+    var(--industrial-signal)
+  );
+  opacity: 0.35;
+}
+
+.terminal-back-btn {
+  border: 1px solid transparent;
+}
+
+.terminal-back-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-subtle);
+}
+
+.terminal-emblem {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(135deg, var(--surface-subtle), var(--card));
+  color: var(--industrial-signal);
+  box-shadow: 2px 2px 0 0 color-mix(in srgb, var(--border-strong) 60%, transparent);
+}
+
+.terminal-emblem-lg {
+  width: 3.25rem;
+  height: 3.25rem;
+  border-color: rgba(148, 163, 184, 0.22);
+  background: rgba(255, 255, 255, 0.03);
+  color: #d7dce7;
+  box-shadow: 4px 4px 0 0 rgba(0, 0, 0, 0.45);
+}
+
+.terminal-kicker {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.terminal-kicker-id {
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.terminal-kicker-sep {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--industrial-signal);
+  opacity: 0.8;
+}
+
+.terminal-host-chip {
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.terminal-status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  background: var(--muted-foreground);
+}
+
+.terminal-status-dot.is-online {
+  background: #34d399;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.14);
+}
+
+.terminal-status-dot.is-connecting {
+  background: #38bdf8;
+  animation: terminal-pulse 1s ease-in-out infinite;
+}
+
+.terminal-status-dot.is-offline {
+  background: var(--muted-foreground);
+  opacity: 0.55;
+}
+
+.terminal-connect-btn {
+  letter-spacing: 0.02em;
+  box-shadow: 2px 2px 0 0 var(--border-strong);
+}
+
+/* ===== 主机信息条 ===== */
+.terminal-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 1.5rem;
+}
+
+@media (min-width: 640px) {
+  .terminal-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .terminal-metrics {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.terminal-metric {
+  padding-left: 0.65rem;
+  border-left: 1px solid color-mix(in srgb, var(--border-strong) 32%, transparent);
+}
+
+.terminal-metric-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.terminal-metric-value {
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.terminal-metric-value.is-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===== 未连接时的会话卡片 ===== */
+.terminal-frame {
+  position: relative;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: linear-gradient(180deg, rgba(18, 23, 33, 0.96), rgba(10, 13, 19, 0.97));
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.5),
+    8px 8px 0 0 rgba(0, 0, 0, 0.35),
+    0 24px 80px -20px rgba(0, 0, 0, 0.85);
+  animation: terminal-frame-in 0.35s ease-out both;
+}
+
+.terminal-frame::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  pointer-events: none;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.terminal-frame-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.85rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(255, 255, 255, 0.02);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8b95a7;
+}
+
+.terminal-frame-dots {
+  display: inline-flex;
+  gap: 5px;
+}
+
+.terminal-frame-dots i {
+  display: block;
+  width: 7px;
+  height: 7px;
+}
+
+.terminal-frame-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #aab3c2;
+}
+
+.terminal-frame-state {
+  color: #6b7688;
+}
+
+.terminal-frame-state.is-busy {
+  color: #38bdf8;
+  animation: terminal-pulse 1s ease-in-out infinite;
+}
+
+.terminal-frame-body {
+  padding: 1.6rem 1.75rem 1.5rem;
+  text-align: center;
+}
+
+.terminal-frame .terminal-kicker {
+  color: #7c8798;
+}
+
+.terminal-command {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+  margin-top: 0.75rem;
+  padding: 0.45rem 0.7rem;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(0, 0, 0, 0.35);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #c3cad6;
+}
+
+.terminal-command > span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.terminal-caret {
+  display: inline-block;
+  width: 6px;
+  height: 12px;
+  flex-shrink: 0;
+  background: #34d399;
+  opacity: 0.85;
+  animation: terminal-blink 1.1s steps(1) infinite;
+}
+
+.terminal-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+  margin-top: 1.1rem;
+}
+
+.terminal-chip {
+  padding: 0.2rem 0.45rem;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(255, 255, 255, 0.02);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: #7d8798;
+}
+
+.terminal-chip b {
+  font-weight: 600;
+  color: #cbd3df;
+}
+
+.terminal-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem 1rem;
+  margin-top: 1.4rem;
+  font-size: 10px;
+  color: #5f6a7c;
+}
+
+.terminal-shortcuts kbd {
+  margin-right: 3px;
+  padding: 1px 4px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(255, 255, 255, 0.03);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: #9aa4b4;
+}
+
+/* ===== 底部状态栏 ===== */
+.terminal-statusbar {
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  background: linear-gradient(180deg, #0a0d13, #07090d);
+}
+
+.terminal-statusbar-state.is-online {
+  color: #6ee7b7;
+}
+
+.terminal-statusbar-state.is-connecting {
+  color: #7dd3fc;
+}
+
+.terminal-statusbar-state.is-offline {
+  color: #7c8798;
+}
+
+.terminal-statusbar-sep {
+  color: #313846;
+}
+
+.terminal-statusbar-chip {
+  padding: 1px 6px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  color: #98a2b3;
+}
+
+.terminal-statusbar-chip.is-muted {
+  color: #6b7688;
+}
+
+.terminal-statusbar-chip.is-focus {
+  border-color: rgba(52, 211, 153, 0.32);
+  color: #6ee7b7;
+}
+
+.terminal-statusbar-chip.is-warn {
+  border-color: rgba(250, 204, 21, 0.32);
+  color: #d6b25e;
+}
+
+/* ===== 终端设置面板 ===== */
+.terminal-settings-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(5, 8, 12, 0.5);
+  backdrop-filter: blur(2px);
+}
+
+.terminal-settings-panel {
+  display: flex;
+  width: min(400px, 100%);
+  height: 100%;
+  flex-direction: column;
+  border-left: 1px solid var(--border-strong);
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: -16px 0 48px rgba(0, 0, 0, 0.45);
+  animation: terminal-settings-in 0.22s ease-out both;
+}
+
+.terminal-settings-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.95rem 1rem 0.95rem 1.1rem;
+  border-bottom: 1px solid var(--border-strong);
+  background: var(--table-header-bg);
+}
+
+.terminal-settings-body {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: 1rem 1.1rem 1.4rem;
+}
+
+.terminal-settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding-bottom: 1.1rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-strong) 22%, transparent);
+}
+
+.terminal-settings-section + .terminal-settings-section {
+  padding-top: 1.1rem;
+}
+
+.terminal-settings-section:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.terminal-settings-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.terminal-settings-section-title {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--foreground);
+}
+
+.terminal-settings-section-index {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted-foreground);
+}
+
+.terminal-settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.terminal-settings-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.terminal-settings-hint {
+  margin-top: 0.15rem;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+
+.terminal-settings-value {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+.terminal-settings-note {
+  flex: 1;
+  min-width: 0;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+.terminal-settings-footer {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1.1rem;
+  border-top: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+}
+
+.terminal-range {
+  width: 100%;
+  height: 4px;
+  margin: 0.25rem 0;
+  accent-color: var(--industrial-signal);
+  cursor: pointer;
+}
+
+@keyframes terminal-settings-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes terminal-pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes terminal-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes terminal-frame-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .terminal-frame,
+  .terminal-caret,
+  .terminal-status-dot,
+  .terminal-frame-state,
+  .terminal-progress::after,
+  .terminal-settings-panel,
+  .action-feedback {
+    animation: none !important;
+  }
+}
+
 /* 复制粘贴操作反馈 */
 .action-feedback {
   position: absolute;
-  background-color: #0f131a;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  color: #f8fafc;
-  padding: 6px 12px;
-  border-radius: 0px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  z-index: 100;
   display: flex;
   align-items: center;
-  gap: 6px;
-  z-index: 100;
-  box-shadow: 3px 3px 0 0 #000000;
+  gap: 8px;
+  padding: 7px 12px 7px 10px;
+  border: 1px solid rgba(110, 231, 183, 0.32);
+  border-left: 3px solid #34d399;
+  background: linear-gradient(180deg, rgba(15, 20, 28, 0.98), rgba(9, 12, 17, 0.98));
+  color: #f8fafc;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  box-shadow: 3px 3px 0 0 rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+  animation: terminal-feedback-in 0.18s ease-out both;
+}
+
+.action-feedback-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #6ee7b7;
+}
+
+.action-feedback-text {
+  font-weight: 500;
+  color: #cbd3df;
 }
 
 .action-feedback.copy-feedback {
@@ -1415,7 +2506,30 @@ body.terminal-fullscreen-body {
 }
 
 .action-feedback.paste-feedback {
-  bottom: 16px;
   right: 16px;
+  bottom: 16px;
+  animation-name: terminal-feedback-in-up;
+}
+
+@keyframes terminal-feedback-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes terminal-feedback-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 </style>
