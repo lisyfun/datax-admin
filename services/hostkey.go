@@ -22,12 +22,15 @@ var knownHostsMu sync.Mutex
 // 默认严格模式：只信任 known_hosts 中已记录的主机，未知主机一律拒绝，
 // 防止中间人攻击。仅在显式设置 ssh.trust_on_first_use=true 时，
 // 才会在首次连接未知主机时记录其密钥（TOFU）。
-// 只有显式配置 ssh.insecure_ignore_host_key=true 时才完全跳过校验。
+// 只有「系统管理 → 安全设置」中显式开启「跳过主机密钥校验」时才完全跳过。
 func hostKeyCallback() (ssh.HostKeyCallback, error) {
 	sshConfig := config.GlobalConfig.SSH
-	if sshConfig.InsecureIgnoreHostKey {
-		logger.Warn("SSH 主机密钥校验已禁用（ssh.insecure_ignore_host_key=true），存在中间人攻击风险")
-		// #nosec G106 -- 由 ssh.insecure_ignore_host_key 显式开启，默认关闭，仅限测试环境
+	// 安全开关以数据库中的动态配置为准（保存后立即生效），
+	// known_hosts 路径属于部署路径，仍由配置文件决定。
+	security := GetSecuritySettingsService().Get()
+	if security.SSHInsecureIgnoreHostKey {
+		logger.Warn("SSH 主机密钥校验已禁用（安全设置中已开启 insecure_ignore_host_key），存在中间人攻击风险")
+		// #nosec G106 -- 由安全设置显式开启，默认关闭，仅限测试环境
 		return ssh.InsecureIgnoreHostKey(), nil
 	}
 
@@ -55,8 +58,8 @@ func hostKeyCallback() (ssh.HostKeyCallback, error) {
 		return nil, fmt.Errorf("加载 known_hosts 失败: %w", err)
 	}
 
-	strict := sshConfig.IsStrictHostKeyChecking()
-	trustOnFirstUse := sshConfig.TrustOnFirstUse
+	strict := security.SSHStrictHostKeyChecking
+	trustOnFirstUse := security.SSHTrustOnFirstUse
 
 	return func(hostname string, remote net.Addr, key ssh.PublicKey) error {
 		verifyErr := verify(hostname, remote, key)

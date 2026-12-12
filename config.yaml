@@ -97,34 +97,24 @@ security:
   # 为空时自动生成 data/encryption.key（请随数据一起备份，丢失将无法解密已有凭据）
   encryption_key: ""
 
-# SSH 安全配置
+# SSH / Kafka / Redis 的安全开关（insecure_*、strict_host_key_checking、
+# trust_on_first_use、allowed_hosts、allow_dangerous_commands）已迁移到
+# 「系统管理 → 安全设置」，保存后立即生效，不再从本文件读取，无需在此配置。
+# 下面仅保留仍需由部署环境决定的文件路径项，修改后需重启。
+
+# SSH 主机密钥文件路径
 ssh:
   # known_hosts 路径。默认 data/known_hosts（容器内 /app/data/known_hosts）。
   # 请把 data 目录持久化（例如挂载 /app/data），否则容器重建后已信任的主机密钥会丢失。
   known_hosts_path: "data/known_hosts"
-  insecure_ignore_host_key: false  # 危险：完全跳过校验，仅测试环境可设为 true
-  # 严格模式（默认 true）：拒绝 known_hosts 中不存在的主机密钥，防止中间人攻击。
-  # 自动化纳管新主机时可显式设置 trust_on_first_use: true，首次连接会记录主机密钥。
-  strict_host_key_checking: true
-  trust_on_first_use: true
 
-# Kafka 客户端 TLS 配置
+# Kafka 自签 CA 证书路径（PEM）
 kafka:
-  # 危险：跳过 broker 证书与主机名校验，仅测试环境可设为 true
-  insecure_skip_verify: true
-  # 自签 CA 证书路径（PEM），用于安全地校验自建 Kafka 集群
+  # 仅在需要校验自建集群的自签证书时配置；留空使用系统信任库。
   ca_file: ""
 
-# Redis 客户端安全配置
+# Redis 自签 CA 证书路径（PEM）
 redis:
-  # 危险：跳过 TLS 证书与主机名校验，仅测试环境可设为 true
-  insecure_skip_verify: false
-  # 自签 CA 证书路径（PEM）
+  # 仅在需要校验自签证书时配置；留空使用系统信任库。
   ca_file: ""
-  # 允许连接的 Redis 主机白名单（精确主机名或 CIDR，如 "10.0.0.0/8"）。
-  # 为空表示不限制；生产环境建议配置以限制可探测的内网目标。
-  allowed_hosts: []
-  # 是否允许命令控制台执行危险命令（CONFIG/SLAVEOF/MODULE/DEBUG/FLUSHALL 等）。
-  # 默认 false，强烈不建议开启。
-  allow_dangerous_commands: false
 

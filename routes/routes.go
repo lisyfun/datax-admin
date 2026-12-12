@@ -83,6 +83,7 @@ func SetupRoutes(r *gin.Engine) {
 				v1.RegisterKafkaRoutes(authenticated)
 				v1.RegisterOperationLogRoutes(authenticated)
 				v1.RegisterRedisRoutes(authenticated)
+				v1.RegisterSystemRoutes(authenticated)
 			}
 		}
 	}
